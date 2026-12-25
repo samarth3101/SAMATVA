@@ -1,0 +1,128 @@
+const sprig = (
+  <g>
+    <path
+      d="M0 0Q-12 -30 0 -51M0 0Q9 -37 16 -41M0 0Q-8 -22 -21 -36"
+      stroke="#578536"
+      strokeWidth="2"
+      fill="none"
+    />
+    {[
+      [-20, -36],
+      [-5, -45],
+      [12, -33],
+      [0, -26],
+      [18, -43],
+      [-13, -24],
+      [1, -54],
+    ].map(([x, y], j) => (
+      <path
+        key={j}
+        transform={'translate(' + x + ' ' + y + ') rotate(' + j * 52 + ')'}
+        d="M0 8C-16 2 -9 -6 -6 -4C-5 -15 5 -11 5 -5C16 -8 13 4 0 8"
+        fill={['#478332', '#66a642', '#86b341'][j % 3]}
+      />
+    ))}
+  </g>
+)
+const tomato = (
+  <g>
+    <path d="M0-17C-31-28-32 19-5 21C27 25 32-26 0-17" fill="#df4526" />
+    <ellipse cx="-4" cy="-2" rx="18" ry="16" fill="#f25e37" />
+    <path d="M-10-15L-1-17L0-24L3-17L13-18L5-14L8-9L0-13L-9-8L-5-14Z" fill="#466d32" />
+    <ellipse cx="-14" cy="-6" rx="4" ry="2" fill="#ffa978" transform="rotate(-32 -14 -6)" />
+  </g>
+)
+const potato = (
+  <g>
+    <path d="M-26 1C-22-19 13-24 23-9C39 17-32 31-26 1" fill="#bc7838" />
+    <ellipse cx="-2" cy="-3" rx="24" ry="14" fill="#e2aa58" />
+    <path d="M-17 -5h2m11 8h1m10-14h2m6 10h2" stroke="#925d37" strokeWidth="2" strokeLinecap="round" />
+  </g>
+)
+const onion = (
+  <g>
+    <path d="M1-31Q0-18 15-10C36 11 3 33-16 15Q-32 1-10-14L-4-30" fill="#a44a70" />
+    <path d="M0-23Q-24 5-3 19Q15 20 13 1Z" fill="#cb7591" />
+    <path d="M0-19Q-13-4-8 9" stroke="#edb1bb" strokeWidth="3" fill="none" />
+    <path d="M-4-23l1-10 6 4-3 6" fill="#99733e" />
+  </g>
+)
+const cube = (
+  <g>
+    <path d="M-15-7L3-15L17-9L0 0Z" fill="#fffcde" />
+    <path d="M-15-7L0 0V16L-15 9Z" fill="#f0d190" />
+    <path d="M17-9L0 0V16L17 7Z" fill="#dfb46e" />
+    <path d="M-9 3h1M6 7h1M3-8h1" stroke="#bc9655" strokeLinecap="round" strokeWidth="2" opacity=".45" />
+  </g>
+)
+export default function Produce({ i }: { i: number }) {
+  return (
+    <svg className="produce" aria-hidden viewBox="0 0 120 90">
+      <ellipse cx="60" cy="73" rx="37" ry="6" fill="#633513" opacity=".1" />
+      {i === 0 &&
+        [
+          [60, 41],
+          [38, 54],
+          [76, 57],
+          [56, 65],
+          [57, 32],
+        ].map(([x, y], n) => (
+          <g key={n} transform={'translate(' + x + ' ' + y + ')'}>
+            {cube}
+          </g>
+        ))}
+      {i === 1 && (
+        <>
+          <g transform="translate(48 40) rotate(-15)">{tomato}</g>
+          <g transform="translate(73 56) rotate(18)">{tomato}</g>
+        </>
+      )}
+      {i === 2 && (
+        <>
+          <g transform="translate(44 46) rotate(-19)">{onion}</g>
+          <g transform="translate(72 56) rotate(16)">{onion}</g>
+        </>
+      )}
+      {i === 3 && (
+        <g transform="translate(39 78) rotate(32)">
+          {sprig}
+          <g transform="rotate(-20)">{sprig}</g>
+          <g transform="rotate(15)">{sprig}</g>
+          <path d="M-7-13H7" stroke="#cf7637" strokeWidth="5" />
+        </g>
+      )}
+      {i === 4 && (
+        <>
+          <g transform="translate(46 40) rotate(-20)">{potato}</g>
+          <g transform="translate(71 57) rotate(20)">{potato}</g>
+        </>
+      )}
+      {i === 5 && (
+        <g transform="rotate(-21 60 46)">
+          <path d="M14 39Q65 5 107 39Q55 101 14 39" fill="#4c8434" />
+          {[29, 45, 61, 77, 93].map((x, j) => (
+            <circle key={x} cx={x} cy={44 - (j - 2) ** 2} r="9" stroke="#52943a" fill="#a6cd51" />
+          ))}
+          <path d="M14 39Q65 77 107 39Q53 96 14 39" fill="#81b334" />
+        </g>
+      )}
+      {i === 6 && (
+        <g transform="rotate(8 60 45)">
+          <path d="M35 15H85L82 63L86 76H34L38 63Z" fill="#b54227" />
+          <path d="M36 21H84M36 70H84" stroke="#f5af55" strokeWidth="4" />
+          <circle cx="60" cy="45" r="18" fill="#f8d78d" />
+          <path d="M60 30L64 41L75 45L64 49L60 60L56 49L45 45L56 41Z" fill="#973319" />
+        </g>
+      )}
+      {i === 7 && (
+        <>
+          <path d="M52 20H68V28Q82 32 78 47V71Q78 78 60 78Q42 78 42 71V44Q39 32 52 28Z" fill="#e9a635" />
+          <rect x="50" y="11" width="20" height="11" rx="3" fill="#42724e" />
+          <path d="M46 40H74V65H46Z" fill="#fff0c5" />
+          <circle cx="60" cy="52" r="9" fill="#f6bc33" />
+          <circle cx="60" cy="52" r="5" fill="#945535" />
+        </>
+      )}
+    </svg>
+  )
+}

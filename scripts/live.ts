@@ -1,0 +1,13 @@
+import { interpret, speak, transcribe } from '../lib/sarvam.ts'
+const key = process.env.SARVAM_API_KEY?.trim()
+if (!key) throw Error('Set SARVAM_API_KEY locally first.')
+const audio = await speak(key, 'मला पनीर आणि दोन टोमॅटो हवे आहेत.', 'mr-IN')
+const data = Buffer.from(audio, 'base64')
+if (data.length < 1000) throw Error('Unexpected audio')
+console.log('Bulbul returned a synthetic Marathi clip.')
+const text = await transcribe(key, new File([data], 'request.wav', { type: 'audio/wav' }))
+console.log('Saaras transcript of the synthetic clip:', text)
+const result = await interpret(key, text, null)
+console.log('Sarvam 105B suggested:', result)
+if (!result.items.some((x) => x.sku === 0))
+  throw Error('Paneer missing. Review the transcript and draft.')
