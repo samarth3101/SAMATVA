@@ -71,3 +71,27 @@ test('Sarvam request contracts with simulated responses only', async (t) => {
   assert.equal(await speak('fake', 'hello', 'en-IN'), 'example')
   assert.equal(mock.mock.callCount(), 3)
 })
+test('loose produce counts require confirmation even if AI proposes whole packs', async (t) => {
+  const proposed = {
+    language: 'mr-IN',
+    question: '',
+    items: [
+      { sku: 0, qty: 1 },
+      { sku: 1, qty: 2 },
+    ],
+  }
+  t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ choices: [{ message: { content: JSON.stringify(proposed) } }] }),
+  )
+  const d = await interpret('fake', 'मला पनीर आणि 2 टोमॅटो हवे आहेत.', null)
+  assert.deepEqual(d.items, [{ sku: 0, qty: 1 }])
+  assert.match(d.question, /500 g/)
+  assert.equal((await interpret('fake', '2 packs of tomatoes', null)).items.length, 2)
+})
+test('retry malformed JSON once, never guess a basket', async (t) => {
+  const mock = t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ choices: [{ message: { content: '{"items":[' } }] }),
+  )
+  await assert.rejects(interpret('fake', 'One paneer', null), /Invalid basket/)
+  assert.equal(mock.mock.callCount(), 2)
+})
