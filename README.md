@@ -29,6 +29,9 @@ Open [localhost:3000](http://localhost:3000). For a production build, run `npm r
 
 ## Two-minute demo without a key
 
+[Watch the captioned sample walkthrough (MP4)](https://github.com/samarth3101/SAMATVA/raw/refs/heads/main/docs/walkthrough.mp4)
+
+
 1. Reset the demo. Choose **Paneer bhaji**. Remove a pantry item, switch to pickup and compare the totals. A cheaper shop lacking paneer is excluded from checkout.
 2. Return to **Shared delivery**. Compare the item prices and the explicit fee. Select a shop and request the order. Switch to **Merchant** and accept, mark ready and complete the handoff. Check available packs.
 3. Add **Sunflower oil** in Shop. Asha cannot supply it yet. In Merchant compare the sample ₹2,400 order and bill. Six 250 g packs became twelve 125 g packs. The amount and weight match, but packaging changed. Review the tea substitution.
