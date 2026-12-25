@@ -1,3 +1,4 @@
+import type { Delivery } from './delivery.ts'
 export const products = [
   ['Paneer', '200 g', 'पनीर', 'पनीर'],
   ['Tomatoes', '500 g', 'टोमॅटो', 'टमाटर'],
@@ -7,12 +8,14 @@ export const products = [
   ['Green peas', '250 g', 'मटार', 'मटर'],
   ['Garam masala', '50 g', 'गरम मसाला', 'गरम मसाला'],
   ['Sunflower oil', '1 L', 'तेल', 'तेल'],
+  ['Tea · small', '125 g', 'चहा १२५ ग्रॅम', 'चाय १२५ ग्राम'],
+  ['Tea · regular', '250 g', 'चहा २५० ग्रॅम', 'चाय २५० ग्राम'],
 ] as const
 export const shops = [
   {
     name: 'Asha Kirana',
     km: 0.4,
-    prices: [86, 24, 22, 12, 44, 32, 50, 150],
+    prices: [86, 24, 22, 12, 44, 32, 50, 150, 55, 105],
     capacity: 5,
     window: '2–4 pm',
     peers: 2,
@@ -20,7 +23,7 @@ export const shops = [
   {
     name: 'Ravi Stores',
     km: 0.7,
-    prices: [90, 22, 20, 10, 38, 30, 54, 155],
+    prices: [90, 22, 20, 10, 38, 30, 54, 155, 58, 110],
     capacity: 4,
     window: '3–5 pm',
     peers: 0,
@@ -28,7 +31,7 @@ export const shops = [
   {
     name: 'Peth Fresh',
     km: 1.1,
-    prices: [82, 20, 19, 9, 36, 28, 49, 145],
+    prices: [82, 20, 19, 9, 36, 28, 49, 145, 53, 103],
     capacity: 3,
     window: '1–3 pm',
     peers: 1,
@@ -51,6 +54,7 @@ export type Order = {
 export type Market = {
   stock: number[][]
   orders: Order[]
+  deliveries: Delivery[]
   received: number
   promised: boolean
   substitution: boolean
@@ -58,11 +62,12 @@ export type Market = {
 export function initial(): Market {
   return {
     stock: [
-      [8, 12, 18, 6, 16, 9, 5, 0],
-      [5, 12, 10, 4, 22, 6, 9, 8],
-      [0, 18, 14, 5, 7, 8, 5, 10],
+      [8, 12, 18, 6, 16, 9, 5, 0, 0, 4],
+      [5, 12, 10, 4, 22, 6, 9, 8, 6, 3],
+      [0, 18, 14, 5, 7, 8, 5, 10, 2, 0],
     ],
     orders: [],
+    deliveries: [],
     received: 0,
     promised: false,
     substitution: false,
@@ -117,10 +122,18 @@ export function quotes(m: Market, b: Basket, mode: Mode) {
     })
     .sort(
       (a, b) =>
-        Number(b.eligible) - Number(a.eligible) || a.total - b.total || shops[a.i].km - shops[b.i].km,
+        Number(b.eligible) - Number(a.eligible) ||
+        a.total - b.total ||
+        shops[a.i].km - shops[b.i].km,
     )
 }
-export function place(m: Market, b: Basket, mode: Mode, shop: number, expectedTotal: number): Market {
+export function place(
+  m: Market,
+  b: Basket,
+  mode: Mode,
+  shop: number,
+  expectedTotal: number,
+): Market {
   const q = quotes(m, b, mode).find((q) => q.i === shop)
   if (!q?.eligible || q.total !== expectedTotal) throw Error('Refresh the quote first')
   return {

@@ -8,13 +8,13 @@ Build the household and shop views, eight pack variants, Marathi/Hindi/English r
 
 ## Milestone 2 · Dec 26 · Paper to confirmed stock
 
-Add a camera and image upload, nullable fields, Document AI extraction, an editable evidence view and merchant search. Test one Marathi list and its separate invoice. Add spoken count and manual fallback. Keep a ten-product starter catalogue. Reject duplicate receipt commands and clarify unknown units.
+Implemented locally ahead of schedule on Dec 25. Camera and image selection, nullable fields, Document AI, editable source review, a receiving shop selector, typed and spoken counts, ten pack variants, duplicate invoice checks, supplier message drafts, promises and later allocations are available. Live extraction was tested with a synthetic printed Marathi order and English invoice. Merchant search, real handwriting, physical camera tests and field timing remain open.
 
 **Check** — two totals of ₹2,400 still reveal a changed tea pack size and two outstanding oil bottles. A photo, price suggestion or supplier promise alone cannot change stock. Time the check against the manual procedure.
 
 ## Milestone 3 · Dec 27 · Two devices and one promise
 
-Move synthetic shops to Postgres. Add role-scoped access and stock transactions first, then realtime events and a second browser. Add supplier acknowledgement, old-claim allocation and merchant-controlled zones and delivery slots. Simulate the shared route with three different orders. If authentication slips, keep a controlled local demo with no real records.
+The 14-bottle allocation is implemented locally for one SKU. Next, move synthetic shops to Postgres. Add role-scoped access and stock transactions first, then realtime events and a second browser. Add supplier acknowledgement, old-claim allocation and merchant-controlled zones and delivery slots. Simulate the shared route with three different orders. If authentication slips, keep a controlled local demo with no real records.
 
 **Check** — two simultaneous requests for the last pack cannot both succeed. An allocation of 14 bottles closes a 2-bottle shortage and receives 12 new packs. A cancelled run does not increase the approved customer charge. Do not claim production readiness without these checks.
 

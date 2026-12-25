@@ -36,7 +36,12 @@ const potato = (
   <g>
     <path d="M-26 1C-22-19 13-24 23-9C39 17-32 31-26 1" fill="#bc7838" />
     <ellipse cx="-2" cy="-3" rx="24" ry="14" fill="#e2aa58" />
-    <path d="M-17 -5h2m11 8h1m10-14h2m6 10h2" stroke="#925d37" strokeWidth="2" strokeLinecap="round" />
+    <path
+      d="M-17 -5h2m11 8h1m10-14h2m6 10h2"
+      stroke="#925d37"
+      strokeWidth="2"
+      strokeLinecap="round"
+    />
   </g>
 )
 const onion = (
@@ -52,7 +57,13 @@ const cube = (
     <path d="M-15-7L3-15L17-9L0 0Z" fill="#fffcde" />
     <path d="M-15-7L0 0V16L-15 9Z" fill="#f0d190" />
     <path d="M17-9L0 0V16L17 7Z" fill="#dfb46e" />
-    <path d="M-9 3h1M6 7h1M3-8h1" stroke="#bc9655" strokeLinecap="round" strokeWidth="2" opacity=".45" />
+    <path
+      d="M-9 3h1M6 7h1M3-8h1"
+      stroke="#bc9655"
+      strokeLinecap="round"
+      strokeWidth="2"
+      opacity=".45"
+    />
   </g>
 )
 export default function Produce({ i }: { i: number }) {
@@ -116,12 +127,26 @@ export default function Produce({ i }: { i: number }) {
       )}
       {i === 7 && (
         <>
-          <path d="M52 20H68V28Q82 32 78 47V71Q78 78 60 78Q42 78 42 71V44Q39 32 52 28Z" fill="#e9a635" />
+          <path
+            d="M52 20H68V28Q82 32 78 47V71Q78 78 60 78Q42 78 42 71V44Q39 32 52 28Z"
+            fill="#e9a635"
+          />
           <rect x="50" y="11" width="20" height="11" rx="3" fill="#42724e" />
           <path d="M46 40H74V65H46Z" fill="#fff0c5" />
           <circle cx="60" cy="52" r="9" fill="#f6bc33" />
           <circle cx="60" cy="52" r="5" fill="#945535" />
         </>
+      )}
+      {i >= 8 && (
+        <g transform={i === 8 ? 'translate(10 14) scale(.83)' : 'rotate(-5 60 45)'}>
+          <path d="M35 10H85L82 66L86 78H34L38 66Z" fill={i === 8 ? '#24704d' : '#92452d'} />
+          <path d="M36 16H84M36 72H84" stroke="#edc187" strokeWidth="3" />
+          <rect x="39" y="23" width="42" height="42" rx="4" fill="#fff2cf" />
+          <path d="M60 50Q38 46 46 34Q57 37 60 50Q59 30 75 30Q75 45 60 50" fill="#56883f" />
+          <text x="60" y="60" fontSize="10" fontWeight="700" textAnchor="middle" fill="#234533">
+            TEA
+          </text>
+        </g>
       )}
     </svg>
   )

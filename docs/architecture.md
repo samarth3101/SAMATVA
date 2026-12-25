@@ -2,11 +2,14 @@
 
 ## Current implementation
 
-Next.js App Router, React and TypeScript. The browser runs deterministic catalogue, quote, stock and delivery comparisons. It persists synthetic orders, inventory and a supplier promise in local storage. The authenticated merchant network below is the target design. Today's role switch is a demo control only.
+Next.js App Router, React and TypeScript. The browser runs deterministic catalogue, quote, stock and delivery comparisons. It persists synthetic orders, inventory and a supplier ledger in local storage. The authenticated merchant network below is the target design. Today's role switch is a demo control only.
 
 | Code | Responsibility |
 |---|---|
 | app/market.tsx | Shopper, order review, merchant queue and receiving |
+| app/desk.tsx, app/count.tsx | Document previews, row correction, speech count suggestions, merchant approval and local supplier history |
+| app/api/document/route.ts, lib/document.ts | Local POST, one JPEG/PNG, Sarvam Extract, bounded job polling and nullable draft fields. No partial job acceptance |
+| lib/delivery.ts, lib/count.ts | Exact pack matching, integer paise, duplicate invoice checks, historical receipts and allocation of a mixed load |
 | app/api/voice/route.ts | Server secret, local origin guard, size limits, timeouts and simple per-process rate limit |
 | lib/sarvam.ts | Saaras audio, Sarvam 105B structured drafts and Bulbul response |
 | lib/market.ts | Catalogue, validation, merchant quotes, order transitions and oil receipts |

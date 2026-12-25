@@ -36,6 +36,7 @@ import {
 import { check } from '../lib/receiving'
 import { examples, sample, readback } from '../lib/demo'
 import Produce from './produce'
+import Desk from './desk'
 const storage = 'samatva-demo-01'
 const format = (n: number) => '₹' + n.toLocaleString('en-IN')
 async function api(data: FormData | object) {
@@ -102,7 +103,9 @@ function Voice({
       return
     }
     if (!enabled) {
-      setError('Sample mode · Voice needs a server key. Choose a dish below or add groceries directly.')
+      setError(
+        'Sample mode · Voice needs a server key. Choose a dish below or add groceries directly.',
+      )
       return
     }
     void task(async () => {
@@ -118,7 +121,11 @@ function Voice({
           void task(async () => {
             const form = new FormData()
             const type = recorder.mimeType.split(';')[0]
-            form.append('clip', new Blob(chunks, { type }), 'request.' + (type.split('/')[1] || 'webm'))
+            form.append(
+              'clip',
+              new Blob(chunks, { type }),
+              'request.' + (type.split('/')[1] || 'webm'),
+            )
             const { text } = await api(form)
             setInput(text)
           })
@@ -244,7 +251,15 @@ function Voice({
     </>
   )
 }
-function Stepper({ qty, onChange, name }: { qty: number; onChange: (n: number) => void; name: string }) {
+function Stepper({
+  qty,
+  onChange,
+  name,
+}: {
+  qty: number
+  onChange: (n: number) => void
+  name: string
+}) {
   return (
     <div className="step">
       {qty > 0 && (
@@ -281,7 +296,8 @@ function Receiving({ m, save }: { m: State; save: (s: State) => void }) {
       <div className="eyebrow">ASHA KIRANA · SAMPLE PURCHASE 2401</div>
       <h2>Check a delivery</h2>
       <p>
-        Ravi Traders · Order {format(result.orderPaise / 100)} · Bill {format(result.billPaise / 100)}
+        Ravi Traders · Order {format(result.orderPaise / 100)} · Bill{' '}
+        {format(result.billPaise / 100)}
       </p>
       <div className="case">
         <b>Tea · {m.substitution ? 'Substitution approved' : 'Different pack size'}</b>
@@ -353,7 +369,10 @@ export default function Market({ enabled }: { enabled: boolean }) {
     function load() {
       try {
         const data = localStorage.getItem(storage)
-        setMarket(data ? JSON.parse(data) : initial())
+        const state: State = data ? JSON.parse(data) : initial()
+        state.deliveries ??= []
+        state.stock = state.stock.map((row, i) => row.concat(initial().stock[i].slice(row.length)))
+        setMarket(state)
       } catch {
         setAlert('Storage is unavailable. This session is temporary.')
       }
@@ -487,7 +506,9 @@ export default function Market({ enabled }: { enabled: boolean }) {
                       <b>{name}</b>
                       <small>{unit}</small>
                       <div className="price">
-                        <span>{prices.length ? 'From ' + format(Math.min(...prices)) : 'Sold out'}</span>
+                        <span>
+                          {prices.length ? 'From ' + format(Math.min(...prices)) : 'Sold out'}
+                        </span>
                         <Stepper name={name} qty={basket[i] || 0} onChange={(n) => change(i, n)} />
                       </div>
                     </article>
@@ -572,8 +593,8 @@ export default function Market({ enabled }: { enabled: boolean }) {
                   {selected ? (
                     <>
                       <p className="total">
-                        Items {format(selected.subtotal)} + {mode === 'pool' ? 'delivery' : 'pickup'}{' '}
-                        {format(selected.fee)}
+                        Items {format(selected.subtotal)} +{' '}
+                        {mode === 'pool' ? 'delivery' : 'pickup'} {format(selected.fee)}
                       </p>
                       <button className="primary" onClick={order}>
                         Request order · {format(selected.total)} <ArrowRight size={17} />
@@ -590,7 +611,9 @@ export default function Market({ enabled }: { enabled: boolean }) {
                 <div>
                   <b>Share the trip</b>
                   <p>
-                    {selected && mode === 'pool' ? selected.peers + ' other orders in this slot. ' : ''}
+                    {selected && mode === 'pool'
+                      ? selected.peers + ' other orders in this slot. '
+                      : ''}
                     ₹30 split across households. At 3 orders, the shop covers delivery.
                   </p>
                 </div>
@@ -603,82 +626,87 @@ export default function Market({ enabled }: { enabled: boolean }) {
             )}
           </div>
         ) : (
-          <div className="grid">
-            <div>
-              <div className="title">
-                <h2>Shop orders</h2>
-                <small>All demo shops</small>
-              </div>
-              {!m.orders.length && (
-                <div className="panel">
-                  <p>Request an order in Shop to see it here.</p>
-                  <button className="outline" onClick={() => switchRole(false)}>
-                    Open market
-                  </button>
+          <Desk key={version} m={m} save={save} enabled={enabled}>
+            <div className="grid">
+              <div>
+                <div className="title">
+                  <h2>Shop orders</h2>
+                  <small>All demo shops</small>
                 </div>
-              )}
-              {m.orders.map((o) => (
-                <section className="panel ticket" key={o.id}>
-                  <div className="title">
-                    <b>
-                      #{o.id} · {shops[o.shop].name}
-                    </b>
-                    <span>{o.state}</span>
+                {!m.orders.length && (
+                  <div className="panel">
+                    <p>Request an order in Shop to see it here.</p>
+                    <button className="outline" onClick={() => switchRole(false)}>
+                      Open market
+                    </button>
                   </div>
-                  <p>
-                    {lines(o.basket)
-                      .map((x) => products[x.sku][0] + ' × ' + x.qty)
-                      .join(' · ')}
-                  </p>
-                  <p>
-                    {o.mode === 'pool' ? 'Shared delivery ' + shops[o.shop].window : 'Pickup'} ·{' '}
-                    {format(o.total)} including {format(o.fee)} fee
-                  </p>
-                  {!['Completed', 'Declined'].includes(o.state) && (
-                    <div className="flex">
-                      <button className="primary" onClick={() => step(o.id)}>
-                        <PackageCheck size={18} />
-                        {o.state === 'Requested'
-                          ? 'Accept & reserve'
-                          : o.state === 'Accepted'
-                            ? 'Mark ready'
-                            : 'Complete handoff'}
-                      </button>
-                      {o.state === 'Requested' && (
-                        <button onClick={() => step(o.id, true)}>Decline</button>
-                      )}
+                )}
+                {m.orders.map((o) => (
+                  <section className="panel ticket" key={o.id}>
+                    <div className="title">
+                      <b>
+                        #{o.id} · {shops[o.shop].name}
+                      </b>
+                      <span>{o.state}</span>
                     </div>
-                  )}
-                </section>
-              ))}
-              <section className="panel inventory">
-                <h2>
-                  <ClipboardList size={22} /> Available packs
-                </h2>
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Product</th>
-                      {shops.map((s) => (
-                        <th key={s.name}>{s.name.split(' ')[0]}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {products.map(([p], i) => (
-                      <tr key={p}>
-                        <td>{p}</td>
-                        {m.stock.map((s, j) => (
-                          <td key={j}>{s[i]}</td>
+                    <p>
+                      {lines(o.basket)
+                        .map((x) => products[x.sku][0] + ' × ' + x.qty)
+                        .join(' · ')}
+                    </p>
+                    <p>
+                      {o.mode === 'pool' ? 'Shared delivery ' + shops[o.shop].window : 'Pickup'} ·{' '}
+                      {format(o.total)} including {format(o.fee)} fee
+                    </p>
+                    {!['Completed', 'Declined'].includes(o.state) && (
+                      <div className="flex">
+                        <button className="primary" onClick={() => step(o.id)}>
+                          <PackageCheck size={18} />
+                          {o.state === 'Requested'
+                            ? 'Accept & reserve'
+                            : o.state === 'Accepted'
+                              ? 'Mark ready'
+                              : 'Complete handoff'}
+                        </button>
+                        {o.state === 'Requested' && (
+                          <button onClick={() => step(o.id, true)}>Decline</button>
+                        )}
+                      </div>
+                    )}
+                  </section>
+                ))}
+                <section className="panel inventory">
+                  <h2>
+                    <ClipboardList size={22} /> Available packs
+                  </h2>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Product</th>
+                        {shops.map((s) => (
+                          <th key={s.name}>{s.name.split(' ')[0]}</th>
                         ))}
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </section>
+                    </thead>
+                    <tbody>
+                      {products.map(([p], i) => (
+                        <tr key={p}>
+                          <td>{p}</td>
+                          {m.stock.map((s, j) => (
+                            <td key={j}>{s[i]}</td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </section>
+              </div>
+              <details className="guide">
+                <summary>Guided sample · Ravi Traders</summary>
+                <Receiving key={version} m={m} save={save} />
+              </details>
             </div>
-            <Receiving key={version} m={m} save={save} />
-          </div>
+          </Desk>
         )}
       </main>
     </>
