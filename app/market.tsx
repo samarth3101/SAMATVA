@@ -1,5 +1,6 @@
 'use client'
 import { useState, useEffect, useRef } from 'react'
+import Link from 'next/link'
 import {
   MapPin,
   ShoppingBasket,
@@ -463,6 +464,9 @@ export default function Market({ enabled }: { enabled: boolean }) {
           >
             <RotateCcw size={13} /> Reset demo
           </button>
+          <Link href="/login" className="mode-switch-link">
+            Connected mode <ArrowRight size={13} />
+          </Link>
         </div>
         {alert && (
           <p className="notice" role="alert">

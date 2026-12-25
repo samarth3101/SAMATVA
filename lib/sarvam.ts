@@ -1,5 +1,8 @@
 import { products, validateDraft, type Draft, type Lang } from './market.ts'
 export async function sarvam(key: string, path: string, body: FormData | object) {
+  if (process.env.SAMATVA_DISABLE_SARVAM === '1') {
+    throw Error('Sarvam API calls are disabled in this runtime.')
+  }
   const form = body instanceof FormData
   const res = await fetch('https://api.sarvam.ai/' + path, {
     method: 'POST',

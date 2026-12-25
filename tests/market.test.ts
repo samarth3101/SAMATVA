@@ -54,6 +54,17 @@ test('receipt makes oil available, original 10 never counted twice', () => {
   assert.equal(receive(partial, 12).stock[0][7], 12)
   assert.throws(() => receive(partial, 10))
 })
+async function withMockTransportAllowed<T>(fn: () => Promise<T>): Promise<T> {
+  const prev = process.env.SAMATVA_DISABLE_SARVAM
+  delete process.env.SAMATVA_DISABLE_SARVAM
+  try {
+    return await fn()
+  } finally {
+    if (prev === undefined) delete process.env.SAMATVA_DISABLE_SARVAM
+    else process.env.SAMATVA_DISABLE_SARVAM = prev
+  }
+}
+
 test('Sarvam request contracts with simulated responses only', async (t) => {
   const mock = t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
     assert.ok(url.startsWith('https://api.sarvam.ai/'))
@@ -66,9 +77,11 @@ test('Sarvam request contracts with simulated responses only', async (t) => {
     assert.equal(payload.model, 'sarvam-105b')
     return Response.json({ choices: [{ message: { content: JSON.stringify(sample(0)) } }] })
   })
-  assert.equal(await transcribe('fake', new File(['example'], 'sample.wav')), 'Paneer')
-  assert.deepEqual(await interpret('fake', 'Paneer', null), sample(0))
-  assert.equal(await speak('fake', 'hello', 'en-IN'), 'example')
+  await withMockTransportAllowed(async () => {
+    assert.equal(await transcribe('fake', new File(['example'], 'sample.wav')), 'Paneer')
+    assert.deepEqual(await interpret('fake', 'Paneer', null), sample(0))
+    assert.equal(await speak('fake', 'hello', 'en-IN'), 'example')
+  })
   assert.equal(mock.mock.callCount(), 3)
 })
 test('loose produce counts require confirmation even if AI proposes whole packs', async (t) => {
@@ -83,15 +96,19 @@ test('loose produce counts require confirmation even if AI proposes whole packs'
   t.mock.method(globalThis, 'fetch', async () =>
     Response.json({ choices: [{ message: { content: JSON.stringify(proposed) } }] }),
   )
-  const d = await interpret('fake', 'मला पनीर आणि 2 टोमॅटो हवे आहेत.', null)
-  assert.deepEqual(d.items, [{ sku: 0, qty: 1 }])
-  assert.match(d.question, /500 g/)
-  assert.equal((await interpret('fake', '2 packs of tomatoes', null)).items.length, 2)
+  await withMockTransportAllowed(async () => {
+    const d = await interpret('fake', 'मला पनीर आणि 2 टोमॅटो हवे आहेत.', null)
+    assert.deepEqual(d.items, [{ sku: 0, qty: 1 }])
+    assert.match(d.question, /500 g/)
+    assert.equal((await interpret('fake', '2 packs of tomatoes', null)).items.length, 2)
+  })
 })
 test('retry malformed JSON once, never guess a basket', async (t) => {
   const mock = t.mock.method(globalThis, 'fetch', async () =>
     Response.json({ choices: [{ message: { content: '{"items":[' } }] }),
   )
-  await assert.rejects(interpret('fake', 'One paneer', null), /Invalid basket/)
+  await withMockTransportAllowed(async () => {
+    await assert.rejects(interpret('fake', 'One paneer', null), /Invalid basket/)
+  })
   assert.equal(mock.mock.callCount(), 2)
 })

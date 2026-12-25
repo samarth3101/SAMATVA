@@ -47,6 +47,9 @@ export function readResult(result: Partial<Paper>): Paper {
   }
 }
 export async function extract(key: string, file: File, language: string) {
+  if (process.env.SAMATVA_DISABLE_SARVAM === '1') {
+    throw Error('Sarvam API calls are disabled in this runtime.')
+  }
   const form = new FormData()
   form.set('file', file, file.type === 'image/png' ? 'page.png' : 'page.jpg')
   form.set('schema', JSON.stringify(schema))

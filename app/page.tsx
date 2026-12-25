@@ -1,5 +1,6 @@
 import Market from './market'
+import { isSarvamEnabled } from '../lib/config'
 export const dynamic = 'force-dynamic'
 export default function Page() {
-  return <Market enabled={Boolean(process.env.SARVAM_API_KEY?.trim())} />
+  return <Market enabled={isSarvamEnabled()} />
 }

@@ -7,6 +7,9 @@
     "build": "next build",
     "start": "next start",
     "test": "node --test tests/*.test.ts",
+    "test:integration": "node scripts/verify-db-and-transactions.mjs",
+    "test:browser": "node scripts/verify-browser.mjs",
+    "security:scan": "node scripts/scan-secrets.mjs",
     "typecheck": "tsc --noEmit",
     "test:live": "node --env-file=.env.local scripts/live.ts",
     "test:paper": "node --env-file=.env.local scripts/paper.ts"
@@ -14,6 +17,8 @@
   "dependencies": {
     "@fontsource/dm-sans": "^5.3.1",
     "@fontsource/fraunces": "^5.3.2",
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.121.0",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
@@ -21,7 +26,13 @@
     "next": "^16.5.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "typescript": "^5.9.3"
+    "server-only": "^0.0.1",
+    "typescript": "^5.9.3",
+    "zod": "^4.6.7"
   },
-  "type": "module"
+  "type": "module",
+  "devDependencies": {
+    "playwright-core": "^1.66.1",
+    "supabase": "^3.8.0"
+  }
 }

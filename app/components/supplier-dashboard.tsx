@@ -1,0 +1,398 @@
+'use client'
+
+import { useCallback, useMemo, useRef, useState } from 'react'
+import { Check, RefreshCw, Truck } from 'lucide-react'
+import { ConnectedShell } from './connected-shell'
+import { usePrivateRealtimeSync } from '../../lib/supabase/realtime'
+import { formatPaise } from '../../lib/config'
+import { pack } from '../../lib/delivery'
+import type { SupplierClaimDTO, SupplierWorkspacePayload, WorkspaceDTO } from '../../lib/types'
+
+function makeKey(prefix: string) {
+  return `${prefix}-${crypto.randomUUID()}`
+}
+
+export function SupplierDashboard({
+  displayName,
+  workspaces,
+  initialData,
+}: {
+  displayName: string
+  workspaces: WorkspaceDTO[]
+  initialData: SupplierWorkspacePayload
+}) {
+  const [data, setData] = useState(initialData)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+
+  const supplierOrgId = data.workspace.organization_id
+
+  const refresh = useCallback(async () => {
+    try {
+      const res = await fetch(
+        `/api/supplier/workspace?supplierOrgId=${encodeURIComponent(supplierOrgId)}`,
+        { cache: 'no-store' },
+      )
+      if (!res.ok) return
+      const payload = (await res.json()) as SupplierWorkspacePayload
+      setData(payload)
+    } catch {
+      // Offline state shown in pill
+    }
+  }, [supplierOrgId])
+
+  const specs = useMemo(
+    () => [{ topic: `supplier:${supplierOrgId}`, event: 'supplier_changed' }],
+    [supplierOrgId],
+  )
+  const syncStatus = usePrivateRealtimeSync(specs, refresh, true)
+
+  const openDuePaise = data.claims.reduce((s, c) => s + c.value_due_paise, 0)
+
+  async function respondToLink(linkId: string, approve: boolean) {
+    setError('')
+    setNotice('')
+    try {
+      const res = await fetch('/api/links/respond', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ linkId, approve }),
+      })
+      const json = await res.json()
+      if (!res.ok) throw new Error(json.error || 'Could not update link.')
+      setNotice(`Shop link updated to ${json.link.status}.`)
+      await refresh()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to respond to link.')
+    }
+  }
+
+  return (
+    <>
+      <ConnectedShell
+        active="supplier"
+        workspaces={workspaces}
+        activeWorkspaceId={supplierOrgId}
+        displayName={displayName}
+        syncStatus={syncStatus}
+      />
+      <main className="container">
+        <div className="conn-header-band">
+          <div>
+            <div className="eyebrow">
+              SUPPLIER WORKSPACE · {data.workspace.role.toUpperCase()}
+            </div>
+            <h1>{data.workspace.name}</h1>
+            <p>
+              Explicitly shared purchase orders, invoices and discrepancy claims only. Buyer PII,
+              retail prices and shop stock remain private.
+            </p>
+          </div>
+          <button type="button" className="outline" onClick={() => void refresh()}>
+            <RefreshCw size={15} /> Refresh
+          </button>
+        </div>
+
+        <div className="conn-kpi-row">
+          <div className="conn-kpi">
+            <small>Linked shops</small>
+            <b>{data.linkedShops.length}</b>
+          </div>
+          <div className="conn-kpi">
+            <small>Shared invoices</small>
+            <b>{data.invoices.length}</b>
+          </div>
+          <div className="conn-kpi">
+            <small>Open claims</small>
+            <b>{data.claims.filter((c) => c.outstanding_qty > 0).length}</b>
+          </div>
+          <div className="conn-kpi">
+            <small>Outstanding value</small>
+            <b>{formatPaise(openDuePaise)}</b>
+          </div>
+        </div>
+
+        {error && (
+          <p className="notice" role="alert" style={{ background: '#fbe8e4', color: '#8f2d18' }}>
+            {error}
+          </p>
+        )}
+        {notice && (
+          <p className="notice" role="status" aria-live="polite">
+            {notice}
+          </p>
+        )}
+
+        <div className="conn-stack">
+          <section className="panel">
+            <h2 style={{ fontSize: 24, display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Truck size={20} /> Shared discrepancy claims
+            </h2>
+            <p style={{ marginBottom: 12 }}>
+              Acknowledgements record your commitment only. The shopkeeper must confirm physical
+              arrival before shop inventory changes.
+            </p>
+            {!data.claims.length ? (
+              <p>No discrepancy claims have been shared with {data.workspace.name}.</p>
+            ) : (
+              <div className="conn-stack">
+                {data.claims.map((claim) => (
+                  <SupplierClaimCard
+                    key={claim.id}
+                    claim={claim}
+                    refresh={refresh}
+                    setError={setError}
+                    setNotice={setNotice}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="panel">
+            <h2 style={{ fontSize: 22 }}>Shared invoices</h2>
+            {!data.invoices.length ? (
+              <p>No shared invoices yet.</p>
+            ) : (
+              <div
+                tabIndex={0}
+                role="region"
+                aria-labelledby="sup-inv-caption"
+                className="table-wrapper"
+              >
+                <table>
+                  <caption id="sup-inv-caption">
+                    Wholesale invoices explicitly shared by linked shops
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th>Shop</th>
+                      <th>PO → Invoice</th>
+                      <th>Status</th>
+                      <th>Total</th>
+                      <th>Newly billed</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.invoices.map((inv) => (
+                      <tr key={inv.id}>
+                        <th>{inv.shop_name ?? 'Linked shop'}</th>
+                        <td data-label="PO → Invoice">
+                          {inv.po_number} → {inv.invoice_number}
+                        </td>
+                        <td data-label="Status">{inv.status}</td>
+                        <td data-label="Total">{formatPaise(inv.total_paise)}</td>
+                        <td data-label="Newly billed">{formatPaise(inv.newly_billed_paise)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          <section className="panel">
+            <h2 style={{ fontSize: 22 }}>Linked shops &amp; requests</h2>
+            <div className="conn-stack" style={{ marginTop: 10 }}>
+              {data.links.length === 0 && (
+                <p>No shop relationships yet. Shops or suppliers can request a link below.</p>
+              )}
+              {data.links.map((link) => (
+                <div
+                  key={link.link_id}
+                  className="conn-card-head"
+                  style={{ borderTop: '1px solid var(--line)', paddingTop: 10 }}
+                >
+                  <div>
+                    <b>{link.shop_name}</b>
+                    <small>
+                      {link.shop_locality} · status: <strong>{link.status}</strong>
+                      {link.requested_by_kind
+                        ? ` · requested by ${link.requested_by_kind}`
+                        : ''}
+                    </small>
+                  </div>
+                  {link.status === 'pending' && link.requested_by_kind === 'shop' && (
+                    <div className="conn-chip-row">
+                      <button
+                        type="button"
+                        className="primary"
+                        onClick={() => void respondToLink(link.link_id, true)}
+                      >
+                        Approve link
+                      </button>
+                      <button
+                        type="button"
+                        className="conn-danger"
+                        onClick={() => void respondToLink(link.link_id, false)}
+                      >
+                        Decline
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
+      </main>
+    </>
+  )
+}
+
+function SupplierClaimCard({
+  claim,
+  refresh,
+  setError,
+  setNotice,
+}: {
+  claim: SupplierClaimDTO
+  refresh: () => Promise<void>
+  setError: (s: string) => void
+  setNotice: (s: string) => void
+}) {
+  const pendingReplyRef = useRef<{ sig: string; key: string } | null>(null)
+  const [promisedQty, setPromisedQty] = useState(String(claim.outstanding_qty))
+  const [promisedDate, setPromisedDate] = useState('')
+  const [note, setNote] = useState('')
+  const [correctionQty, setCorrectionQty] = useState(String(claim.billed_qty))
+  const [busy, setBusy] = useState(false)
+
+  async function reply(action: 'acknowledge' | 'propose_correction') {
+    setBusy(true)
+    setError('')
+    const core = {
+      claimId: claim.id,
+      expectedVersion: claim.version,
+      action,
+      promisedQty: action === 'acknowledge' ? Number(promisedQty) : undefined,
+      promisedDate: action === 'acknowledge' && promisedDate ? promisedDate : undefined,
+      correctionQty: action === 'propose_correction' ? Number(correctionQty) : undefined,
+      note: note.trim(),
+    }
+    const sig = JSON.stringify(core)
+    const idempotencyKey =
+      pendingReplyRef.current?.sig === sig
+        ? pendingReplyRef.current.key
+        : makeKey(`sup-${action}`)
+    pendingReplyRef.current = { sig, key: idempotencyKey }
+    try {
+      const res = await fetch('/api/supplier/claims/reply', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...core, idempotencyKey }),
+      })
+      const json = await res.json()
+      if (!res.ok) throw new Error(json.error || 'Could not submit response.')
+      pendingReplyRef.current = null
+      setNotice(
+        action === 'acknowledge'
+          ? `Acknowledged ${promisedQty} packs due on ${claim.invoice_number}.`
+          : `Proposed correction on ${claim.invoice_number}.`,
+      )
+      setNote('')
+      await refresh()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Reply failed.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <article style={{ borderRadius: 16 }}>
+      <div className="conn-card-head">
+        <div>
+          <b>
+            {claim.shop_name ?? 'Linked shop'} · {claim.po_number} → {claim.invoice_number}
+          </b>
+          <small>
+            {pack(claim.sku)} · Billed {claim.billed_qty}, Received {claim.received_qty ?? '—'},{' '}
+            Outstanding: <strong>{claim.outstanding_qty}</strong>
+          </small>
+        </div>
+        <span className={`conn-chip ${claim.status === 'closed' ? 'ok' : 'warn'}`}>
+          {claim.status} · {formatPaise(claim.value_due_paise)}
+        </span>
+      </div>
+
+      {(claim.supplier_note || claim.supplier_promised_qty !== null) && (
+        <p style={{ marginTop: 6, fontSize: 13 }}>
+          {claim.supplier_note ? `Last note: ${claim.supplier_note}` : 'Acknowledged'}
+          {claim.supplier_promised_qty !== null
+            ? ` (promised ${claim.supplier_promised_qty})`
+            : ''}
+        </p>
+      )}
+
+      {claim.outstanding_qty > 0 && claim.status !== 'closed' && (
+        <>
+          <div className="conn-inline-form">
+            <label style={{ maxWidth: 130 }}>
+              Promised qty
+              <input
+                inputMode="numeric"
+                value={promisedQty}
+                onChange={(e) => setPromisedQty(e.target.value)}
+              />
+            </label>
+            <label style={{ maxWidth: 160 }}>
+              ETA date (optional)
+              <input
+                type="date"
+                value={promisedDate}
+                onChange={(e) => setPromisedDate(e.target.value)}
+              />
+            </label>
+            <label>
+              Note
+              <input
+                value={note}
+                placeholder="e.g. Sending 2 bottles on next truck"
+                onChange={(e) => setNote(e.target.value)}
+              />
+            </label>
+            <button
+              type="button"
+              className="primary"
+              disabled={busy}
+              onClick={() => void reply('acknowledge')}
+            >
+              <Check size={15} /> Acknowledge shortage
+            </button>
+          </div>
+          <details style={{ marginTop: 8 }}>
+            <summary style={{ fontSize: 13 }}>Propose correction instead</summary>
+            <div className="conn-inline-form">
+              <label style={{ maxWidth: 140 }}>
+                Proposed qty
+                <input
+                  inputMode="numeric"
+                  value={correctionQty}
+                  onChange={(e) => setCorrectionQty(e.target.value)}
+                />
+              </label>
+              <button
+                type="button"
+                className="outline"
+                disabled={busy}
+                onClick={() => void reply('propose_correction')}
+              >
+                Propose correction
+              </button>
+            </div>
+          </details>
+        </>
+      )}
+
+      {claim.allocations.length > 0 && (
+        <small style={{ marginTop: 8 }}>
+          Allocations:{' '}
+          {claim.allocations
+            .map((a) => `${a.allocated_qty} (${a.allocation_type})`)
+            .join(', ')}
+        </small>
+      )}
+    </article>
+  )
+}
