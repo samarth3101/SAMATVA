@@ -37,6 +37,8 @@ import type {
 type Props = {
   userId: string
   displayName: string
+  preferredLanguage?: string
+  preferenceVersion?: number
   emailVerified: boolean
   providerMode: 'simulated' | 'live'
   workspaces: WorkspaceDTO[]
@@ -64,6 +66,8 @@ function makeKey(prefix: string) {
 export function BuyerDashboard({
   userId,
   displayName,
+  preferredLanguage,
+  preferenceVersion,
   emailVerified,
   providerMode,
   workspaces,
@@ -649,7 +653,10 @@ export function BuyerDashboard({
     <>
       <ConnectedShell
         active="market"
+        userId={userId}
         workspaces={workspaces}
+        preferredLanguage={preferredLanguage}
+        preferenceVersion={preferenceVersion}
         displayName={displayName}
         syncStatus={syncStatus}
       />

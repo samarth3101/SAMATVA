@@ -20,6 +20,8 @@ export default async function AccountPage() {
       <ConnectedShell
         active="account"
         workspaces={workspaces}
+        preferredLanguage={profile.preferred_language}
+        preferenceVersion={profile.preference_version}
         displayName={profile.display_name}
       />
       <main className="container sam-page" style={{ maxWidth: 840 }}>

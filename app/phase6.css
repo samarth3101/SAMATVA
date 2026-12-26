@@ -1,0 +1,674 @@
+/* SAMATVA Phase 6 Scoped Styles
+ * Strictly scoped under .p6-* classes so the public landing page (/) is untouched.
+ * Built on tokens.css (4px spacing, radii 12/16/24/32/999px, forest/ivory/gold).
+ */
+
+.p6-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: rgba(255, 255, 255, 0.94);
+  border-bottom: 1px solid var(--sam-line);
+}
+@supports (backdrop-filter: blur(12px)) {
+  .p6-header {
+    background: rgba(255, 255, 255, 0.86);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
+}
+
+.p6-bar {
+  width: min(1240px, 94%);
+  margin: 0 auto;
+  min-height: 64px;
+  padding: var(--sam-space-2) 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sam-space-3);
+}
+
+.p6-brand {
+  text-decoration: none;
+  color: var(--sam-forest);
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  font-size: 15px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sam-space-2);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.p6-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--sam-ivory-warm);
+  border: 1px solid var(--sam-line);
+  border-radius: var(--sam-radius-pill);
+  padding: 3px;
+}
+
+.p6-nav a,
+.p6-nav-menu-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: var(--sam-radius-pill);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--sam-ink-secondary);
+  text-decoration: none;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--sam-dur-fast) var(--sam-ease), color var(--sam-dur-fast) var(--sam-ease);
+}
+
+.p6-nav a[aria-current='page'],
+.p6-nav-menu-btn[data-active='true'] {
+  background: var(--sam-forest);
+  color: #fff;
+}
+
+.p6-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--sam-space-2);
+  flex-shrink: 0;
+}
+
+.p6-select-pill {
+  min-height: 36px;
+  max-width: 176px;
+  border-radius: var(--sam-radius-pill);
+  border: 1px solid var(--sam-line-strong);
+  background: var(--sam-surface);
+  color: var(--sam-forest);
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 0 10px;
+  cursor: pointer;
+}
+
+.p6-lang-pill {
+  min-height: 36px;
+  border-radius: var(--sam-radius-pill);
+  border: 1px solid var(--sam-line);
+  background: var(--sam-ivory-warm);
+  color: var(--sam-ink);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 0 8px;
+  cursor: pointer;
+}
+
+.p6-menu-wrap {
+  position: relative;
+}
+
+.p6-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 220px;
+  background: var(--sam-surface);
+  border: 1px solid var(--sam-line);
+  border-radius: var(--sam-radius-lg);
+  box-shadow: var(--sam-shadow-lg);
+  padding: var(--sam-space-2);
+  display: grid;
+  gap: 2px;
+  z-index: 70;
+}
+
+.p6-popover a,
+.p6-popover button {
+  display: flex;
+  align-items: center;
+  gap: var(--sam-space-2);
+  width: 100%;
+  min-height: var(--sam-touch-min);
+  padding: 0 var(--sam-space-3);
+  border-radius: var(--sam-radius-sm);
+  border: 0;
+  background: transparent;
+  color: var(--sam-ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.p6-popover a:hover,
+.p6-popover button:hover {
+  background: var(--sam-ivory-warm);
+}
+
+.p6-sync-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 0 9px;
+  border-radius: var(--sam-radius-pill);
+  background: var(--sam-ok-soft);
+  color: var(--sam-ok);
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.p6-sync-dot[data-status='offline'],
+.p6-sync-dot[data-status='unavailable'] {
+  background: var(--sam-err-soft);
+  color: var(--sam-err);
+}
+.p6-sync-dot[data-status='reconnecting'],
+.p6-sync-dot[data-status='connecting'] {
+  background: var(--sam-warn-soft);
+  color: var(--sam-warn);
+}
+
+@media (max-width: 960px) {
+  .p6-nav,
+  .p6-sync-dot {
+    display: none;
+  }
+  .p6-bar {
+    width: 100%;
+    padding: var(--sam-space-2) 12px;
+    box-sizing: border-box;
+    gap: 8px;
+  }
+  .p6-controls {
+    gap: 6px;
+    min-width: 0;
+  }
+  .p6-select-pill {
+    max-width: 132px;
+    font-size: 12px;
+    padding: 0 8px;
+    min-height: 36px;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .p6-lang-pill {
+    font-size: 11.5px;
+    padding: 0 8px;
+    min-height: 36px;
+    min-width: 48px;
+  }
+  .p6-brand span {
+    font-size: 13.5px;
+    letter-spacing: 0.08em;
+  }
+}
+
+@media (max-width: 360px) {
+  .p6-bar {
+    padding: var(--sam-space-2) 10px;
+    gap: 6px;
+  }
+  .p6-brand span {
+    display: none;
+  }
+  .p6-select-pill {
+    max-width: 162px;
+  }
+}
+
+.p6-pref-err {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 6px 12px;
+  background: var(--sam-err-soft);
+  color: var(--sam-err);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.p6-pref-err button {
+  background: transparent;
+  border: 1px solid var(--sam-err);
+  color: var(--sam-err);
+  border-radius: var(--sam-radius-pill);
+  padding: 2px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* Home task-first layout */
+.p6-home-main {
+  width: min(1160px, 94%);
+  margin: 0 auto;
+  padding-top: var(--sam-space-5);
+  padding-bottom: var(--sam-space-12);
+  display: grid;
+  gap: var(--sam-space-5);
+}
+
+.p6-home-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: var(--sam-space-5);
+  align-items: start;
+}
+
+@media (max-width: 920px) {
+  .p6-home-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.p6-home-grid > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.p6-home-title {
+  font-family: var(--sam-font-display);
+  font-size: clamp(1.65rem, 3.6vw, 2.35rem);
+  line-height: 1.18;
+  color: var(--sam-forest);
+  letter-spacing: -0.025em;
+  margin: 0;
+}
+
+.p6-composer-card {
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+  box-sizing: border-box;
+  background: var(--sam-surface);
+  border: 1.5px solid var(--sam-line-strong);
+  border-radius: var(--sam-radius-lg);
+  padding: var(--sam-space-4);
+  box-shadow: var(--sam-shadow-sm);
+  display: grid;
+  align-items: stretch;
+  gap: var(--sam-space-3);
+}
+
+.p6-correction-form {
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--sam-space-2);
+  flex-wrap: wrap;
+}
+
+.p6-composer-input {
+  width: 100%;
+  min-height: 60px;
+  border: 0;
+  background: transparent;
+  color: var(--sam-ink);
+  font-family: var(--sam-font-sans);
+  font-size: 16px;
+  line-height: 1.48;
+  resize: none;
+  outline: none;
+  padding: 2px 0;
+}
+
+.p6-composer-input::placeholder {
+  color: var(--sam-ink-muted);
+}
+
+.p6-composer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sam-space-2);
+  flex-wrap: wrap;
+  border-top: 1px solid var(--sam-line);
+  padding-top: var(--sam-space-3);
+}
+
+.p6-composer-left {
+  display: flex;
+  align-items: center;
+  gap: var(--sam-space-2);
+  flex-wrap: wrap;
+}
+
+.p6-tool-btn {
+  min-height: var(--sam-touch-min);
+  padding: 0 var(--sam-space-3);
+  border-radius: var(--sam-radius-md);
+  border: 1px solid var(--sam-line);
+  background: var(--sam-ivory-warm);
+  color: var(--sam-forest);
+  font-size: 13.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.p6-tool-btn:hover {
+  background: var(--sam-forest-soft);
+}
+
+.p6-primary-btn {
+  min-height: var(--sam-touch-min);
+  padding: 8px var(--sam-space-5);
+  border-radius: var(--sam-radius-md);
+  border: 1px solid transparent;
+  background: var(--sam-forest);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  text-decoration: none;
+  max-width: 100%;
+  text-align: center;
+  line-height: 1.3;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.p6-primary-btn:hover:not(:disabled) {
+  background: var(--sam-forest-hover);
+}
+
+.p6-primary-btn:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+.p6-gold-btn {
+  min-height: var(--sam-touch-min);
+  padding: 0 var(--sam-space-4);
+  border-radius: var(--sam-radius-md);
+  border: 1px solid rgba(133, 96, 16, 0.25);
+  background: var(--sam-gold);
+  color: var(--sam-forest-deep);
+  font-size: 14px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.p6-secondary-btn {
+  min-height: var(--sam-touch-min);
+  padding: 0 var(--sam-space-4);
+  border-radius: var(--sam-radius-md);
+  border: 1px solid var(--sam-line-strong);
+  background: var(--sam-surface);
+  color: var(--sam-forest);
+  font-size: 14px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.p6-secondary-btn:hover:not(:disabled) {
+  background: var(--sam-ivory-warm);
+}
+
+.p6-example-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sam-space-2);
+}
+
+.p6-chip {
+  min-height: 40px;
+  padding: 6px 14px;
+  border-radius: var(--sam-radius-pill);
+  background: var(--sam-surface);
+  border: 1px solid var(--sam-line);
+  color: var(--sam-ink-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+  line-height: 1.35;
+}
+
+.p6-chip[data-active='true'] {
+  background: var(--sam-forest);
+  border-color: var(--sam-forest);
+  color: #fff;
+}
+
+.p6-task-card {
+  background: var(--sam-surface);
+  border: 1px solid var(--sam-line);
+  border-left: 4px solid var(--sam-forest);
+  border-radius: var(--sam-radius-lg);
+  padding: var(--sam-space-4) var(--sam-space-5);
+  display: grid;
+  gap: var(--sam-space-3);
+  box-shadow: var(--sam-shadow-sm);
+}
+
+.p6-task-card[data-priority='1'] {
+  border-left-color: var(--sam-gold-deep);
+}
+
+.p6-task-list {
+  display: grid;
+  gap: 0;
+  background: var(--sam-surface);
+  border: 1px solid var(--sam-line);
+  border-radius: var(--sam-radius-lg);
+  overflow: hidden;
+}
+
+.p6-task-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sam-space-3);
+  padding: var(--sam-space-4);
+  border-top: 1px solid var(--sam-line);
+  flex-wrap: wrap;
+}
+
+.p6-task-row:first-child {
+  border-top: 0;
+}
+
+.p6-num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Composer Review Lines */
+.p6-review-panel {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  background: var(--sam-surface-muted);
+  border: 1px solid var(--sam-line);
+  border-radius: var(--sam-radius-lg);
+  padding: var(--sam-space-4);
+  display: grid;
+  gap: var(--sam-space-4);
+  overflow-wrap: anywhere;
+}
+
+.p6-line-card {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  background: var(--sam-surface);
+  border: 1px solid var(--sam-line);
+  border-radius: var(--sam-radius-md);
+  padding: var(--sam-space-4);
+  display: grid;
+  gap: var(--sam-space-3);
+}
+
+.p6-line-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sam-space-3);
+}
+
+.p6-qty-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.p6-qty-btn {
+  width: var(--sam-touch-min);
+  height: var(--sam-touch-min);
+  border-radius: var(--sam-radius-sm);
+  border: 1px solid var(--sam-line-strong);
+  background: var(--sam-surface);
+  color: var(--sam-forest);
+  font-size: 18px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.p6-qty-input {
+  width: 72px;
+  min-height: var(--sam-touch-min);
+  border-radius: var(--sam-radius-sm);
+  border: 1px solid var(--sam-line-strong);
+  background: var(--sam-surface);
+  color: var(--sam-ink);
+  text-align: center;
+  font-weight: 700;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.p6-diff-note {
+  padding: var(--sam-space-3) var(--sam-space-4);
+  border-radius: var(--sam-radius-sm);
+  background: var(--sam-ok-soft);
+  color: var(--sam-ok);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.p6-question-box {
+  padding: var(--sam-space-3) var(--sam-space-4);
+  border-radius: var(--sam-radius-md);
+  background: var(--sam-gold-soft);
+  color: var(--sam-forest-deep);
+  border: 1px solid rgba(133, 96, 16, 0.25);
+  display: grid;
+  gap: var(--sam-space-2);
+  font-size: 13.5px;
+}
+
+.p6-sim-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: var(--sam-radius-pill);
+  background: var(--sam-ivory-warm);
+  border: 1px solid var(--sam-line);
+  color: var(--sam-ink-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.p6-route-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sam-space-2);
+}
+
+.p6-review-panel input[type='date'],
+.p6-review-panel input[type='text'] {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.p6-chip {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.p6-review-panel .sam-form-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 560px) {
+  .p6-review-panel .sam-form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.p6-highlight-record {
+  outline: 2px solid var(--sam-forest);
+  box-shadow: 0 0 0 5px rgba(18, 61, 48, 0.12);
+}
+
+/* Ensure narrow 320px screens never clip labels or overflow */
+@media (max-width: 360px) {
+  .p6-composer-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .p6-composer-left {
+    justify-content: flex-start;
+  }
+  .p6-primary-btn {
+    width: 100%;
+  }
+}
+
+/* Hide floating island cleanly when a modal dialog is open */
+body[data-modal-open='true'] .sam-island-wrap {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* Accessible focus ring for all Phase 6 controls */
+.p6-header :focus-visible,
+.p6-home-main :focus-visible,
+.p6-composer-card :focus-visible,
+.p6-review-panel :focus-visible,
+.p6-task-card :focus-visible,
+.p6-task-row :focus-visible {
+  outline: 2px solid var(--sam-forest);
+  outline-offset: 2px;
+}

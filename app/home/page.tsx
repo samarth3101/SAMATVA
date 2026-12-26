@@ -1,54 +1,143 @@
 import { redirect } from 'next/navigation'
-import {
-  getAuthContext,
-  getAvailabilityEnquiries,
-  getExploreCatalog,
-  getProcurementBundle,
-  getServiceEnquiries,
-  getUnifiedActivity,
-} from '../../lib/dal'
-import { ConnectedShell } from '../components/connected-shell'
+import { computeFirstMissingSetup } from '../../lib/activity-priority'
+import { getAuthContext, getUnifiedActivity } from '../../lib/dal'
+import { requestDraftSchema, type RequestDraft } from '../../lib/request-draft'
+import type { ActingMode } from '../../lib/types'
 import { PersonalizedHome } from '../components/personalized-home'
+import type { ShopOpt } from '../components/request-composer'
 import { ServiceUnavailable } from '../components/service-unavailable'
 
 export const dynamic = 'force-dynamic'
 
-export default async function HomePage() {
+export default async function HomePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ draft?: string }>
+}) {
   const auth = await getAuthContext()
   if (auth.state === 'unavailable') return <ServiceUnavailable reason={auth.reason} />
   if (auth.state === 'unauthenticated') redirect('/login?next=/home')
 
-  const [activity, catalog, enquiries, proc, svcEnqs] = await Promise.all([
-    getUnifiedActivity(auth.ctx),
-    getExploreCatalog(auth.ctx.supabase),
-    getAvailabilityEnquiries(auth.ctx.supabase),
-    getProcurementBundle(auth.ctx.supabase),
-    getServiceEnquiries(auth.ctx.supabase),
-  ])
+  const params = await searchParams
+  const activity = await getUnifiedActivity(auth.ctx)
 
-  const validSavedWs = auth.ctx.workspaces.some(
+  const orgIds = auth.ctx.workspaces.map((w) => w.organization_id)
+  const hasPublishedVariantByOrg: Record<string, boolean> = {}
+  const hasServiceByOrg: Record<string, boolean> = {}
+  const hasLinkedSupplierByOrg: Record<string, boolean> = {}
+
+  if (orgIds.length > 0 && activity.length < 3) {
+    const [offersRes, svcsRes, linksRes] = await Promise.all([
+      auth.ctx.supabase
+        .from('shop_offers')
+        .select('shop_org_id')
+        .in('shop_org_id', orgIds)
+        .eq('active', true),
+      auth.ctx.supabase
+        .from('service_listings')
+        .select('provider_org_id')
+        .in('provider_org_id', orgIds)
+        .eq('active', true),
+      auth.ctx.supabase
+        .from('shop_supplier_links')
+        .select('shop_org_id')
+        .in('shop_org_id', orgIds)
+        .eq('status', 'active'),
+    ])
+    for (const r of offersRes.data ?? []) hasPublishedVariantByOrg[String(r.shop_org_id)] = true
+    for (const r of svcsRes.data ?? []) hasServiceByOrg[String(r.provider_org_id)] = true
+    for (const r of linksRes.data ?? []) hasLinkedSupplierByOrg[String(r.shop_org_id)] = true
+  }
+
+  const setupSuggestion = computeFirstMissingSetup(
+    auth.ctx.workspaces,
+    hasPublishedVariantByOrg,
+    hasServiceByOrg,
+    hasLinkedSupplierByOrg,
+  )
+
+  const savedWs = auth.ctx.workspaces.find(
     (w) => w.organization_id === auth.ctx.profile.last_workspace_id,
   )
-    ? auth.ctx.profile.last_workspace_id ?? undefined
-    : undefined
+  const activeWorkspaceId = savedWs?.organization_id
+  let actingMode: ActingMode = 'personal'
+  if (savedWs) {
+    const savedMode = auth.ctx.profile.last_acting_mode
+    const caps = new Set(savedWs.capabilities ?? [])
+    if (
+      savedMode !== 'personal' &&
+      (caps.has(savedMode) ||
+        (savedWs.kind === 'shop' && (savedMode === 'sell_retail' || savedMode === 'procure')) ||
+        (savedWs.kind === 'supplier' && savedMode === 'sell_wholesale'))
+    ) {
+      actingMode = savedMode
+    } else {
+      actingMode = savedWs.kind === 'supplier' ? 'sell_wholesale' : 'sell_retail'
+    }
+  }
+
+  // Restore saved opaque request draft strictly scoped to this owner (and current workspace access under RLS).
+  let initialDraft: RequestDraft | null = null
+  let initialServerRevision: number | null = null
+  const initialShopOptionsBySku: Record<number, ShopOpt[]> = {}
+
+  if (typeof params.draft === 'string' && /^[0-9a-f-]{36}$/i.test(params.draft)) {
+    const { data: row } = await auth.ctx.supabase
+      .from('request_drafts')
+      .select('id, revision, workspace_org_id, draft_json')
+      .eq('id', params.draft)
+      .eq('user_id', auth.ctx.user.id)
+      .maybeSingle()
+
+    if (row) {
+      const parsed = requestDraftSchema.safeParse(row.draft_json)
+      if (parsed.success) {
+        initialDraft = { ...parsed.data, id: String(row.id) }
+        initialServerRevision = Number(row.revision)
+        const skus = Array.from(
+          new Set(
+            initialDraft.lines
+              .filter((l): l is Extract<typeof l, { kind: 'goods' }> => l.kind === 'goods' && l.sku !== null)
+              .map((l) => l.sku!),
+          ),
+        )
+        if (skus.length > 0) {
+          const { data: offers } = await auth.ctx.supabase
+            .from('shop_availability_projection')
+            .select('shop_org_id, shop_name, locality, sku, retail_price_paise, availability_band, delivery_window_label')
+            .in('sku', skus)
+            .eq('active', true)
+          for (const sku of skus) {
+            initialShopOptionsBySku[sku] = (offers ?? [])
+              .filter((o) => Number(o.sku) === sku)
+              .map((o) => ({
+                shopOrgId: String(o.shop_org_id),
+                shopName: String(o.shop_name),
+                locality: String(o.locality),
+                retailPricePaise: Number(o.retail_price_paise),
+                availabilityBand: String(o.availability_band),
+                windowLabel: String(o.delivery_window_label),
+              }))
+          }
+        }
+      }
+    }
+  }
 
   return (
-    <>
-      <ConnectedShell
-        active="home"
-        workspaces={auth.ctx.workspaces}
-        activeWorkspaceId={validSavedWs}
-        displayName={auth.ctx.profile.display_name}
-      />
-      <PersonalizedHome
-        displayName={auth.ctx.profile.display_name}
-        workspaces={auth.ctx.workspaces}
-        activity={activity}
-        openEnquiriesCount={enquiries.filter((e) => !['cancelled', 'declined', 'customer_confirmed'].includes(e.status)).length}
-        pendingProcurementCount={proc.requests.filter((r) => !['received', 'declined', 'cancelled'].includes(r.status)).length}
-        activeServiceEnquiriesCount={svcEnqs.filter((s) => !['declined', 'cancelled'].includes(s.status)).length}
-        categoryCount={catalog.categories.length}
-      />
-    </>
+    <PersonalizedHome
+      userId={auth.ctx.user.id}
+      displayName={auth.ctx.profile.display_name}
+      workspaces={auth.ctx.workspaces}
+      activeWorkspaceId={activeWorkspaceId}
+      actingMode={actingMode}
+      preferredLanguage={auth.ctx.profile.preferred_language}
+      preferenceVersion={auth.ctx.profile.preference_version}
+      activity={activity}
+      setupSuggestion={setupSuggestion}
+      initialDraft={initialDraft}
+      initialServerRevision={initialServerRevision}
+      initialShopOptionsBySku={initialShopOptionsBySku}
+    />
   )
 }

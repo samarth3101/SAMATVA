@@ -25,6 +25,8 @@ export default async function ConnectedMarketPage({
     <BuyerDashboard
       userId={auth.ctx.user.id}
       displayName={auth.ctx.profile.display_name}
+      preferredLanguage={auth.ctx.profile.preferred_language}
+      preferenceVersion={auth.ctx.profile.preference_version}
       emailVerified={Boolean(auth.ctx.user.email_confirmed_at)}
       providerMode={isSarvamEnabled() ? 'live' : 'simulated'}
       workspaces={auth.ctx.workspaces}
