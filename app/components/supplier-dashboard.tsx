@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, RefreshCw, Truck } from 'lucide-react'
 import { ConnectedShell } from './connected-shell'
 import { usePrivateRealtimeSync } from '../../lib/supabase/realtime'
@@ -13,17 +13,31 @@ function makeKey(prefix: string) {
 }
 
 export function SupplierDashboard({
+  userId,
   displayName,
+  preferredLanguage,
+  preferenceVersion,
+  initialFocus,
   workspaces,
   initialData,
 }: {
+  userId?: string
   displayName: string
+  preferredLanguage?: string
+  preferenceVersion?: number
+  initialFocus?: string
   workspaces: WorkspaceDTO[]
   initialData: SupplierWorkspacePayload
 }) {
   const [data, setData] = useState(initialData)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+
+  useEffect(() => {
+    if (!initialFocus) return
+    const el = document.querySelector('[data-focused="true"]')
+    el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }, [initialFocus, data.invoices.length, data.claims.length])
 
   const supplierOrgId = data.workspace.organization_id
 
@@ -76,8 +90,12 @@ export function SupplierDashboard({
     <>
       <ConnectedShell
         active="supplier"
+        userId={userId}
         workspaces={workspaces}
         activeWorkspaceId={supplierOrgId}
+        actingMode="sell_wholesale"
+        preferredLanguage={preferredLanguage}
+        preferenceVersion={preferenceVersion}
         displayName={displayName}
         syncStatus={syncStatus}
       />
@@ -141,15 +159,29 @@ export function SupplierDashboard({
               <p>No discrepancy claims have been shared with {data.workspace.name}.</p>
             ) : (
               <div className="conn-stack">
-                {data.claims.map((claim) => (
-                  <SupplierClaimCard
-                    key={claim.id}
-                    claim={claim}
-                    refresh={refresh}
-                    setError={setError}
-                    setNotice={setNotice}
-                  />
-                ))}
+                {data.claims.map((claim) => {
+                  const isFocused = Boolean(
+                    initialFocus && (claim.id === initialFocus || claim.invoice_id === initialFocus),
+                  )
+                  return (
+                    <div
+                      key={claim.id}
+                      data-focused={isFocused ? 'true' : undefined}
+                      style={
+                        isFocused
+                          ? { borderRadius: 18, outline: '2px solid var(--sam-forest, #143628)', outlineOffset: 2 }
+                          : undefined
+                      }
+                    >
+                      <SupplierClaimCard
+                        claim={claim}
+                        refresh={refresh}
+                        setError={setError}
+                        setNotice={setNotice}
+                      />
+                    </div>
+                  )
+                })}
               </div>
             )}
           </section>
@@ -179,17 +211,32 @@ export function SupplierDashboard({
                     </tr>
                   </thead>
                   <tbody>
-                    {data.invoices.map((inv) => (
-                      <tr key={inv.id}>
-                        <th>{inv.shop_name ?? 'Linked shop'}</th>
-                        <td data-label="PO → Invoice">
-                          {inv.po_number} → {inv.invoice_number}
-                        </td>
-                        <td data-label="Status">{inv.status}</td>
-                        <td data-label="Total">{formatPaise(inv.total_paise)}</td>
-                        <td data-label="Newly billed">{formatPaise(inv.newly_billed_paise)}</td>
-                      </tr>
-                    ))}
+                    {data.invoices.map((inv) => {
+                      const isFocused = Boolean(
+                        initialFocus &&
+                          (inv.id === initialFocus ||
+                            data.claims.some((c) => c.id === initialFocus && c.invoice_id === inv.id)),
+                      )
+                      return (
+                        <tr
+                          key={inv.id}
+                          data-focused={isFocused ? 'true' : undefined}
+                          style={
+                            isFocused
+                              ? { outline: '2px solid var(--sam-forest, #143628)', background: '#edf5f0' }
+                              : undefined
+                          }
+                        >
+                          <th>{inv.shop_name ?? 'Linked shop'}</th>
+                          <td data-label="PO → Invoice">
+                            {inv.po_number} → {inv.invoice_number}
+                          </td>
+                          <td data-label="Status">{inv.status}</td>
+                          <td data-label="Total">{formatPaise(inv.total_paise)}</td>
+                          <td data-label="Newly billed">{formatPaise(inv.newly_billed_paise)}</td>
+                        </tr>
+                      )
+                    })}
                   </tbody>
                 </table>
               </div>

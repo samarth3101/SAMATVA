@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowRight,
   Camera,
@@ -120,18 +120,36 @@ function computeChangesExist(order: DraftPage, bill: DraftPage): boolean {
 }
 
 export function MerchantDashboard({
+  userId,
   displayName,
+  preferredLanguage,
+  preferenceVersion,
+  initialTab = 0,
+  initialFocus,
   providerMode = 'simulated',
   workspaces,
   initialData,
 }: {
+  userId?: string
   displayName: string
+  preferredLanguage?: string
+  preferenceVersion?: number
+  initialTab?: 0 | 1 | 2 | 3
+  initialFocus?: string
   providerMode?: 'simulated' | 'live'
   workspaces: WorkspaceDTO[]
   initialData: ShopWorkspacePayload
 }) {
   const [data, setData] = useState(initialData)
-  const [tab, setTab] = useState<0 | 1 | 2 | 3>(0)
+  const [tab, setTab] = useState<0 | 1 | 2 | 3>(initialTab)
+  useEffect(() => {
+    setTab(initialTab)
+  }, [initialTab])
+  useEffect(() => {
+    if (!initialFocus || tab !== 2) return
+    const el = document.querySelector('[data-focused="true"]')
+    el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }, [initialFocus, tab, data.invoices.length, data.claims.length])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -1075,8 +1093,12 @@ export function MerchantDashboard({
     <>
       <ConnectedShell
         active="merchant"
+        userId={userId}
         workspaces={workspaces}
         activeWorkspaceId={shopOrgId}
+        actingMode="sell_retail"
+        preferredLanguage={preferredLanguage}
+        preferenceVersion={preferenceVersion}
         displayName={displayName}
         syncStatus={syncStatus}
       />
@@ -1990,38 +2012,67 @@ export function MerchantDashboard({
                       </tr>
                     </thead>
                     <tbody>
-                      {data.invoices.map((inv) => (
-                        <tr key={inv.id}>
-                          <th>{inv.supplier_name}</th>
-                          <td data-label="PO → Invoice">
-                            {inv.po_number} → {inv.invoice_number}
-                          </td>
-                          <td data-label="Status">{inv.status}</td>
-                          <td data-label="Total">{formatPaise(inv.total_paise)}</td>
-                          <td data-label="Newly billed">
-                            <strong>{formatPaise(inv.newly_billed_paise)}</strong>
-                          </td>
-                          <td data-label="Sharing">
-                            {inv.shared_with_supplier ? 'Shared' : 'Private'}
-                          </td>
-                        </tr>
-                      ))}
+                      {data.invoices.map((inv) => {
+                        const isFocused = Boolean(
+                          initialFocus &&
+                            (inv.id === initialFocus ||
+                              data.claims.some((c) => c.id === initialFocus && c.invoice_id === inv.id)),
+                        )
+                        return (
+                          <tr
+                            key={inv.id}
+                            data-focused={isFocused ? 'true' : undefined}
+                            style={
+                              isFocused
+                                ? { outline: '2px solid var(--sam-forest, #143628)', background: '#edf5f0' }
+                                : undefined
+                            }
+                          >
+                            <th>{inv.supplier_name}</th>
+                            <td data-label="PO → Invoice">
+                              {inv.po_number} → {inv.invoice_number}
+                            </td>
+                            <td data-label="Status">{inv.status}</td>
+                            <td data-label="Total">{formatPaise(inv.total_paise)}</td>
+                            <td data-label="Newly billed">
+                              <strong>{formatPaise(inv.newly_billed_paise)}</strong>
+                            </td>
+                            <td data-label="Sharing">
+                              {inv.shared_with_supplier ? 'Shared' : 'Private'}
+                            </td>
+                          </tr>
+                        )
+                      })}
                     </tbody>
                   </table>
                 </div>
               </section>
             )}
             <div className="conn-stack">
-              {data.claims.map((claim) => (
-                <ClaimCard
-                  key={claim.id}
-                  claim={claim}
-                  linkedSuppliers={data.linkedSuppliers}
-                  refresh={refresh}
-                  setError={setError}
-                  setNotice={setNotice}
-                />
-              ))}
+              {data.claims.map((claim) => {
+                const isFocused = Boolean(
+                  initialFocus && (claim.id === initialFocus || claim.invoice_id === initialFocus),
+                )
+                return (
+                  <div
+                    key={claim.id}
+                    data-focused={isFocused ? 'true' : undefined}
+                    style={
+                      isFocused
+                        ? { borderRadius: 18, outline: '2px solid var(--sam-forest, #143628)', outlineOffset: 2 }
+                        : undefined
+                    }
+                  >
+                    <ClaimCard
+                      claim={claim}
+                      linkedSuppliers={data.linkedSuppliers}
+                      refresh={refresh}
+                      setError={setError}
+                      setNotice={setNotice}
+                    />
+                  </div>
+                )
+              })}
             </div>
           </div>
         )}

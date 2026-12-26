@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import {
   AlertCircle,
@@ -15,8 +15,11 @@ import {
 } from 'lucide-react'
 import { ConnectedShell } from './connected-shell'
 import { usePrivateRealtimeSync } from '../../lib/supabase/realtime'
+import { formatRupees, friendlyStatusLabel, normalizeLang, t, type UiLang } from '../../lib/i18n'
+import type { SupplierQuoteDraftPreview } from '../../lib/request-draft'
 import { formatIstDateTime } from '../../lib/timezone'
 import type {
+  ActingMode,
   AvailabilityEnquiryDTO,
   LinkedCounterpartyDTO,
   ProcurementRequestDTO,
@@ -28,8 +31,7 @@ import type {
 } from '../../lib/types'
 
 function formatINR(paise: number | null | undefined) {
-  if (paise === null || paise === undefined || Number.isNaN(paise)) return '—'
-  return `₹${(paise / 100).toFixed(paise % 100 === 0 ? 0 : 2)}`
+  return formatRupees(paise)
 }
 
 function hasShopCap(w: WorkspaceDTO) {
@@ -55,6 +57,11 @@ export function ProcurementConsole({
   displayName,
   initialWorkspaces,
   activeWorkspaceId,
+  actingMode,
+  preferredLanguage,
+  preferenceVersion,
+  focusId,
+  initialQuoteDraft,
   initialEnquiries,
   initialRequests,
   initialQuotes,
@@ -68,6 +75,11 @@ export function ProcurementConsole({
   displayName: string
   initialWorkspaces: WorkspaceDTO[]
   activeWorkspaceId?: string
+  actingMode?: ActingMode
+  preferredLanguage?: string
+  preferenceVersion?: number
+  focusId?: string
+  initialQuoteDraft?: SupplierQuoteDraftPreview | null
   initialEnquiries: AvailabilityEnquiryDTO[]
   initialRequests: ProcurementRequestDTO[]
   initialQuotes: SupplierQuoteDTO[]
@@ -77,6 +89,8 @@ export function ProcurementConsole({
   initialConversions: UnitConversionDTO[]
   initialPoLinesByPoId: Record<string, { sku: number; ordered_qty: number; unit_rate_paise: number }>
 }) {
+  const [lang, setLang] = useState<UiLang>(normalizeLang(preferredLanguage))
+  const [lastVerifiedAt, setLastVerifiedAt] = useState<string>(() => new Date().toISOString())
   const [workspaces, setWorkspaces] = useState(initialWorkspaces)
   const [enquiries, setEnquiries] = useState(initialEnquiries)
   const [requests, setRequests] = useState(initialRequests)
@@ -115,10 +129,18 @@ export function ProcurementConsole({
   const [procDueDate, setProcDueDate] = useState<Record<string, string>>({})
   const [retailWindow, setRetailWindow] = useState<Record<string, string>>({})
   const [retailExpiry, setRetailExpiry] = useState<Record<string, string>>({})
-  const [quoteCartons, setQuoteCartons] = useState<Record<string, string>>({})
-  const [quotePerCarton, setQuotePerCarton] = useState<Record<string, string>>({})
-  const [quoteUnitRs, setQuoteUnitRs] = useState<Record<string, string>>({})
-  const [quoteFeeRs, setQuoteFeeRs] = useState<Record<string, string>>({})
+  const [quoteCartons, setQuoteCartons] = useState<Record<string, string>>(() =>
+    focusId && initialQuoteDraft ? { [focusId]: String(initialQuoteDraft.cartons) } : {},
+  )
+  const [quotePerCarton, setQuotePerCarton] = useState<Record<string, string>>(() =>
+    focusId && initialQuoteDraft ? { [focusId]: String(initialQuoteDraft.unitsPerCarton) } : {},
+  )
+  const [quoteUnitRs, setQuoteUnitRs] = useState<Record<string, string>>(() =>
+    focusId && initialQuoteDraft ? { [focusId]: String(initialQuoteDraft.unitRatePaise / 100) } : {},
+  )
+  const [quoteFeeRs, setQuoteFeeRs] = useState<Record<string, string>>(() =>
+    focusId && initialQuoteDraft ? { [focusId]: String(initialQuoteDraft.deliveryFeePaise / 100) } : {},
+  )
   const [quoteWindow, setQuoteWindow] = useState<Record<string, string>>({})
   const [quoteExpiry, setQuoteExpiry] = useState<Record<string, string>>({})
   const [recvInvoice, setRecvInvoice] = useState<Record<string, string>>({})
@@ -146,6 +168,7 @@ export function ProcurementConsole({
       setLinkedSuppliersByOrg(payload.linkedSuppliersByOrg)
       setConversions(payload.conversions)
       setPoLinesByPoId(payload.poLinesByPoId)
+      setLastVerifiedAt(new Date().toISOString())
     } catch {
       // Realtime pill surfaces offline/reconnecting status without clearing unsent edits.
     }
@@ -163,6 +186,18 @@ export function ProcurementConsole({
   }, [userId, shopWorkspaces, supplierWorkspaces])
 
   const syncStatus = usePrivateRealtimeSync(realtimeSpecs, refreshState, true)
+  const isOffline = syncStatus === 'offline' || syncStatus === 'unavailable'
+
+  // Scroll smoothly to deep-linked record (?focus=<id>) without approving anything
+  useEffect(() => {
+    if (!focusId || typeof document === 'undefined') return
+    const target = document.querySelector(
+      `[data-enquiry-id="${focusId}"], [data-request-id="${focusId}"], [data-service-id="${focusId}"]`,
+    )
+    if (target instanceof HTMLElement) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }
+  }, [focusId])
 
   async function callApi(key: string, url: string, method: string, body: unknown, okText: string) {
     setBusyKey(key)
@@ -254,10 +289,19 @@ export function ProcurementConsole({
         active="procurement"
         workspaces={workspaces}
         activeWorkspaceId={activeWorkspaceId}
+        actingMode={actingMode}
+        preferredLanguage={lang}
+        preferenceVersion={preferenceVersion}
         displayName={displayName}
         syncStatus={syncStatus}
+        onLanguageChange={setLang}
       />
       <main className="container sam-page">
+        {isOffline && (
+          <div className="sam-alert err" role="alert">
+            {t(lang, 'sync_stale_notice')} Last checked: {formatIstDateTime(lastVerifiedAt)}.
+          </div>
+        )}
         <div className="sam-card-head">
           <div>
             <span className="sam-eyebrow">CONNECTED B2C + B2B TRADE DESK</span>
@@ -344,6 +388,7 @@ export function ProcurementConsole({
                   <article
                     key={e.id}
                     data-enquiry-id={e.id}
+                    className={focusId === e.id ? 'p6-highlight-record' : undefined}
                     style={{
                       border: '1px solid var(--sam-line)',
                       borderRadius: 'var(--sam-radius-md)',
@@ -381,6 +426,38 @@ export function ProcurementConsole({
                         {e.status.replaceAll('_', ' ')}
                       </span>
                     </div>
+
+                    {isBuyer && ['open', 'restocking'].includes(e.status) && (
+                      <div className="sam-context-strip">
+                        <span>
+                          {e.status === 'restocking'
+                            ? `${e.shop_name} is checking stock with their supplier. No order has been placed.`
+                            : `${e.shop_name} is checking availability for ${e.requested_qty} ${e.pack_name}. No order has been placed.`}
+                        </span>
+                        <button
+                          type="button"
+                          className="sam-btn-secondary"
+                          disabled={busyKey === `withdraw-${e.id}` || isOffline}
+                          onClick={() =>
+                            void callApi(
+                              `withdraw-${e.id}`,
+                              '/api/enquiries',
+                              'PATCH',
+                              {
+                                action: 'respond',
+                                enquiryId: e.id,
+                                confirm: false,
+                                expectedVersion: e.version,
+                                idempotencyKey: `resp-enq-${e.id}-v${e.version}-no`,
+                              },
+                              'Enquiry withdrawn.',
+                            )
+                          }
+                        >
+                          Withdraw enquiry
+                        </button>
+                      </div>
+                    )}
 
                     {isRetailer && ['open', 'restocking', 'ready_to_offer', 'offered'].includes(e.status) && (
                       <div className="sam-context-strip">
@@ -548,7 +625,7 @@ export function ProcurementConsole({
                           <strong>{formatINR(e.retail_offer_total_paise)}</strong> · {e.retail_offer_window}
                           {e.retail_offer_expires_at && (
                             <>
-                              {' '}· Expires {formatIstDateTime(e.retail_offer_expires_at)} IST
+                              {' '}· Expires {formatIstDateTime(e.retail_offer_expires_at)}
                               {retailOfferExpired && <strong style={{ color: 'var(--sam-err)' }}> (EXPIRED)</strong>}
                             </>
                           )}
@@ -558,7 +635,7 @@ export function ProcurementConsole({
                             <button
                               type="button"
                               className="sam-btn-primary"
-                              disabled={busyKey === `confirm-${e.id}` || retailOfferExpired}
+                              disabled={busyKey === `confirm-${e.id}` || retailOfferExpired || isOffline}
                               onClick={() =>
                                 void callApi(
                                   `confirm-${e.id}`,
@@ -575,7 +652,7 @@ export function ProcurementConsole({
                                 )
                               }
                             >
-                              <CheckCircle2 size={16} /> Confirm order terms
+                              <CheckCircle2 size={16} /> Accept {formatINR(e.retail_offer_total_paise)} pickup offer
                             </button>
                             <button
                               type="button"
@@ -668,6 +745,7 @@ export function ProcurementConsole({
                     <article
                       key={r.id}
                       data-request-id={r.id}
+                      className={focusId === r.id ? 'p6-highlight-record' : undefined}
                       style={{
                         border: '1px solid var(--sam-line)',
                         borderRadius: 'var(--sam-radius-md)',
@@ -843,7 +921,7 @@ export function ProcurementConsole({
                                 <strong>{formatINR(q.delivered_total_paise)}</strong>
                               </span>
                               <small>
-                                Arrival: {q.arrival_window} · Expires: {formatIstDateTime(q.expires_at)} IST · Status:{' '}
+                                Arrival: {q.arrival_window} · Expires: {formatIstDateTime(q.expires_at)} · Status:{' '}
                                 <strong
                                   style={{
                                     color:
@@ -863,7 +941,7 @@ export function ProcurementConsole({
                                 <button
                                   type="button"
                                   className="sam-btn-primary"
-                                  disabled={busyKey === `qapp-${q.id}` || isExpiredTime}
+                                  disabled={busyKey === `qapp-${q.id}` || isExpiredTime || isOffline}
                                   onClick={() =>
                                     void callApi(
                                       `qapp-${q.id}`,
@@ -879,7 +957,7 @@ export function ProcurementConsole({
                                     )
                                   }
                                 >
-                                  Approve quote &amp; create PO
+                                  Approve {formatINR(q.delivered_total_paise)} purchase order
                                 </button>
                                 <button
                                   type="button"
@@ -953,7 +1031,7 @@ export function ProcurementConsole({
                             <button
                               type="button"
                               className="sam-btn-primary"
-                              disabled={busyKey === `recv-${r.id}`}
+                              disabled={busyKey === `recv-${r.id}` || isOffline}
                               onClick={() => {
                                 const counted = parseNonNegInt(recQtyRaw)
                                 const poQty = poLine?.ordered_qty ?? r.requested_qty
@@ -987,7 +1065,9 @@ export function ProcurementConsole({
                                 )
                               }}
                             >
-                              Confirm physical arrival &amp; update stock
+                              {parseNonNegInt(recQtyRaw) !== null
+                                ? `Confirm ${parseNonNegInt(recQtyRaw)} received`
+                                : 'Confirm physical arrival & update stock'}
                             </button>
                           </div>
                         </div>
@@ -1036,6 +1116,8 @@ export function ProcurementConsole({
                 return (
                   <article
                     key={s.id}
+                    data-service-id={s.id}
+                    className={focusId === s.id ? 'p6-highlight-record' : undefined}
                     style={{
                       border: '1px solid var(--sam-line)',
                       borderRadius: 'var(--sam-radius-md)',
@@ -1056,7 +1138,7 @@ export function ProcurementConsole({
                         {s.scope_note && <small>Scope: {s.scope_note}</small>}
                       </div>
                       <span className={`sam-badge ${s.status === 'accepted' ? 'ok' : s.status === 'quoted' ? 'warn' : ''}`}>
-                        {s.status}
+                        {friendlyStatusLabel(s.status, lang)}
                       </span>
                     </div>
 
@@ -1132,7 +1214,7 @@ export function ProcurementConsole({
                         <span>
                           Quote: <strong>{formatINR(s.quoted_price_paise)}</strong> · {s.proposed_slot_label}
                           {s.quote_expires_at && (
-                            <> · Expires {formatIstDateTime(s.quote_expires_at)} IST</>
+                            <> · Expires {formatIstDateTime(s.quote_expires_at)}</>
                           )}
                         </span>
                         {isBuyer && (
