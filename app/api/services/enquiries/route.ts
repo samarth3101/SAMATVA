@@ -49,6 +49,7 @@ export async function POST(req: Request) {
       p_requested_date: d.requestedDate,
       p_service_area: d.serviceArea,
       p_scope_note: d.scopeNote,
+      p_idempotency_key: d.idempotencyKey ?? null,
     })
     if (error) {
       const mapped = extractPgError(error)
