@@ -1,5 +1,12 @@
 # SAMATVA implementation plan
 
+## Phase 6 status (Dec 26 — local offline implementation through migration 0014)
+
+- **6A · Task-first Home & role context:** Unified single-row header with Workspace menu, acting-capability separation (`Selling` vs `Supplying`), language persistence (`en-IN`, `hi-IN`, `mr-IN`), task-first Home with capability-gated new-business setup prompts, and mobile floating island `Home · Explore · Ask · Activity · Scan`.
+- **6B · Shared multi-intent composer:** Versioned Zod-validated `RequestDraft`, `Asia/Kolkata` date ambiguity handling, Hindi/Marathi trailing counts and Devanagari digits in EN mode, multi-line split (`30 notebooks` + `2 report bindings`), scoped edits with diff banners, localized readback cancellation, owner-scoped `public.request_drafts`, and personal `/scan` privacy guard.
+- **6C · Connected next actions:** Prioritized Activity buckets (`Needs you`, `Waiting`, `Completed`), open claims surfacing, exact deep links (`?focus=<id>&org=<orgId>&mode=<mode>`), explicit approval labels (`Approve ₹410 purchase order`, `Confirm 12 received`, `Accept ₹1,350 pickup offer`), and buyer enquiry withdrawal.
+- **6D · Consistency & offline verification:** Scoped `.p6-*` CSS preserving public `/`, category SVGs on Explore, EN/HI/MR localization, `retriesUsed`/`pollAttempts` stage accounting, isolated Phase 6 acceptance runner (`0001–0014`), and screenshots under `docs/screenshots/phase-6/`.
+
 ## Phase 5 status (v0.5.0 checkpoint — local through migration 0013)
 
 - **Phase 4 final fixes:** Pack count vs unit size independence (`lib/buyer-assist-guard.ts`) and server-controlled single-attempt trial mode (`SAMATVA_TRIAL_SINGLE_ATTEMPT=1` + `lib/provider-usage.ts`).

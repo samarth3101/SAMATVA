@@ -130,7 +130,7 @@ try {
 
   // Kiran sees itemized quote LIVE WITHOUT reload, approves PO (stock stays 18!)
   await kiran.getByText(/Goods ₹360 \+ Delivery ₹50 = ₹410/).first().waitFor({ timeout: 12_000 })
-  await kiran.getByRole('button', { name: 'Approve quote & create PO' }).first().click()
+  await kiran.getByRole('button', { name: 'Approve ₹410 purchase order' }).first().click()
   await kiran.getByText(/Accepted PO quantity:/).first().waitFor({ timeout: 12_000 })
 
   // Verify buyer STILL sees ZERO wholesale quote text!
@@ -143,7 +143,7 @@ try {
   await kReqCard.getByLabel(/Physically received units/i).fill('12')
   const shareCb = kReqCard.locator('input[type="checkbox"]')
   assert.equal(await shareCb.isChecked(), false, 'Claim sharing MUST default unchecked!')
-  await kReqCard.getByRole('button', { name: 'Confirm physical arrival & update stock' }).click()
+  await kReqCard.getByRole('button', { name: 'Confirm 12 received' }).click()
 
   // Buyer receives LIVE Realtime `ready_to_offer` update WITHOUT reload!
   await buyer.getByText(/ready to offer/i).first().waitFor({ timeout: 12_000 })
@@ -155,7 +155,7 @@ try {
   await kEnqReady.getByRole('button', { name: /Offer retail pickup terms \(₹1,?350\)/i }).click()
 
   await buyer.getByText(/Retail pickup offer:.*₹1,?350/).first().waitFor({ timeout: 12_000 })
-  await buyer.getByRole('button', { name: 'Confirm order terms' }).first().click()
+  await buyer.getByRole('button', { name: /Accept ₹1,?350 pickup offer/i }).first().click()
   await buyer.getByText(/customer confirmed/i).first().waitFor({ timeout: 12_000 })
   console.log('PASS · Trade 3-context: live retail-only pickup offer & explicit buyer confirmation without reloads!')
 

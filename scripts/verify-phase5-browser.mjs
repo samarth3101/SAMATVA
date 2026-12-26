@@ -81,10 +81,11 @@ try {
     assert.ok(b.h >= 44 && b.w >= 44, `Island target too small: ${JSON.stringify(b)}`)
   }
   await mob.click('.sam-island-voice')
-  await mob.waitForSelector('.sam-voice-status', { timeout: 5_000 })
-  const vText = await mob.textContent('.sam-voice-status')
-  assert.match(vText || '', /Simulation mode/i)
-  await mob.click('[aria-label="Close voice sheet"]')
+  await mob.getByRole('dialog').getByRole('button', { name: /Speak/i }).click()
+  await mob.getByRole('dialog').locator('.p6-question-box').waitFor({ timeout: 5_000 })
+  const vText = await mob.getByRole('dialog').locator('.p6-question-box').textContent()
+  assert.match(vText || '', /sample mode|microphone/i)
+  await mob.click('[aria-label="Close request sheet"]')
 
   // 320px narrow mobile check
   await mob.setViewportSize({ width: 320, height: 740 })

@@ -438,6 +438,7 @@ export const serviceEnquirySchema = z.object({
   requestedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   serviceArea: z.string().trim().min(2).max(120),
   scopeNote: z.string().trim().max(300).optional().default(''),
+  idempotencyKey: idempotencyKeySchema.optional(),
 })
 
 export const quoteServiceEnquirySchema = z.object({

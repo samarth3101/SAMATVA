@@ -98,10 +98,34 @@ function unitsCompatible(a: string, b: string): boolean {
   return norm(a) === norm(b)
 }
 
+function parseTrailingCount(
+  segment: string,
+  matchEnd: number,
+): { qty: number | null; ambiguous?: string } {
+  const after = normalizeDigits(segment.slice(matchEnd)).trim()
+  // Hindi/Marathi postpositional counts right after the product noun, e.g. "सीमेंट के दो बैग", "सिमेंटच्या २ गोण्या", "पनीरचे दोन पॅक".
+  const mTrail = new RegExp(
+    `^(?:के|की|का|च्या|चे|ची|of)?\\s*(\\d+(?:\\.\\d+)?|${NUM_WORD_ALT})\\s*(?:${COUNT_NOUN_ALT}|बैग|गोण्या|गोणी|पॅकेट|कॉपियाँ|कॉपियों|नग)`,
+    'iu',
+  ).exec(after)
+  if (!mTrail) return { qty: null }
+  const raw = mTrail[1].toLowerCase()
+  if (raw.includes('.')) {
+    return { qty: null, ambiguous: `Decimal quantity (${raw}) — please choose whole catalogue units.` }
+  }
+  const val = /^\d+$/.test(raw) ? Number(raw) : (WORD_NUM[raw] ?? null)
+  if (val === null || val <= 0) return { qty: null, ambiguous: 'Quantity must be at least 1 whole unit.' }
+  if (val > MAX_ENQUIRY_QTY) {
+    return { qty: null, ambiguous: `Quantity (${val}) exceeds the enquiry limit. Please request at most 9,999 packs.` }
+  }
+  return { qty: val }
+}
+
 function parseLeadingCount(
   segment: string,
   matchStart: number,
   unitLabel: string,
+  matchEnd?: number,
 ): {
   qty: number | null
   ambiguous?: string
@@ -121,10 +145,15 @@ function parseLeadingCount(
     )
     before = before.replace(trailSizeRe, '').trim()
   }
+  // Strip optional short format/ruling descriptors sitting between count and noun (e.g. "30 A5 notebooks", "३० ए५ वह्या").
+  before = before.replace(/\s+(?:a4|a5|a3|ए4|ए5|ए3|ruled|रेघी|plain|blank|spiral)\s*$/iu, '').trim()
+  if (/^(?:a4|a5|a3|ए4|ए5|ए3|ruled|रेघी|plain|blank|spiral)$/iu.test(before)) {
+    before = ''
+  }
 
   // Explicit multiplier/count right before the item or stripped pack size ("2 x", "3 packs of", "30", "दोन")
   const mMult = new RegExp(
-    `(?:^|[\\s,])(\\d+(?:\\.\\d+)?|${NUM_WORD_ALT})\\s*(?:${COUNT_NOUN_ALT}(?:\\s+of)?|of)?\\s*$`,
+    `(?:^|[\\s,])(\\d+(?:\\.\\d+)?|${NUM_WORD_ALT})\\s*(?:${COUNT_NOUN_ALT}(?:\\s+of)?|of)?\\s*(?:(?:a4|a5|ए4|ए5|ruled|रेघी)\\s+)?$`,
     'iu',
   ).exec(before)
   if (mMult) {
@@ -143,6 +172,11 @@ function parseLeadingCount(
       }
     }
     return { qty: val }
+  }
+  if (matchEnd !== undefined) {
+    const trail = parseTrailingCount(segment, matchEnd)
+    if (trail.ambiguous) return trail
+    if (trail.qty !== null) return trail
   }
   return { qty: 1 }
 }
@@ -185,6 +219,10 @@ function expandVariantTerms(v: CatalogVariantDTO): string[] {
   if (raw.some((t) => /(?:^|\s)वही(?:\s|$)/u.test(t)) && !isCartonOrBulkTerm(v)) {
     expanded.add('वही')
     expanded.add('वह्या')
+    expanded.add('ए5 वह्या')
+    expanded.add('ए5 वही')
+    expanded.add('कॉपियाँ')
+    expanded.add('कॉपियों')
   }
   // Also index base localized name stripped of trailing pack spec (e.g. "बासमती चावल 5 kg" -> "बासमती चावल").
   const trailingPackRe = new RegExp(`\\s*(?:\\([^)]*\\)|\\d+(?:\\.\\d+)?\\s*${UNIT_SIZE_ALT})\\s*$`, 'iu')
@@ -365,7 +403,7 @@ export function matchDynamicCatalogItems(
       }
     }
 
-    const count = parseLeadingCount(hit.seg, hit.start, v.unit_label)
+    const count = parseLeadingCount(hit.seg, hit.start, v.unit_label, hit.end)
     if (count.ambiguous) {
       ambiguousSkus.push(v.sku)
       clarifications.push(`${v.name_en} (${v.unit_label}): ${count.ambiguous}`)

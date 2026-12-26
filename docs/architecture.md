@@ -4,6 +4,13 @@
 
 Next.js 16.5 App Router, React 19, TypeScript 5.9, and local Supabase (PostgreSQL 17, Auth, RLS, Storage, Realtime). The original offline `localStorage` sample mode remains isolated at `/`. Connected universal commerce spans `/home`, `/explore`, `/market`, `/procurement`, `/activity`, `/scan`, `/merchant`, `/supplier`, `/account` and `/onboarding` with migrations `0001–0013` and synthetic seed fixtures across Grocery, Stationery, Construction, Restaurant procurement and Services.
 
+### Phase 6 experience updates (`0014_phase6_workspace_context.sql`)
+
+- **Task-first shell & role context (6A):** `profiles.last_acting_mode`, `public.set_workspace_context()`, compact desktop header with Workspace popover, hybrid role separation (`Selling` vs `Supplying`), and mobile floating island `Home · Explore · Ask · Activity · Scan`.
+- **Shared multi-intent composer & drafts (6B):** `lib/request-draft.ts`, `lib/date-resolve.ts` (IST weekday ambiguity), `lib/i18n.ts` (EN/HI/MR), `/api/requests/resolve`, `/api/requests/draft`, and owner-scoped `public.request_drafts` (opaque UUIDs instead of raw text in URLs or `localStorage`).
+- **Prioritized tasks & deep links (6C):** `lib/activity-priority.ts`, `getUnifiedActivity()` task buckets (`needs_you | waiting | completed`), open claims surfacing, `?focus=<id>&org=<orgId>&mode=<mode>` Trade links, explicit consequence labels (`Approve ₹410 purchase order`, `Confirm 12 received`, `Accept ₹1,350 pickup offer`), and buyer `Withdraw enquiry`.
+- **Scoped styling & accounting (6D):** `.p6-*` styles in `app/phase6.css` (imported only inside `ConnectedShell`, isolating public `/`), category SVGs on Explore cards, and `retriesUsed` / `pollAttempts` tracking in `lib/provider-usage.ts`.
+
 ### Phase 5 stability updates through 0013
 
 Migration 0011 adds hybrid membership checks and quote award protections. Migration 0012 validates dynamic catalogue items at checkout. Migration 0013 separates private listing drafts from searchable products and limits draft access to active workspace owners and managers. [Read the current rules and offline checks](phase-5-catalogue-integrity.md) before extending these flows.

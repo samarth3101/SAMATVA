@@ -6,17 +6,23 @@ import {
   getProcurementBundle,
   getServiceEnquiries,
 } from '../../lib/dal'
-import type { LinkedCounterpartyDTO, StockRowDTO, UnitConversionDTO } from '../../lib/types'
+import { requestDraftSchema, type SupplierQuoteDraftPreview } from '../../lib/request-draft'
+import type { ActingMode, LinkedCounterpartyDTO, StockRowDTO, UnitConversionDTO } from '../../lib/types'
 import { ConnectedShell } from '../components/connected-shell'
 import { ProcurementConsole } from '../components/procurement-console'
 import { ServiceUnavailable } from '../components/service-unavailable'
 
 export const dynamic = 'force-dynamic'
 
-export default async function ProcurementPage() {
+export default async function ProcurementPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ focus?: string; org?: string; mode?: string; draftQuote?: string }>
+}) {
   const auth = await getAuthContext()
   if (auth.state === 'unavailable') return <ServiceUnavailable reason={auth.reason} />
   if (auth.state === 'unauthenticated') redirect('/login?next=/procurement')
+  const params = await searchParams
 
   const variants = await getCatalogVariants(auth.ctx.supabase)
   const [enquiries, proc, serviceEnquiries, convRes] = await Promise.all([
@@ -114,11 +120,44 @@ export default async function ProcurementPage() {
     label: String(c.label),
   }))
 
-  const validSavedWs = auth.ctx.workspaces.some(
-    (w) => w.organization_id === auth.ctx.profile.last_workspace_id,
-  )
-    ? auth.ctx.profile.last_workspace_id ?? undefined
-    : undefined
+  const requestedOrg =
+    typeof params.org === 'string' &&
+    auth.ctx.workspaces.some((w) => w.organization_id === params.org)
+      ? params.org
+      : undefined
+  const validSavedWs =
+    requestedOrg ??
+    (auth.ctx.workspaces.some((w) => w.organization_id === auth.ctx.profile.last_workspace_id)
+      ? auth.ctx.profile.last_workspace_id ?? undefined
+      : undefined)
+  const actingMode: ActingMode = validSavedWs
+    ? params.mode === 'sell_retail' ||
+      params.mode === 'sell_wholesale' ||
+      params.mode === 'service_provider' ||
+      params.mode === 'procure'
+      ? params.mode
+      : auth.ctx.profile.last_acting_mode
+    : 'personal'
+  const focusId =
+    typeof params.focus === 'string' && /^[0-9a-f-]{8,64}$/i.test(params.focus)
+      ? params.focus
+      : undefined
+
+  let initialQuoteDraft: SupplierQuoteDraftPreview | null = null
+  if (typeof params.draftQuote === 'string' && /^[0-9a-f-]{36}$/i.test(params.draftQuote)) {
+    const { data: qdRow } = await auth.ctx.supabase
+      .from('request_drafts')
+      .select('draft_json')
+      .eq('id', params.draftQuote)
+      .eq('user_id', auth.ctx.user.id)
+      .maybeSingle()
+    if (qdRow) {
+      const parsed = requestDraftSchema.safeParse(qdRow.draft_json)
+      if (parsed.success && parsed.data.intent === 'supplier_quote_draft' && parsed.data.quoteDraft) {
+        initialQuoteDraft = parsed.data.quoteDraft
+      }
+    }
+  }
 
   return (
     <ProcurementConsole
@@ -126,6 +165,11 @@ export default async function ProcurementPage() {
       displayName={auth.ctx.profile.display_name}
       initialWorkspaces={auth.ctx.workspaces}
       activeWorkspaceId={validSavedWs}
+      actingMode={actingMode}
+      preferredLanguage={auth.ctx.profile.preferred_language}
+      preferenceVersion={auth.ctx.profile.preference_version}
+      focusId={focusId}
+      initialQuoteDraft={initialQuoteDraft}
       initialEnquiries={enquiries}
       initialRequests={proc.requests}
       initialQuotes={proc.quotes}

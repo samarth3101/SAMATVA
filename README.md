@@ -16,13 +16,14 @@ SAMATVA brings customers, shops, suppliers and service providers into one local 
 
 <p align="center">
   <a href="https://github.com/samarth3101/SAMATVA/raw/refs/heads/main/docs/walkthrough.mp4"><strong>Market demo</strong> (0:41)</a> &nbsp;·&nbsp;
-  <a href="https://github.com/samarth3101/SAMATVA/raw/refs/heads/main/docs/receiving.mp4"><strong>Delivery check</strong> (0:59)</a>
+  <a href="https://github.com/samarth3101/SAMATVA/raw/refs/heads/main/docs/receiving.mp4"><strong>Delivery check</strong> (0:59)</a> &nbsp;·&nbsp;
+  <a href="https://github.com/samarth3101/SAMATVA/releases/download/v0.5.0/SAMATVA-Checkpoint-2.mp4"><strong>Checkpoint 2</strong></a>
 </p>
 
 <p align="center">
   <picture>
-    <source media="(max-width: 520px)" srcset="docs/screenshots/home-390.png">
-    <img src="docs/screenshots/home-1440.png" alt="SAMATVA Home with product search, workspaces and activity for the current account">
+    <source media="(max-width: 520px)" srcset="docs/screenshots/phase-6/home-390.png">
+    <img src="docs/screenshots/phase-6/home-1440.png" alt="SAMATVA task-first Home with multilingual request composer, acting-capability workspace switcher and caught-up status">
   </picture>
 </p>
 
@@ -44,7 +45,19 @@ Meera needs 30 notebooks. Kiran Stationery in Pune has 18. Can the shop fill her
 
 The same account can buy for a household, run a shop or supply other businesses. A restaurant can source rice by the bag. A contractor can check the weight of a cement pack. A bindery can quote a price and a time for two reports without creating inventory.
 
-[Try the three-account walkthrough](docs/phase-5-demo-guide.md) · [Browse the catalogue](docs/screenshots/explore-1440.png) · [See the trade desk](docs/screenshots/procurement-1440.png) · [View on mobile](docs/screenshots/home-390.png)
+[Try the Phase 6 school-project walkthrough](docs/phase-6-demo-guide.md) · [Explore the Activity inbox](docs/screenshots/phase-6/activity-1440.png) · [Review the mixed Marathi draft](docs/screenshots/phase-6/mixed-review-390.png) · [See the trade desk](docs/screenshots/phase-6/retailer-shortage-1440.png)
+
+## What’s new in v0.6.0
+
+- **One identity, contextual workspaces** — Remember **Personal**, **Selling**, **Supplying** and **Services** independently across Home, Explore, Trade, Activity, Merchant, Supplier and Market (`profiles.last_acting_mode`, monotonic `preference_version` so delayed responses never reverse a newer choice).
+- **Task-first Home & Activity** — Start immediately from **“What do you need?”** with the top role-scoped decision right beside the composer, or filter **Needs you**, **Waiting** and **Completed** inside [Activity](docs/screenshots/phase-6/activity-1440.png).
+- **Multilingual request composition** — Split mixed requests like *“मला शनिवारी ३० ए५ वह्या हव्या आहेत आणि दोन प्रोजेक्ट्सचं स्पायरल बाइंडिंग करून घ्यायचं आहे”* into independent editable lines, ask exact `IST` dates when a weekday is ambiguous, keep scoped corrections intact, and speak structured readbacks (including `₹410` wholesale quote previews).
+- **Explicit approvals & resilient draft recovery** — Separate local vs. server revisions reject unversioned updates on existing drafts (`0016`, `409 STALE_VERSION`) and block Explore navigation on unresolved conflicts; per-line operation IDs persist in Postgres (`pendingOps`) and owner-scoped browser storage so reloads, modal dismissals and unrelated edits never duplicate enquiries.
+- **Role-aware invoice & supplier handoffs** — Asking about `ST-118` routes shops to `/merchant?tab=2&focus=...` and linked suppliers to `/supplier?tab=invoices&focus=...`, preserves explicit `₹0 newly billed`, and clarifies duplicate invoice references across suppliers.
+
+| [Buyer approval · ₹1,350](docs/screenshots/phase-6/buyer-approval-1440.png) | [Supplier quote · ₹410](docs/screenshots/phase-6/supplier-terms-1440.png) |
+| :---: | :---: |
+| [![Buyer pickup offer ₹1,350 and separate service enquiry](docs/screenshots/phase-6/buyer-approval-1440.png)](docs/screenshots/phase-6/buyer-approval-1440.png) | [![Deccan Paper wholesale quote form prefilled with 2 packs of 6 at ₹30 plus ₹50 delivery](docs/screenshots/phase-6/supplier-terms-1440.png)](docs/screenshots/phase-6/supplier-terms-1440.png) |
 
 ## The invoice challenge
 
@@ -141,19 +154,25 @@ npm run security:scan
 git diff --check
 ```
 
-The [v0.5.0 verification record](docs/engineering-and-verification.md) covers 56 passing tests, type checking, the secret scan and a production build. For database and browser tests, use separate disposable stacks so the synthetic orders and stock counts start fresh.
+The [v0.6.0 verification record](docs/engineering-and-verification.md) covers migrations `0001–0016`, 72 passing unit tests, 16 independent catalogue checks, `verify-draft-recovery.mjs`, type checking, the secret scan, PG17 restore, the ₹2,400 Phase 4 demo, all Phase 6 Chromium suites and all seven Phase 5 and legacy regression suites.
 
-To replay the ₹2,400 delivery scenario, stop any local app using this checkout first. The runner needs Docker, `psql` and Chromium or Chrome. Set `CHROME_EXECUTABLE` if the browser isn’t detected.
+To replay the Phase 6 isolated acceptance and recovery runner (requires Docker, `psql` and Chromium/Chrome; set `CHROME_EXECUTABLE` if needed):
 
 ```sh
-SAMATVA_DISABLE_SARVAM=1 node scripts/run-phase4-demo.mjs
+SAMATVA_DISABLE_SARVAM=1 env -u SARVAM_API_KEY node scripts/run-phase6-acceptance.mjs
 ```
 
-The runner starts a temporary database and app, exercises three browser sessions and shuts them down on exit.
+To replay the ₹2,400 delivery scenario separately:
+
+```sh
+SAMATVA_DISABLE_SARVAM=1 env -u SARVAM_API_KEY node scripts/run-phase4-demo.mjs
+```
+
+Both runners start temporary databases and apps on dedicated ports and shut them down on exit.
 
 </details>
 
-**Release scope** · [v0.5.0](https://github.com/samarth3101/SAMATVA/tree/v0.5.0) runs locally with synthetic accounts and prices. Payments, courier dispatch, external notifications and hosted production deployment remain future work.
+**Release scope** · [v0.6.0](https://github.com/samarth3101/SAMATVA/tree/v0.6.0) runs locally with synthetic accounts and prices. Live Sarvam APIs remain disabled in offline verification (`SAMATVA_DISABLE_SARVAM=1`); prior live checks used small synthetic samples only. Payments, courier dispatch, external notifications, physical-device camera/mic testing and hosted production deployment remain future work.
 
 [Architecture](docs/architecture.md) · [Catalogue rules](docs/phase-5-catalogue-integrity.md) · [Design system](docs/design-system.md) · [Operations](docs/phase-3-runbook.md) · [Roadmap](docs/plan.md)
 

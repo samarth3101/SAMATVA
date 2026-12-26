@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
@@ -12,6 +12,7 @@ import {
   Wrench,
 } from 'lucide-react'
 import { businessDateIso } from '../../lib/timezone'
+import Produce from '../produce'
 import type {
   CatalogCategoryDTO,
   CatalogVariantDTO,
@@ -39,9 +40,15 @@ type ListingDraft = {
 }
 
 export function ExploreClient({
+  userId,
   drafts,
   draftError,
   initialSku,
+  initialCreate,
+  initialOrgId,
+  initialDate = '',
+  initialLocation = '',
+  initialBackDraftId,
   categories,
   variants,
   conversions,
@@ -53,9 +60,15 @@ export function ExploreClient({
   initialTab = 'products',
   initialQty = '',
 }: {
+  userId?: string
   drafts: ListingDraft[]
   draftError: boolean
   initialSku: number | null
+  initialCreate?: 'variant' | 'service'
+  initialOrgId?: string
+  initialDate?: string
+  initialLocation?: string
+  initialBackDraftId?: string
   categories: CatalogCategoryDTO[]
   variants: CatalogVariantDTO[]
   conversions: UnitConversionDTO[]
@@ -96,14 +109,47 @@ export function ExploreClient({
     shopName: string
   } | null>(null)
   const [enqQty, setEnqQty] = useState(initialQty)
-  const [enqDate, setEnqDate] = useState('')
-  const [enqLoc, setEnqLoc] = useState('')
+  const [enqDate, setEnqDate] = useState(initialDate)
+  const [enqLoc, setEnqLoc] = useState(initialLocation)
   const [enqNote, setEnqNote] = useState('')
+
+  // Persist standalone Explore operation keys in owner-scoped localStorage so modal dismiss
+  // and page reload reuse the same idempotencyKey until confirmed (201).
+  const enqIdemRef = useRef<{ hash: string; key: string } | null>(null)
+  const svcIdemRef = useRef<{ hash: string; key: string } | null>(null)
+  const makeOpKey = (prefix: string) =>
+    `${prefix}-${typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`}`
+  const readExploreOp = (kind: 'enq' | 'svc', hash: string): string | null => {
+    try {
+      const raw = window.localStorage.getItem(`samatva:explore-op:${userId ?? 'anon'}:${kind}:${hash}`)
+      return raw && raw.length >= 4 && raw.length <= 128 ? raw : null
+    } catch {
+      return null
+    }
+  }
+  const writeExploreOp = (kind: 'enq' | 'svc', hash: string, key: string) => {
+    try {
+      window.localStorage.setItem(`samatva:explore-op:${userId ?? 'anon'}:${kind}:${hash}`, key)
+    } catch {
+      // ignore storage quota errors
+    }
+  }
+  const clearExploreOp = (kind: 'enq' | 'svc', hash: string) => {
+    try {
+      window.localStorage.removeItem(`samatva:explore-op:${userId ?? 'anon'}:${kind}:${hash}`)
+    } catch {
+      // ignore
+    }
+  }
+  const friendlyNetError = (err: unknown, fallback: string) =>
+    err instanceof Error && err.message && !/failed to fetch|load failed|networkerror/i.test(err.message)
+      ? err.message
+      : 'Connection lost before confirmation. Retry safely — duplicates are prevented.'
 
   // Service enquiry modal state — NO hardcoded demo commitments!
   const [svcTarget, setSvcTarget] = useState<ServiceListingDTO | null>(null)
-  const [svcDate, setSvcDate] = useState('')
-  const [svcArea, setSvcArea] = useState('')
+  const [svcDate, setSvcDate] = useState(initialDate)
+  const [svcArea, setSvcArea] = useState(initialLocation)
   const [svcScope, setSvcScope] = useState('')
 
   // Authorized merchant dynamic variant/service creation forms
@@ -116,7 +162,11 @@ export function ExploreClient({
       Boolean(w.capabilities?.includes('service_provider')),
   )
 
-  const [newOrgId, setNewOrgId] = useState(manageShopWorkspaces[0]?.organization_id ?? '')
+  const [newOrgId, setNewOrgId] = useState(
+    (initialOrgId && manageShopWorkspaces.some((w) => w.organization_id === initialOrgId)
+      ? initialOrgId
+      : manageShopWorkspaces[0]?.organization_id) ?? '',
+  )
   const [newCat, setNewCat] = useState('stationery')
   const [newName, setNewName] = useState('')
   const [newUnit, setNewUnit] = useState('')
@@ -137,14 +187,18 @@ export function ExploreClient({
     setNewStock('')
     setSaveAsDraft(Boolean(draft))
   }
-  const [showCreateVariant, setShowCreateVariant] = useState(false)
+  const [showCreateVariant, setShowCreateVariant] = useState(initialCreate === 'variant')
 
-  const [svcOrgId, setSvcOrgId] = useState(serviceCapWorkspaces[0]?.organization_id ?? '')
+  const [svcOrgId, setSvcOrgId] = useState(
+    (initialOrgId && serviceCapWorkspaces.some((w) => w.organization_id === initialOrgId)
+      ? initialOrgId
+      : serviceCapWorkspaces[0]?.organization_id) ?? '',
+  )
   const [newSvcTitle, setNewSvcTitle] = useState('')
   const [newSvcArea, setNewSvcArea] = useState('')
   const [newSvcScope, setNewSvcScope] = useState('')
   const [newSvcIndicativeRs, setNewSvcIndicativeRs] = useState('')
-  const [showCreateService, setShowCreateService] = useState(false)
+  const [showCreateService, setShowCreateService] = useState(initialCreate === 'service')
 
   const productVariants = useMemo(() => {
     const rawTerm = parsedQuery.term.toLowerCase()
@@ -217,6 +271,14 @@ export function ExploreClient({
     setBusyId('enquiry')
     setFeedback(null)
     try {
+      const payloadHash = `${enquiryTarget.shopOrgId}|${enquiryTarget.sku}|${Number(enqQty)}|${enqDate}|${enqLoc.trim().toLowerCase()}|${enqNote.trim().toLowerCase()}`
+      const persistedKey = readExploreOp('enq', payloadHash)
+      const opKey =
+        (enqIdemRef.current?.hash === payloadHash ? enqIdemRef.current.key : null) ??
+        persistedKey ??
+        makeOpKey('enq')
+      enqIdemRef.current = { hash: payloadHash, key: opKey }
+      writeExploreOp('enq', payloadHash, opKey)
       const res = await fetch('/api/enquiries', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -228,11 +290,13 @@ export function ExploreClient({
           pickupLocation: enqLoc,
           fulfilmentMode: 'pickup',
           buyerNote: enqNote,
-          idempotencyKey: `enq-${enquiryTarget.sku}-${Date.now()}`,
+          idempotencyKey: opKey,
         }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'Could not send enquiry.')
+      clearExploreOp('enq', payloadHash)
+      enqIdemRef.current = null
       setFeedback({
         kind: 'ok',
         text: `Availability enquiry #${data.enquiry.enquiry_number} sent to ${enquiryTarget.shopName}. No order or reservation was created yet.`,
@@ -242,7 +306,7 @@ export function ExploreClient({
     } catch (err) {
       setFeedback({
         kind: 'err',
-        text: err instanceof Error ? err.message : 'Enquiry failed.',
+        text: friendlyNetError(err, 'Enquiry failed.'),
       })
     } finally {
       setBusyId(null)
@@ -255,6 +319,14 @@ export function ExploreClient({
     setBusyId('service-enquiry')
     setFeedback(null)
     try {
+      const svcHash = `${svcTarget.id}|${svcDate}|${svcArea.trim().toLowerCase()}|${svcScope.trim().toLowerCase()}`
+      const persistedKey = readExploreOp('svc', svcHash)
+      const opKey =
+        (svcIdemRef.current?.hash === svcHash ? svcIdemRef.current.key : null) ??
+        persistedKey ??
+        makeOpKey('svc')
+      svcIdemRef.current = { hash: svcHash, key: opKey }
+      writeExploreOp('svc', svcHash, opKey)
       const res = await fetch('/api/services/enquiries', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -263,10 +335,13 @@ export function ExploreClient({
           requestedDate: svcDate,
           serviceArea: svcArea,
           scopeNote: svcScope,
+          idempotencyKey: opKey,
         }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'Could not send service enquiry.')
+      clearExploreOp('svc', svcHash)
+      svcIdemRef.current = null
       setFeedback({
         kind: 'ok',
         text: `Service enquiry #${data.enquiry.enquiry_number} sent to ${svcTarget.provider_name}. Zero physical stock movements created.`,
@@ -276,7 +351,7 @@ export function ExploreClient({
     } catch (err) {
       setFeedback({
         kind: 'err',
-        text: err instanceof Error ? err.message : 'Service enquiry failed.',
+        text: friendlyNetError(err, 'Service enquiry failed.'),
       })
     } finally {
       setBusyId(null)
@@ -384,13 +459,13 @@ export function ExploreClient({
     <main className="container sam-page">
       <div className="sam-card-head">
         <div>
-          <span className="sam-eyebrow">DYNAMIC MULTI-CATEGORY CATALOGUE</span>
+          <span className="sam-eyebrow">LOCAL CATALOGUE</span>
           <h1 style={{ fontFamily: 'var(--sam-font-display)', fontSize: 'var(--sam-text-3xl)', color: 'var(--sam-forest)' }}>
             Explore products, services &amp; businesses
           </h1>
           <p>
-            Database-backed beyond fixed SKUs — spanning grocery, stationery, construction,
-            restaurant supplies and quote-based services.
+            Browse local shops across grocery, stationery, construction, restaurant supplies and
+            quote-based services.
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -674,6 +749,14 @@ export function ExploreClient({
         {pinnedSku !== null && tab === 'products' && (
           <p role="status">
             {productVariants.length ? `Requested ${initialQty} × ${productVariants[0].name_en} (${productVariants[0].unit_label})` : 'This pack is unavailable.'}
+            {initialBackDraftId && (
+              <>
+                {' '}·{' '}
+                <Link href={`/home?draft=${encodeURIComponent(initialBackDraftId)}`} className="conn-link">
+                  Back to draft
+                </Link>
+              </>
+            )}
             {' '}<button type="button" className="conn-link" onClick={() => { setPinnedSku(null); setQuery('') }}>Clear selection</button>
           </p>
         )}
@@ -723,10 +806,13 @@ export function ExploreClient({
             )
             return (
               <article key={v.sku} className="sam-card">
-                <div className="sam-card-head">
-                  <div>
-                    <span className="sam-badge">SKU {v.sku} · {v.category_slug ?? 'catalog'}</span>
-                    <h3 style={{ marginTop: 6 }}>{v.name_en}</h3>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <div style={{ width: 64, height: 48, flexShrink: 0, display: 'grid', placeItems: 'center' }}>
+                    <Produce i={v.sku} categorySlug={v.category_slug} itemKind={v.item_kind} />
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <span className="sam-badge">{v.category_slug ?? 'catalog'}</span>
+                    <h3 style={{ marginTop: 4 }}>{v.name_en}</h3>
                     <small>
                       {v.unit_label}
                       {v.name_mr && v.name_mr !== v.name_en ? ` · ${v.name_mr}` : ''}
@@ -766,8 +852,8 @@ export function ExploreClient({
                               shopName: o.shop_name,
                             })
                             setEnqQty(parsedQuery.qty || '')
-                            setEnqDate('')
-                            setEnqLoc('')
+                            setEnqDate(initialDate)
+                            setEnqLoc(initialLocation)
                             setEnqNote('')
                           }}
                         >
@@ -808,7 +894,9 @@ export function ExploreClient({
                   <button
                     type="button"
                     className="sam-btn-primary"
-                    onClick={() => setSvcTarget(s)}
+                    onClick={() => {
+                      setSvcTarget(s)
+                    }}
                   >
                     Request service quote
                   </button>

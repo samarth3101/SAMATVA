@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic'
 export default async function SupplierPage({
   searchParams,
 }: {
-  searchParams: Promise<{ org?: string }>
+  searchParams: Promise<{ org?: string; tab?: string; focus?: string }>
 }) {
   const params = await searchParams
   const auth = await getAuthContext()
@@ -27,7 +27,10 @@ export default async function SupplierPage({
       <>
         <ConnectedShell
           active="supplier"
+          userId={auth.ctx.user.id}
           workspaces={auth.ctx.workspaces}
+          preferredLanguage={auth.ctx.profile.preferred_language}
+          preferenceVersion={auth.ctx.profile.preference_version}
           displayName={auth.ctx.profile.display_name}
         />
         <main className="container auth-wrap">
@@ -53,11 +56,19 @@ export default async function SupplierPage({
     )
   }
 
+  const initialFocus =
+    typeof params.focus === 'string' && /^[0-9a-f-]{8,64}$/i.test(params.focus)
+      ? params.focus
+      : undefined
   const data = await getSupplierWorkspaceData(auth.ctx.supabase, workspace)
   return (
     <SupplierDashboard
       key={workspace.organization_id}
+      userId={auth.ctx.user.id}
       displayName={auth.ctx.profile.display_name}
+      preferredLanguage={auth.ctx.profile.preferred_language}
+      preferenceVersion={auth.ctx.profile.preference_version}
+      initialFocus={initialFocus}
       workspaces={auth.ctx.workspaces}
       initialData={data}
     />

@@ -168,8 +168,22 @@ export type ServiceEnquiryDTO = {
   updated_at: string
 }
 
+export type ActingMode = 'personal' | OrgCapability
+
+export type ActivityBucket = 'needs_you' | 'waiting' | 'completed'
+
 export type ActivityItemDTO = {
   id: string
+  entityId?: string
+  entityType?: string
+  workspaceId?: string | null
+  actingMode?: ActingMode
+  bucket?: ActivityBucket
+  priorityRank?: 1 | 2 | 3 | 4
+  deadlineIso?: string | null
+  reason?: string
+  primaryActionLabel?: string
+  version?: number
   kind:
     | 'order'
     | 'availability_enquiry'

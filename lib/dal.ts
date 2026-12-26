@@ -3,6 +3,7 @@ import 'server-only'
 import type { SupabaseClient, User } from '@supabase/supabase-js'
 import { createServerSupabase } from './supabase/server'
 import type {
+  ActingMode,
   ActivityItemDTO,
   AvailabilityEnquiryDTO,
   BuyerOrderDTO,
@@ -35,7 +36,13 @@ import type {
 export type AuthContext = {
   supabase: SupabaseClient
   user: User
-  profile: { display_name: string; preferred_language: string; last_workspace_id: string | null }
+  profile: {
+    display_name: string
+    preferred_language: string
+    last_workspace_id: string | null
+    last_acting_mode: ActingMode
+    preference_version: number
+  }
   workspaces: WorkspaceDTO[]
   shopWorkspaces: WorkspaceDTO[]
   supplierWorkspaces: WorkspaceDTO[]
@@ -79,14 +86,31 @@ export async function getAuthContext(): Promise<
 
   if (!user) return { state: 'unauthenticated' }
 
-  const [{ data: profileRow }, wsV2Res] = await Promise.all([
+  const [{ data: profileRowV6, error: profErr }, wsV2Res] = await Promise.all([
     supabase
       .from('profiles')
-      .select('display_name, preferred_language, last_workspace_id')
+      .select('display_name, preferred_language, last_workspace_id, last_acting_mode, preference_version')
       .eq('id', user.id)
       .maybeSingle(),
     supabase.rpc('get_my_workspaces_v2'),
   ])
+
+  let profileRow = profileRowV6 as Record<string, unknown> | null
+  if (profErr && profErr.message?.toLowerCase().includes('preference_version')) {
+    const v14Prof = await supabase
+      .from('profiles')
+      .select('display_name, preferred_language, last_workspace_id, last_acting_mode')
+      .eq('id', user.id)
+      .maybeSingle()
+    profileRow = v14Prof.data as Record<string, unknown> | null
+  } else if (profErr && profErr.message?.toLowerCase().includes('last_acting_mode')) {
+    const legacyProf = await supabase
+      .from('profiles')
+      .select('display_name, preferred_language, last_workspace_id')
+      .eq('id', user.id)
+      .maybeSingle()
+    profileRow = legacyProf.data as Record<string, unknown> | null
+  }
 
   let workspaceRows = wsV2Res.data as WorkspaceDTO[] | null
   let wsError = wsV2Res.error
@@ -124,9 +148,11 @@ export async function getAuthContext(): Promise<
       user,
       profile: {
         display_name:
-          profileRow?.display_name ?? user.email?.split('@')[0] ?? 'Neighbour',
-        preferred_language: profileRow?.preferred_language ?? 'en-IN',
+          (profileRow?.display_name as string | null) ?? user.email?.split('@')[0] ?? 'Neighbour',
+        preferred_language: (profileRow?.preferred_language as string | null) ?? 'en-IN',
         last_workspace_id: (profileRow?.last_workspace_id as string | null) ?? null,
+        last_acting_mode: ((profileRow?.last_acting_mode as ActingMode | null) ?? 'personal'),
+        preference_version: Number(profileRow?.preference_version ?? 0),
       },
       workspaces,
       shopWorkspaces: workspaces.filter(
@@ -513,78 +539,280 @@ export async function getUnifiedActivity(ctx: AuthContext): Promise<ActivityItem
     getServiceEnquiries(ctx.supabase).catch(() => [] as ServiceEnquiryDTO[]),
   ])
 
+  const shopOrgIds = new Set(ctx.shopWorkspaces.map((w) => w.organization_id))
+  const supplierOrgIds = new Set(ctx.supplierWorkspaces.map((w) => w.organization_id))
+  const allOrgIds = new Set(ctx.workspaces.map((w) => w.organization_id))
+  const nowMs = Date.now()
   const items: ActivityItemDTO[] = []
 
+  // Open shared claims for shops and suppliers this user belongs to (prioritized as conflicts/shortages)
+  const claimOrgs = ctx.workspaces.map((w) => w.organization_id)
+  if (claimOrgs.length > 0) {
+    const { data: claimRows } = await ctx.supabase
+      .from('supplier_claims')
+      .select('id, shop_org_id, supplier_org_id, sku, outstanding_qty, value_due_paise, status, shared_with_supplier, version, updated_at, created_at')
+      .or(`shop_org_id.in.(${claimOrgs.join(',')}),supplier_org_id.in.(${claimOrgs.join(',')})`)
+      .neq('status', 'closed')
+      .order('updated_at', { ascending: false })
+      .limit(30)
+
+    for (const c of (claimRows ?? []) as Array<Record<string, unknown>>) {
+      const shopId = String(c.shop_org_id)
+      const supId = c.supplier_org_id ? String(c.supplier_org_id) : null
+      const isShop = shopOrgIds.has(shopId)
+      const isSup = Boolean(supId && supplierOrgIds.has(supId) && c.shared_with_supplier)
+      if (!isShop && !isSup) continue
+      const status = String(c.status)
+      const outstanding = Number(c.outstanding_qty ?? 0)
+      const valueRs = Math.round(Number(c.value_due_paise ?? 0) / 100)
+      const targetOrg = isShop ? shopId : supId!
+      const mode: ActingMode = isShop ? 'sell_retail' : 'sell_wholesale'
+      const needsYou =
+        (isShop && ['draft', 'correction_proposed', 'acknowledged', 'partially_resolved'].includes(status)) ||
+        (isSup && status === 'shared')
+      items.push({
+        id: `claim-${c.id}`,
+        entityId: String(c.id),
+        entityType: 'claim',
+        workspaceId: targetOrg,
+        actingMode: mode,
+        bucket: needsYou ? 'needs_you' : 'waiting',
+        priorityRank: needsYou ? 1 : 3,
+        reason: `${outstanding} unit${outstanding === 1 ? '' : 's'} still due (₹${valueRs}).`,
+        primaryActionLabel: isShop ? 'Review delivery' : 'Acknowledge claim',
+        version: Number(c.version ?? 1),
+        kind: 'claim',
+        title: `Shortage claim · ${outstanding} units due`,
+        subtitle: `₹${valueRs} goods value`,
+        status,
+        ownerLabel: needsYou ? 'Your review needed' : isShop ? 'Supplier' : 'Shopkeeper',
+        href: isShop
+          ? `/merchant?org=${encodeURIComponent(shopId)}&tab=2&focus=${encodeURIComponent(String(c.id))}`
+          : `/supplier?org=${encodeURIComponent(supId!)}&focus=${encodeURIComponent(String(c.id))}`,
+        timestamp: String(c.updated_at || c.created_at),
+        urgent: needsYou,
+      })
+    }
+  }
+
   for (const o of orders) {
+    const done = ['Completed', 'Declined', 'Cancelled'].includes(o.status)
+    const needsYou = o.status === 'NeedsConfirmation' || o.status === 'Ready'
     items.push({
       id: `order-${o.id}`,
+      entityId: o.id,
+      entityType: 'order',
+      workspaceId: null,
+      actingMode: 'personal',
+      bucket: done ? 'completed' : needsYou ? 'needs_you' : 'waiting',
+      priorityRank: done ? 4 : o.status === 'NeedsConfirmation' ? 1 : o.status === 'Ready' ? 2 : 3,
+      reason:
+        o.status === 'NeedsConfirmation'
+          ? 'Shop updated order terms. Review before confirming.'
+          : o.status === 'Ready'
+            ? 'Your order is ready for pickup or delivery.'
+            : done
+              ? `Order ${o.status.toLowerCase()}.`
+              : `Waiting on ${o.shop_name}.`,
+      primaryActionLabel:
+        o.status === 'NeedsConfirmation' ? 'Review changes' : o.status === 'Ready' ? 'View order' : 'Open order',
+      version: o.version,
       kind: 'order',
       title: `Order #${o.order_number} · ${o.shop_name}`,
       subtitle: `${o.lines.length} item${o.lines.length === 1 ? '' : 's'} · ₹${(o.total_paise / 100).toFixed(0)}`,
       status: o.status,
-      ownerLabel: o.status === 'Requested' ? o.shop_name : 'You',
-      href: '/market',
+      ownerLabel: done ? 'Closed' : o.status === 'Requested' || o.status === 'Accepted' ? o.shop_name : 'You',
+      href: `/market?order=${encodeURIComponent(o.id)}`,
       timestamp: o.updated_at || o.created_at,
-      urgent: o.status === 'NeedsConfirmation' || o.status === 'Ready',
+      urgent: needsYou,
     })
   }
 
   for (const e of enquiries) {
     const isBuyer = e.buyer_user_id === ctx.user.id
+    const isRetailer = shopOrgIds.has(e.shop_org_id)
+    const done = ['cancelled', 'declined', 'customer_confirmed'].includes(e.status)
+    const offerExpired =
+      e.status === 'offered' &&
+      e.retail_offer_expires_at &&
+      new Date(e.retail_offer_expires_at).getTime() <= nowMs
+    const needsYou =
+      !done &&
+      ((isBuyer && e.status === 'offered' && !offerExpired) ||
+        (isRetailer && ['open', 'ready_to_offer'].includes(e.status)) ||
+        (isRetailer && Boolean(offerExpired)))
+    const mode: ActingMode = isRetailer ? 'sell_retail' : 'personal'
+    const wsId = isRetailer ? e.shop_org_id : null
+    const priceRs = e.retail_offer_total_paise !== null ? Math.round(e.retail_offer_total_paise / 100) : null
     items.push({
       id: `enq-${e.id}`,
+      entityId: e.id,
+      entityType: 'availability_enquiry',
+      workspaceId: wsId,
+      actingMode: mode,
+      bucket: done ? 'completed' : needsYou ? 'needs_you' : 'waiting',
+      priorityRank: done ? 4 : offerExpired || e.status === 'offered' ? 1 : needsYou ? 2 : 3,
+      deadlineIso: e.retail_offer_expires_at || `${e.requested_date}T18:00:00+05:30`,
+      reason: offerExpired
+        ? 'Pickup offer expired — send a fresh offer.'
+        : e.status === 'offered' && isBuyer
+          ? `${e.shop_name ?? 'Shop'} offered ${e.requested_qty} × ${e.pack_name}${priceRs !== null ? ` for ₹${priceRs}` : ''}.`
+          : e.status === 'open' && isRetailer
+            ? `Check stock for ${e.requested_qty} × ${e.pack_name}.`
+            : e.status === 'restocking'
+              ? 'Availability is pending restock delivery.'
+              : undefined,
+      primaryActionLabel:
+        e.status === 'offered' && isBuyer
+          ? 'Review offer'
+          : offerExpired && isRetailer
+            ? 'Refresh offer'
+            : isRetailer && e.status === 'open'
+              ? 'Review restock'
+              : 'Open enquiry',
+      version: e.version,
       kind: 'availability_enquiry',
-      title: `Enquiry #${e.enquiry_number} · ${e.requested_qty} × ${e.pack_name}`,
+      title: `${e.requested_qty} × ${e.pack_name}`,
       subtitle: `${e.shop_name ?? 'Shop'} · ${e.pickup_location}`,
-      status: e.status,
+      status: offerExpired ? 'expired' : e.status,
       ownerLabel:
-        e.status === 'offered'
-          ? isBuyer
-            ? 'Your approval needed'
-            : 'Awaiting buyer'
-          : e.shop_name ?? 'Business',
-      href: '/procurement',
+        done
+          ? 'Closed'
+          : e.status === 'offered'
+            ? isBuyer
+              ? 'You'
+              : offerExpired
+                ? e.shop_name ?? 'Shop'
+                : 'Awaiting buyer'
+            : e.shop_name ?? 'Shop',
+      href: `/procurement?focus=${encodeURIComponent(e.id)}${wsId ? `&org=${encodeURIComponent(wsId)}&mode=sell_retail` : '&mode=personal'}`,
       timestamp: e.updated_at || e.created_at,
-      urgent: (e.status === 'offered' && isBuyer) || (e.status === 'open' && !isBuyer),
+      urgent: needsYou,
     })
   }
 
   for (const r of proc.requests) {
+    const isRetailer = shopOrgIds.has(r.retailer_org_id)
+    const isSupplier = supplierOrgIds.has(r.supplier_org_id)
+    const rQuotes = proc.quotes.filter((q) => q.procurement_request_id === r.id)
+    const hasExpiredSent = rQuotes.some(
+      (q) => q.status === 'sent' && new Date(q.expires_at).getTime() <= nowMs,
+    )
+    const activeSentQuote = rQuotes.find(
+      (q) => q.status === 'sent' && new Date(q.expires_at).getTime() > nowMs,
+    )
+    const done = ['received', 'declined', 'cancelled'].includes(r.status)
+    const needsYou =
+      !done &&
+      ((isSupplier && (r.status === 'sent' || (r.status === 'quoted' && hasExpiredSent && !activeSentQuote))) ||
+        (isRetailer && (r.status === 'quoted' || r.status === 'po_created' || r.status === 'partially_received')))
+    const mode: ActingMode = isSupplier && !isRetailer ? 'sell_wholesale' : isRetailer ? 'procure' : 'sell_wholesale'
+    const wsId = isSupplier && !isRetailer ? r.supplier_org_id : r.retailer_org_id
     items.push({
       id: `proc-${r.id}`,
+      entityId: r.id,
+      entityType: 'procurement_request',
+      workspaceId: wsId,
+      actingMode: mode,
+      bucket: done ? 'completed' : needsYou ? 'needs_you' : 'waiting',
+      priorityRank:
+        done
+          ? 4
+          : r.status === 'partially_received' || (hasExpiredSent && !activeSentQuote)
+            ? 1
+            : needsYou
+              ? 2
+              : 3,
+      deadlineIso: activeSentQuote?.expires_at ?? `${r.due_date}T18:00:00+05:30`,
+      reason:
+        r.status === 'partially_received'
+          ? 'Short delivery recorded. Review outstanding claim.'
+          : isSupplier && r.status === 'sent'
+            ? `${r.retailer_name ?? 'Shop'} needs ${r.requested_qty} × ${r.pack_name} by ${r.due_date}.`
+            : isSupplier && hasExpiredSent && !activeSentQuote
+              ? 'Your previous quote expired. Send a revised quote.'
+              : isRetailer && activeSentQuote
+                ? `${r.supplier_name ?? 'Supplier'} quoted ₹${Math.round(activeSentQuote.delivered_total_paise / 100)} delivered.`
+                : isRetailer && r.status === 'po_created'
+                  ? 'Count physical delivery when goods arrive.'
+                  : undefined,
+      primaryActionLabel:
+        isSupplier && (r.status === 'sent' || (hasExpiredSent && !activeSentQuote))
+          ? 'Prepare quote'
+          : isRetailer && r.status === 'quoted'
+            ? 'Compare terms'
+            : isRetailer && r.status === 'po_created'
+              ? 'Confirm delivery'
+              : r.status === 'partially_received'
+                ? 'Review claim'
+                : 'Open restock',
+      version: r.version,
       kind: 'procurement_request',
-      title: `Restock #${r.request_number} · ${r.requested_qty} × ${r.pack_name}`,
+      title: `Restock · ${r.requested_qty} × ${r.pack_name}`,
       subtitle: `${r.retailer_name ?? 'Shop'} → ${r.supplier_name ?? 'Supplier'}`,
-      status: r.status,
+      status: hasExpiredSent && !activeSentQuote && r.status === 'quoted' ? 'expired' : r.status,
       ownerLabel:
-        r.status === 'sent'
-          ? r.supplier_name ?? 'Supplier'
-          : r.status === 'quoted'
-            ? r.retailer_name ?? 'Retailer'
-            : r.retailer_name ?? 'Business',
-      href: '/procurement',
+        done
+          ? 'Closed'
+          : r.status === 'sent'
+            ? r.supplier_name ?? 'Supplier'
+            : r.retailer_name ?? 'Shop',
+      href: `/procurement?focus=${encodeURIComponent(r.id)}&org=${encodeURIComponent(wsId)}&mode=${mode}`,
       timestamp: r.updated_at || r.created_at,
-      urgent: r.status === 'sent' || r.status === 'quoted' || r.status === 'po_created',
+      urgent: needsYou,
     })
   }
 
   for (const s of svcEnqs) {
     const isBuyer = s.buyer_user_id === ctx.user.id
+    const isProvider = allOrgIds.has(s.provider_org_id)
+    const done = ['accepted', 'declined', 'cancelled'].includes(s.status)
+    const quoteExpired =
+      s.status === 'quoted' && s.quote_expires_at && new Date(s.quote_expires_at).getTime() <= nowMs
+    const needsYou =
+      !done &&
+      ((isBuyer && s.status === 'quoted' && !quoteExpired) ||
+        (isProvider && (s.status === 'open' || Boolean(quoteExpired))))
+    const wsId = isProvider ? s.provider_org_id : null
+    const mode: ActingMode = isProvider ? 'service_provider' : 'personal'
     items.push({
       id: `svc-${s.id}`,
+      entityId: s.id,
+      entityType: 'service_enquiry',
+      workspaceId: wsId,
+      actingMode: mode,
+      bucket: done ? 'completed' : needsYou ? 'needs_you' : 'waiting',
+      priorityRank: done ? 4 : quoteExpired || s.status === 'quoted' ? 1 : needsYou ? 2 : 3,
+      deadlineIso: s.quote_expires_at || `${s.requested_date}T18:00:00+05:30`,
+      reason: quoteExpired
+        ? 'Service quote expired. Offer a fresh time.'
+        : isProvider && s.status === 'open'
+          ? 'The customer needs a price and time slot.'
+          : isBuyer && s.status === 'quoted'
+            ? `${s.provider_name ?? 'Provider'} offered ${s.proposed_slot_label ?? 'a time'}${s.quoted_price_paise !== null ? ` for ₹${Math.round(s.quoted_price_paise / 100)}` : ''}.`
+            : undefined,
+      primaryActionLabel:
+        isProvider && (s.status === 'open' || quoteExpired)
+          ? 'Offer a time'
+          : isBuyer && s.status === 'quoted'
+            ? 'Review quote'
+            : 'Open service',
+      version: s.version,
       kind: 'service_enquiry',
-      title: `Service #${s.enquiry_number} · ${s.service_title}`,
+      title: s.service_title,
       subtitle: `${s.provider_name ?? 'Provider'} · ${s.service_area}`,
-      status: s.status,
+      status: quoteExpired ? 'expired' : s.status,
       ownerLabel:
-        s.status === 'quoted'
-          ? isBuyer
-            ? 'Your approval needed'
-            : 'Awaiting buyer'
-          : s.provider_name ?? 'Provider',
-      href: '/procurement#services',
+        done
+          ? 'Closed'
+          : s.status === 'quoted'
+            ? isBuyer
+              ? 'You'
+              : 'Awaiting buyer'
+            : s.provider_name ?? 'Provider',
+      href: `/procurement?focus=${encodeURIComponent(s.id)}${wsId ? `&org=${encodeURIComponent(wsId)}&mode=service_provider` : '&mode=personal'}#services`,
       timestamp: s.updated_at || s.created_at,
-      urgent: (s.status === 'quoted' && isBuyer) || (s.status === 'open' && !isBuyer),
+      urgent: needsYou,
     })
   }
 
