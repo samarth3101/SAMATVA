@@ -48,22 +48,24 @@ try {
     if (r.url().includes('sarvam.ai')) sarvamHits.push(r.url())
   })
 
-  // 1. Start at Home with a real typed request: "30 notebooks" -> Go -> Explore (MUST find A5 ruled notebook, NOT 0!)
+  // 1. Start at Home with a real typed request: "30 notebooks" -> Review -> View in Explore (MUST preserve qty 30!)
   await login(page, 'buyer1@samatva.local', '/home')
-  await page.fill('#home-ask', '30 notebooks')
+  await page.fill('#p6-home-input', '30 notebooks')
+  await page.getByRole('button', { name: /^Review$/i }).click()
+  const homeLine = page.locator('[data-draft-line^="goods-sku-"]').first()
+  await homeLine.waitFor({ timeout: 8_000 })
+  assert.equal((await homeLine.locator('.p6-qty-input').inputValue()).trim(), '30', 'Home composer must preserve qty 30')
   await Promise.all([
-    page.waitForURL((u) => u.pathname === '/explore', { timeout: 10_000 }),
-    page.click('.sam-hero button[type="submit"]'),
+    page.waitForURL((u) => u.pathname === '/explore' && u.searchParams.get('qty') === '30', { timeout: 10_000 }),
+    homeLine.getByRole('button', { name: /View in Explore/i }).click(),
   ])
   await page.waitForLoadState('networkidle')
-  await page.getByText(/Request detected:.*30 × “notebooks”/i).waitFor({ timeout: 8_000 })
+  await page.getByText(/Requested 30 × A5 ruled notebook/i).waitFor({ timeout: 8_000 })
   await page.locator('article:has-text("A5 ruled notebook")').first().waitFor({ timeout: 8_000 })
-  console.log('PASS · Home -> "30 notebooks" -> Explore matched A5 ruled notebook with preserved qty 30')
+  console.log('PASS · Home -> Composer Review -> Explore matched A5 ruled notebook with preserved qty 30')
 
-  // 2. Hand off to Market basket via Explore link -> Proposal -> Read summary (NO crash!) -> Apply (keeps 30, NOT capped to 20!) -> Quote!
-  await page.getByRole('link', { name: /Review in Market basket/i }).click()
-  await page.waitForURL((u) => u.pathname === '/market', { timeout: 10_000 })
-  await page.waitForLoadState('networkidle')
+  // 2. Navigate to Market basket -> Proposal -> Read summary (NO crash!) -> Apply (keeps 30, NOT capped to 20!) -> Quote!
+  await page.goto(`${BASE_URL}/market`, { waitUntil: 'networkidle' })
 
   // Select English explicitly and submit typed ask
   await page.locator('select').filter({ hasText: 'English' }).selectOption('en-IN')
