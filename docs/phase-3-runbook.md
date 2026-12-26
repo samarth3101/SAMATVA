@@ -28,8 +28,8 @@
 
 ## Migration & rollback procedure
 
-- Forward migrations live in `supabase/migrations/0001_...` through `0005_phase3_stabilization.sql`.
-- Never reset an active database to apply a new change. Apply additive forward migrations (`supabase migration up --local`) after rehearsing on a disposable clone database.
+- Forward migrations live in `supabase/migrations/0001_phase3a_identity_catalog.sql` through `0013_catalog_drafts.sql`.
+- Apply pending migrations in order without resetting existing data. Never reset an active database to apply a new change. Apply additive forward migrations (`supabase migration up --local`) after rehearsing on a disposable clone database.
 - Rollback strategy:
   1. Take a pre-deploy logical backup using the privileged administration role (`supabase_admin` locally; equivalent superuser/managed backup role on hosted Postgres).
   2. Deploy schema changes additively before removing old columns or RPC signatures.
@@ -61,7 +61,7 @@ SAMATVA_DISABLE_SARVAM=1 npm test
 
 The production guard inside `lib/sarvam.ts` and `lib/document.ts` remains active whenever `SAMATVA_DISABLE_SARVAM=1`. The three mocked-transport contract tests in `tests/market.test.ts` isolate `process.env.SAMATVA_DISABLE_SARVAM` only around their fake `globalThis.fetch` mock, while `tests/phase3-validation.test.ts` separately verifies the guard throws before `fetch`.
 
-## Production deployment requirements (not verified in local Phase 3)
+## Production deployment requirements (not verified in local prototype)
 
 - Managed Postgres 17 with automated PITR daily backups and encrypted volumes.
 - Enforce HTTPS/TLS everywhere and add `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload` at the edge/proxy.

@@ -1,8 +1,19 @@
 # SAMATVA architecture
 
-## Current implementation
+## Current implementation (through Phase 5 — local, zero live Sarvam spend)
 
-Next.js App Router, React and TypeScript. The browser runs deterministic catalogue, quote, stock and delivery comparisons. It persists synthetic orders, inventory and a supplier ledger in local storage. The authenticated merchant network below is the target design. Today's role switch is a demo control only.
+Next.js 16.5 App Router, React 19, TypeScript 5.9, and local Supabase (PostgreSQL 17, Auth, RLS, Storage, Realtime). The original offline `localStorage` sample mode remains isolated at `/`. Connected universal commerce spans `/home`, `/explore`, `/market`, `/procurement`, `/activity`, `/scan`, `/merchant`, `/supplier`, `/account` and `/onboarding` with migrations `0001–0013` and synthetic seed fixtures across Grocery, Stationery, Construction, Restaurant procurement and Services.
+
+### Phase 5 stability updates through 0013
+
+Migration 0011 adds hybrid membership checks and quote award protections. Migration 0012 validates dynamic catalogue items at checkout. Migration 0013 separates private listing drafts from searchable products and limits draft access to active workspace owners and managers. [Read the current rules and offline checks](phase-5-catalogue-integrity.md) before extending these flows.
+
+### Phase 5 architectural extensions (`0010_phase5_universal_commerce.sql`)
+- **Universal multi-capability workspaces (5A):** `organizations.capabilities` (`buy`, `sell_retail`, `sell_wholesale`, `service_provider`, `procure`), `profiles.last_workspace_id`, `get_my_workspaces_v2()`, `create_business_workspace_v2()`, and updated `verify_org_kind_shop()` / `verify_org_kind_supplier()` triggers so one organization can both buy/sell retail and distribute wholesale without role lock-in.
+- **Dynamic catalogue & services (5B):** `catalog_categories`, `catalog_products`, lifted `catalog_variants_sku_check` (`sku >= 0`, `catalog_variant_sku_seq` starting at `100`), lifted `order_lines_quantity_check` (`1..9999`), `unit_conversions`, strictly private `wholesale_offers`, `service_listings`, and `private.block_service_inventory()` triggers blocking service SKUs from `stock_balances` and `inventory_movements`.
+- **Connected B2C + Private B2B trade (5C):** `availability_enquiries` (customer ↔ retailer), `procurement_requests` + `supplier_quotes` (retailer ↔ distributor), retailer-private `enquiry_procurement_links` (RLS blocks suppliers from seeing customer demand triggers or PII), `service_enquiries` (zero stock), and transactional RPCs (`create_availability_enquiry`, `create_procurement_request`, `submit_supplier_quote`, `respond_supplier_quote`, `receive_procurement_delivery`, `offer_enquiry_fulfilment`, `respond_availability_enquiry`, `create_service_enquiry`, `quote_service_enquiry`, `respond_service_enquiry`).
+- **Design system & navigation (5D):** Centralized CSS tokens (`app/tokens.css`, `app/phase5.css`), forest/ivory/gold palette, Fraunces + DM Sans + Devanagari fallbacks, 4px spacing, consistent radii (`12/16/24/32/999px`), adaptive desktop header, and centered safe-area-aware mobile floating island (`Home | Explore | Voice | Activity | Scan`).
+- **Sarvam credit protection & extensibility:** Server-controlled single-attempt trial mode (`SAMATVA_TRIAL_SINGLE_ATTEMPT=1` via `lib/config.ts`), per-stage accounting (`lib/provider-usage.ts`), and mocked `translateMessage` / `transliterateSearchTerm` adapters (`lib/sarvam-extensibility.ts`) with zero live calls.
 
 | Code | Responsibility |
 |---|---|

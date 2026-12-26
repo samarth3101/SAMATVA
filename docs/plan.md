@@ -1,5 +1,14 @@
 # SAMATVA implementation plan
 
+## Phase 5 status (v0.5.0 checkpoint — local through migration 0013)
+
+- **Phase 4 final fixes:** Pack count vs unit size independence (`lib/buyer-assist-guard.ts`) and server-controlled single-attempt trial mode (`SAMATVA_TRIAL_SINGLE_ATTEMPT=1` + `lib/provider-usage.ts`).
+- **5A Universal identity & business foundation:** Multi-capability workspaces (`buy`, `sell_retail`, `sell_wholesale`, `service_provider`, `procure`), hybrid dual-role org helpers (`0011`), always-visible switcher, UI-only preference persistence, workspace-switch stale-response guards.
+- **5B Dynamic catalogue & services:** Database-backed categories, products, variants beyond SKUs `0–9` (`catalog_variant_sku_seq`), unit conversions, private wholesale offers, service listings with DB triggers blocking physical inventory entries, checkout validation for dynamic SKUs (`0012`), and manager-only private listing drafts (`0013`).
+- **5C Connected B2C + B2B commerce:** Stationery 30/18/12/₹360/PO/12→30 and partial 10→28+2 claim workflows, retailer-private `enquiry_procurement_links`, retail-only offer (`₹1,350`) with explicit buyer approval, quote-award protection and persisted expiry (`0011`), strict fulfilment-mode preservation, idempotent receipt retry, and adjacent document-binding service enquiry with zero stock movements.
+- **5D Premium UI/UX & design system:** `app/tokens.css`, `app/phase5.css`, mobile floating island (`Home | Explore | Voice | Activity | Scan`), personalized `/home`, `/explore`, `/procurement`, `/activity`, `/scan`, verified across `320px–1440px`.
+- **Remaining before live pilot / Phase 6:** Separately authorized single-attempt live Sarvam trial (transcription, correction with exclusion, readback, one synthetic document), real-phone camera check, field trial with merchants/suppliers, and hosted deployment hardening.
+
 ## Milestone 1 · Dec 25 · One complete local transaction
 
 Build the household and shop views, eight pack variants, Marathi/Hindi/English request examples, editable quantities, complete-shop comparison, pickup, grouped delivery, acceptance, fulfilment and a delivery discrepancy. The sample flow is implemented. Gate the live showcase on a real synthetic voice round trip, record the tested capabilities and publish only reviewed files. Use [the update form](https://www.sarvam.ai/year-end-hackathon#update) with the registered email, public repo and integrations actually used. Review and scoring belong to the organizers.
