@@ -8,7 +8,6 @@ import {
 } from '../../lib/dal'
 import { requestDraftSchema, type SupplierQuoteDraftPreview } from '../../lib/request-draft'
 import type { ActingMode, LinkedCounterpartyDTO, StockRowDTO, UnitConversionDTO } from '../../lib/types'
-import { ConnectedShell } from '../components/connected-shell'
 import { ProcurementConsole } from '../components/procurement-console'
 import { ServiceUnavailable } from '../components/service-unavailable'
 

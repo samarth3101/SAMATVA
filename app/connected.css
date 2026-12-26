@@ -20,56 +20,6 @@
   background: #fbe8e4;
   color: #8f2d18;
 }
-.conn-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #2f7d4d;
-  display: inline-block;
-}
-.conn-pill.warn .conn-dot {
-  background: #c77a27;
-}
-.conn-pill.err .conn-dot {
-  background: #b54b27;
-}
-
-.conn-nav {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  background: var(--light);
-  padding: 4px;
-  border-radius: 30px;
-  flex-wrap: wrap;
-}
-.conn-nav a {
-  padding: 8px 16px;
-  border-radius: 28px;
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--muted);
-  text-decoration: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.conn-nav a[aria-current='page'] {
-  background: var(--dark);
-  color: white;
-}
-.conn-nav a:hover:not([aria-current='page']) {
-  color: var(--ink);
-  background: #e9ece3;
-}
-
-.conn-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-}
 .conn-link {
   color: var(--dark);
   font-weight: 700;
@@ -81,16 +31,6 @@
 }
 .conn-link:hover {
   text-decoration: underline;
-}
-.conn-switcher {
-  padding: 6px 10px;
-  border-radius: 12px;
-  border: 1px solid var(--line);
-  background: var(--light);
-  font-size: 13px;
-  font-weight: 700;
-  margin-left: 0;
-  max-width: 210px;
 }
 
 /* Auth layout */
@@ -193,18 +133,6 @@
 }
 
 /* Connected dashboard blocks */
-.conn-header-band {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-  margin: 18px 0 22px;
-}
-.conn-header-band h1 {
-  font-size: clamp(30px, 3.6vw, 44px);
-  margin: 4px 0 4px;
-}
 .conn-kpi-row {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
@@ -419,23 +347,6 @@
   flex-wrap: wrap;
 }
 
-.mode-switch-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  border-radius: 999px;
-  background: var(--sam-mist);
-  color: var(--sam-indigo);
-  text-decoration: none;
-  font-size: 12.5px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.mode-switch-link:hover {
-  filter: brightness(0.95);
-}
-
 .assist-meta-row {
   display: flex;
   align-items: center;
@@ -470,17 +381,6 @@
 @media (max-width: 780px) {
   .conn-bar {
     gap: 10px;
-  }
-  .conn-nav {
-    width: 100%;
-    order: 3;
-    justify-content: space-between;
-  }
-  .conn-nav a {
-    flex: 1;
-    justify-content: center;
-    padding: 8px 10px;
-    font-size: 13px;
   }
   .auth-card {
     padding: 22px 18px;

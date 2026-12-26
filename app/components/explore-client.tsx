@@ -11,7 +11,6 @@ import {
   Sparkles,
   Wrench,
 } from 'lucide-react'
-import { businessDateIso } from '../../lib/timezone'
 import Produce from '../produce'
 import { AroundYouMapCard, DuskHero } from './design-primitives'
 import type {
@@ -180,7 +179,7 @@ export function ExploreClient({
       // ignore
     }
   }
-  const friendlyNetError = (err: unknown, fallback: string) =>
+  const friendlyNetError = (err: unknown) =>
     err instanceof Error && err.message && !/failed to fetch|load failed|networkerror/i.test(err.message)
       ? err.message
       : 'Connection lost before confirmation. Retry safely — duplicates are prevented.'
@@ -345,7 +344,7 @@ export function ExploreClient({
     } catch (err) {
       setFeedback({
         kind: 'err',
-        text: friendlyNetError(err, 'Enquiry failed.'),
+        text: friendlyNetError(err),
       })
     } finally {
       setBusyId(null)
@@ -390,7 +389,7 @@ export function ExploreClient({
     } catch (err) {
       setFeedback({
         kind: 'err',
-        text: friendlyNetError(err, 'Service enquiry failed.'),
+        text: friendlyNetError(err),
       })
     } finally {
       setBusyId(null)

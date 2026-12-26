@@ -1,7 +1,7 @@
 /* SAMATVA Approved Design Tokens
  * Paper #FBFAF8 · Ink #1C2036 · Indigo #424F93 · Leaf #176554 · Clay #9A4D24
  * 4px spacing system · Nested curvature radii · Safe-area aware floating navigation.
- * Semantic aliases preserve compatibility across existing connected & sample stylesheets.
+ * Semantic aliases preserve compatibility across the shared app stylesheets.
  */
 
 :root {

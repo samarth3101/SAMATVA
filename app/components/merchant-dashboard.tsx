@@ -210,7 +210,6 @@ export function MerchantDashboard({
   const draftEpochRef = useRef(0)
   const orderPreviewReqRef = useRef(0)
   const invoicePreviewReqRef = useRef(0)
-  const previewReqIdRef = useRef(0)
 
   const shopOrgId = data.workspace.organization_id
 
