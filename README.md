@@ -1,64 +1,109 @@
-# SAMATVA
-**Commerce on equal terms.** · Sarvam Year-End Hackathon · Open Initiative
+# SAMATVA · समत्व
 
-## Problem statement
+**Commerce on equal terms**\
+Sarvam Year-End Hackathon · Open Initiative · Local prototype
 
-A household wants to cook a meal and buy the ingredients nearby without paying a separate trip fee for every small order. A kirana needs to know what it can actually sell, even when a handwritten order, a supplier's bill and the physical delivery disagree. A wholesaler needs a record of what is still owed. How can all three work in their own language, using one reliable record of stock and commitments, while the merchant controls price, pickup and delivery capacity?
+[Watch the market walkthrough](https://github.com/samarth3101/SAMATVA/raw/refs/heads/main/docs/walkthrough.mp4) · [Watch the bilingual delivery check](https://github.com/samarth3101/SAMATVA/raw/refs/heads/main/docs/receiving.mp4) · [Run locally](#run-locally)
 
-SAMATVA connects the two sides of the counter. A merchant confirms a delivery. That changes which local shops can fill a basket. A shopper requests a complete basket and chooses pickup or a shared run. Merchant acceptance reserves the packs. The same records can later support replenishment, supplier follow-up and bulk buying.
+> “आज पनीरची भाजी करायची आहे. काय काय घेऊ?”\
+> “I’m making paneer bhaji today. What should I buy?”
 
-## Can you spot the missing ₹300?
+A shopper wants dinner ingredients at neighbourhood prices. A kirana owner wants to reach households beyond the people who walk through the door. A supplier needs to know which items arrived and which are still owed.
 
-[Watch the live Document AI walkthrough](https://github.com/samarth3101/SAMATVA/raw/refs/heads/main/docs/receiving.mp4) · [Marathi purchase order](public/order-mr.png) · [English invoice](public/invoice-en.png)
+SAMATVA connects these decisions through one question. **What can this shop actually promise a customer right now?**
 
-Both pages total ₹2,400. Even the weight of tea is identical. A shop ordered six 250 g packs and was billed for twelve 125 g packs. The merchant counts ten of twelve bottles of oil. The ₹300 shortage only becomes visible after comparing all three sources. When the next truck brings fourteen bottles, two close the previous invoice and only twelve are newly billed.
+![SAMATVA sample showing a grocery basket and the nearby shop options](docs/market.png)
 
-![SAMATVA sample basket and shop comparison](docs/market.png)
+## From the kitchen to the shop and back
 
-## Run the prototype
+| Who | What they can do |
+| --- | --- |
+| Household | Start with a meal or shopping list, review proposed packs, compare shops that can fill the whole basket and choose pickup or a shared delivery window. |
+| Shopkeeper | Check delivered goods against the order and bill, review substitutions, manage available stock and reserve packs when accepting an order. |
+| Supplier | See discrepancies the merchant has shared, acknowledge a short delivery and track replacements alongside new purchases. |
 
-Use Node 26 (tested with 26.5) and npm. The app works without a key in labelled sample mode.
+A small order can be expensive to deliver on its own. The idea is to let a shop group nearby orders into a run when its own staff have capacity. Buyers can compare the fee and time window with pickup before committing. The sample uses fictional shops and illustrative fees. A field trial will need to measure the cost per stop and the wait customers will accept.
+
+## Two ₹2,400 documents and a ₹300 shortage
+
+Open the [Marathi purchase order](public/order-mr.png) and [English invoice](public/invoice-en.png). The totals match. So does the weight of tea.
+
+1. **Check the packs.** The shop ordered six 250 g packs of tea. The bill lists twelve 125 g packs. A merchant needs to decide whether the smaller packs belong on the shelf.
+2. **Count the goods.** The invoice lists twelve ₹150 oil bottles. Ten arrived. The shop can offer ten after confirmation, and the supplier owes two worth ₹300.
+3. **Fill an order.** A customer buys one bottle. Acceptance reserves it. Handoff leaves nine on the shelf.
+4. **Process the next delivery.** Fourteen bottles arrive together. Two close the earlier shortage. Twelve belong to the new ₹1,800 bill. **The shop now has 23 available bottles.**
+
+The ₹300 is the value of missing goods. A supplier’s promise leaves availability unchanged until the merchant confirms receipt.
+
+## Run locally
+
+Use Node.js 26 and npm. Start from a fresh clone. Both paths below work without Sarvam credits.
 
 ```sh
+git clone https://github.com/samarth3101/SAMATVA.git
+cd SAMATVA
 npm ci
-npm run dev
 ```
 
-Open [localhost:3000](http://localhost:3000). For a production build, run `npm run build` followed by `npm start`. Run `npm test` and `npm run typecheck` for local checks.
+### Guided sample
 
-**Optional live Sarvam mode** — copy `.env.example` to `.env.local` only if the latter does not exist. Set SARVAM_API_KEY to your own key on the server and restart. Never commit a secret. The voice and document routes accept only local browser origins. Use a synthetic request and no customer data. Live calls send input to Sarvam and use credits.
+```sh
+SAMATVA_DISABLE_SARVAM=1 npm run dev
+```
 
-- [Saaras v4](https://docs.sarvam.ai/api-reference/speech-to-text/transcribe) transcribes a tap-to-record clip. Tap stop and review the text before sending.
-- [Sarvam 105B](https://docs.sarvam.ai/api/token-factory/chat-completions) maps text and corrections to an editable basket constrained to ten pack IDs. In live mode, selecting a sample fills the input. Press Send to interpret it.
-- [Bulbul v3](https://docs.sarvam.ai/api-reference/text-to-speech/convert) reads the assistant's question and current quantities when you select the speaker icon. The shopping UI is in English. The assistant targets Marathi, Hindi and English.
-- [Document AI Extract](https://docs.sarvam.ai/doc-ai/extract/configuration) reads a single uploaded or camera image into an editable draft. Review and match exact pack sizes before confirming. `npm run test:paper` sends two synthetic pages and checks quantities, rates and totals. This uses credits.
-- `npm run test:live` uses credits for a synthetic Marathi speech → transcript → basket check. The default test suite mocks the provider and makes no network calls.
+Open [the sample](http://127.0.0.1:3000/), select **Paneer bhaji**, remove an ingredient you already have and compare pickup with shared delivery. In **Merchant → Check delivery**, review the two sample documents and enter the physical counts. Try the replacement scenario in **Supplier ledger**.
 
-## Try the delivery desk
+The sample uses browser storage and a role switch. It is useful for exploring the workflow on one device. Stop the server with Ctrl+C before starting the connected app on the same port.
 
-1. Open Merchant → Check delivery. The example starts with labelled sample fields. With a server key, click **Read order**, then **Read invoice** to replace these fields with live results. For your own synthetic exercise use **Start blank**, select a receiving shop and supplier and upload two JPEGs or PNGs. Select the page language. Verify the sources before relying on the draft.
-2. Check the two tea pack sizes. Enter **12** for tea and **10** for oil after reading the invoice. Speak accepts one number per row. Check both approvals only after reviewing the changes. Confirm the receipt. No image, model output or promise alone adds stock.
-3. In Supplier ledger, change the draft language and log a promise if agreed. The text is a local template. Nothing is sent automatically.
-4. In Shop, add one Sunflower oil and request Asha Kirana. Accept it in Merchant, mark ready, complete the handoff. Nine oil bottles remain.
-5. Open Supplier ledger. Either confirm the two replacements alone, or select **Arrived with a new purchase?** and enter PO-026, ST-119, 12 new packs at ₹150 each, 14 unloaded. Confirm the split. Check that both invoices are reconciled and 23 oil bottles are available. The new bill is ₹1,800. The extra two bottles were billed on ST-118.
+### Connected workspaces
 
-## Original guided demo without a key
+Use a Docker-compatible runtime and the Supabase CLI included in the project. On first startup the local stack applies migrations and loads synthetic fixtures. These commands build the app with local Supabase settings and disable live Sarvam calls.
 
-[Watch the captioned sample walkthrough (MP4)](https://github.com/samarth3101/SAMATVA/raw/refs/heads/main/docs/walkthrough.mp4)
+```sh
+npx supabase start
+node scripts/build-local.mjs
+node scripts/start-local-server.mjs
+```
 
+Use three separate browser profiles so each has its own session. The local-only test password is defined in [the seed file](supabase/seed.sql). Keep these fixtures out of hosted environments.
 
-1. Reset the demo. Choose **Paneer bhaji**. Remove a pantry item, switch to pickup and compare the totals. A cheaper shop lacking paneer is excluded from checkout.
-2. Return to **Shared delivery**. Compare the item prices and the explicit fee. Select a shop and request the order. Switch to **Merchant** and accept, mark ready and complete the handoff. Check available packs.
-3. Add **Sunflower oil** in Shop. Asha cannot supply it yet. In Merchant expand **Guided sample · Ravi Traders** to compare the separate sample ₹2,400 order and bill. Six 250 g packs became twelve 125 g packs. The amount and weight match, but packaging changed. Review the tea substitution.
-4. Confirm 10 of 12 oil bottles. Record the promise for the other two, then check Asha's availability in Shop. Back in Merchant, confirm arrival of the two remaining bottles. Only the outstanding quantity enters stock. The ₹300 figure is the billed value of the shortage, not savings.
-5. Two tabs of the same browser and origin can show the two roles. Demo inventory and orders use local storage. The basket is temporary. Use a single writer at a time.
+| Workspace | Local test user | Try this |
+| --- | --- | --- |
+| [Buyer](http://127.0.0.1:3000/market) | `buyer1@samatva.local` | Compare offers and request an available basket from Asha Kirana. |
+| [Merchant](http://127.0.0.1:3000/merchant) | `asha@samatva.local` | Accept the request and watch available stock change. Confirm a short delivery and share the claim. |
+| [Supplier](http://127.0.0.1:3000/supplier) | `sahyadri@samatva.local` | Acknowledge a shared claim. Check the merchant view before confirming any replacement. |
 
-## Scope and limits
+Stop the app with Ctrl+C. If you started the local stack for this session, use `npx supabase stop` to stop it. See the [operations guide](docs/phase-3-runbook.md) for existing databases, migrations, backups and recovery.
 
-Shops, stock, geography, delivery slots, costs and initial group sizes are fictional examples. No actual payment, message or delivery occurs. A shared run costs ₹30 in this example. A third order qualifies for a merchant-funded fee waiver. Quotes are illustrative, with no retroactive adjustments to earlier orders. These assumptions need field testing. The older guided Ravi Traders exercise updates only oil. The new delivery desk supports both tea variants as separate saleable products.
+## Where Sarvam fits
 
-This build demonstrates a local interaction, with no accounts, concurrent stock guarantees or live supplier network. The supplier ledger lives in this browser. Start blank for new documents. Use one writer at a time. A matching shop, supplier name and invoice number blocks duplicate recording in the local workflow. This cannot detect a deliberately renamed duplicate. No separate tax, discount, over-delivery or variable-weight lines. The mixed-load shortcut is for one matching SKU with its full old replacement included. The role switch and local-origin checks do not provide identities or access control. Real supplier replies, a shared database, user verification, payment processing and wholesale bidding are planned.
+The guided sample includes optional live integrations. Its request examples cover Marathi, Hindi and English. The interface is in English. The connected setup above exercises authentication, inventory and fulfilment with live AI disabled.
 
-Live test scope was two clean synthetic printed pages and three synthesized one-number examples (दहा, बारह, fourteen). Tests do not establish handwriting accuracy, regional speech quality or noisy-store reliability. No soundbox capture or SMS inbox scanning.
+| Product | Role in the workflow | Human decision |
+| --- | --- | --- |
+| Saaras v4 | Transcribes a recorded request or spoken count. | Review the transcript or correct the count. |
+| Sarvam 105B | Maps a request and corrections to the available catalogue. | Check quantities, exclusions and pack sizes. |
+| Bulbul v3 | Reads back a basket or clarification. | Confirm or revise the basket. |
+| Document AI | Extracts order and invoice fields from images. | Verify each line and physically count the goods. |
 
-Read the [architecture](docs/architecture.md) and [phased implementation plan](docs/plan.md) for the complete ecosystem, delivery economics, acceptance criteria and boundaries.
+For optional live sample testing, see [.env.example](.env.example). Keep `SARVAM_API_KEY` server-side in an untracked `.env.local`. Live requests consume credits. Prior extraction checks used synthetic printed pages. Handwriting, noisy shop audio and real phone cameras still need field testing.
+
+## Engineering and verification
+
+Next.js and TypeScript serve the storefront and role-specific workspaces. Supabase Auth identifies users. PostgreSQL transactions reserve stock and delivery capacity, and row-level security scopes records to the relevant participants. Private Realtime events prompt the other workspaces to refresh. The inventory ledger records each movement.
+
+```sh
+SAMATVA_DISABLE_SARVAM=1 npm test
+npm run typecheck
+npm run security:scan
+```
+
+The [transaction tests](scripts/verify-db-and-transactions.mjs) include two customers competing for the final pack or delivery slot. The [browser tests](scripts/verify-browser.mjs) exercise the connected roles. Run these state-changing suites only against a disposable local stack. See the [verification report](docs/phase-3-final-stabilization-report.md) for results and limitations.
+
+## The wider market
+
+The long-term goal is to give a neighbourhood shop the same chance to win an order as a larger seller. A household should be able to ask for a meal in its own language and see who can supply it, when and at what total cost. The shop should control its prices, service area, pickup times and delivery capacity.
+
+Next comes a pilot with shopkeepers and a supplier. Measure receipt time, missed discrepancies, successful basket fulfilment and the real cost of a shared run. Use those results to guide expansion into verified local storefronts, multilingual reordering, payments and bulk requests where hotels and restaurants can compare distributor quotes.
+
+The current prototype uses synthetic data. It does not process money, dispatch riders or run a live wholesale exchange.
