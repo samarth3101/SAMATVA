@@ -49,7 +49,7 @@ export async function signInAction(
     return { error: 'Invalid email or password, or email not yet verified.' }
   }
 
-  const target = safeInternalPath(parsed.data.next, '/market')
+  const target = safeInternalPath(parsed.data.next)
   revalidatePath('/', 'layout')
   redirect(target)
 }
@@ -85,7 +85,7 @@ export async function signUpAction(
     password: parsed.data.password,
     options: {
       data: { display_name: parsed.data.displayName },
-      emailRedirectTo: `${siteUrl}/auth/callback?next=/market`,
+      emailRedirectTo: `${siteUrl}/auth/callback?next=/home`,
     },
   })
   if (error) {
@@ -153,7 +153,7 @@ export async function resetPasswordAction(
     return { error: error.message }
   }
 
-  return { message: 'Password updated. You can continue to the market.' }
+  return { message: 'Password updated. You can return to Home.' }
 }
 
 export async function signOutAction() {

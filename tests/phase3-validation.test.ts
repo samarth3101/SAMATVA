@@ -26,11 +26,12 @@ import { extract } from '../lib/document.ts'
 
 test('safeInternalPath blocks open redirects and protocol-relative URLs', () => {
   assert.equal(safeInternalPath('/merchant?org=123'), '/merchant?org=123')
-  assert.equal(safeInternalPath('https://evil.example/phish'), '/market')
-  assert.equal(safeInternalPath('//evil.example/phish'), '/market')
-  assert.equal(safeInternalPath('/\\evil.example'), '/market')
-  assert.equal(safeInternalPath('/ok\nheader'), '/market')
-  assert.equal(safeInternalPath(undefined), '/market')
+  assert.equal(safeInternalPath('https://evil.example/phish'), '/home')
+  assert.equal(safeInternalPath('//evil.example/phish'), '/home')
+  assert.equal(safeInternalPath('/\\evil.example'), '/home')
+  assert.equal(safeInternalPath('/ok\nheader'), '/home')
+  assert.equal(safeInternalPath('/market'), '/market')
+  assert.equal(safeInternalPath(undefined), '/home')
 })
 
 test('same-origin and local-origin CSRF guards reject mismatched origins', () => {

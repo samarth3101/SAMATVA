@@ -17,6 +17,8 @@ import {
   X,
 } from 'lucide-react'
 import { MAX_CHECKOUT_LINES, MAX_CHECKOUT_QTY, MAX_ENQUIRY_QTY } from '../../lib/checkout-limits'
+import { MAX_AUDIO_DURATION_SECONDS } from '../../lib/audio-guard'
+import { useConsentAudioRecorder } from './use-consent-audio-recorder'
 import Produce from '../produce'
 import { ConnectedShell } from './connected-shell'
 import { readback } from '../../lib/demo'
@@ -96,8 +98,17 @@ export function BuyerDashboard({
   const [proposal, setProposal] = useState<ProposalState | null>(null)
   const [excludedSkus, setExcludedSkus] = useState<number[]>([])
   const [readbackSummary, setReadbackSummary] = useState<{ text: string; label: string } | null>(null)
-  const [recording, setRecording] = useState(false)
-  const recRef = useRef<MediaRecorder | null>(null)
+  const marketInputVersionRef = useRef(0)
+  const marketRecorder = useConsentAudioRecorder({
+    scopeKey: `market::${userId || 'buyer'}::${assistLang}`,
+    inputVersionRef: marketInputVersionRef,
+    deniedMessage: 'Microphone permission was denied. You can type your request below instead.',
+    unsupportedMessage: 'Microphone recording is not available in this browser. Type your request below instead.',
+    onTranscript: (spokenText) => {
+      setAssistInput(spokenText)
+    },
+  })
+  const recording = marketRecorder.isListening
 
   const [quoting, setQuoting] = useState(false)
   const [quoteStale, setQuoteStale] = useState(false)
@@ -143,11 +154,6 @@ export function BuyerDashboard({
 
   useEffect(
     () => () => {
-      const r = recRef.current
-      if (r) {
-        r.onstop = null
-        r.stream.getTracks().forEach((t) => t.stop())
-      }
       readbackReqIdRef.current += 1
       if (readbackAbortRef.current) {
         readbackAbortRef.current.abort()
@@ -387,61 +393,8 @@ export function BuyerDashboard({
   }
 
   function handleMic() {
-    if (recording) {
-      recRef.current?.stop()
-      return
-    }
-    if (providerMode !== 'live') {
-      setAssistError(
-        'Simulated mode · Live microphone transcription is disabled (zero credits). Tap a Marathi, Hindi or English prompt below, or type your request.',
-      )
-      return
-    }
-    void (async () => {
-      setAssistBusy(true)
-      setAssistError('')
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-        try {
-          const recorder = new MediaRecorder(stream)
-          recRef.current = recorder
-          const chunks: Blob[] = []
-          recorder.ondataavailable = (e) => chunks.push(e.data)
-          recorder.onstop = () => {
-            stream.getTracks().forEach((t) => t.stop())
-            setRecording(false)
-            void (async () => {
-              setAssistBusy(true)
-              try {
-                const form = new FormData()
-                const mime = recorder.mimeType.split(';')[0] || 'audio/webm'
-                form.append('clip', new Blob(chunks, { type: mime }), `request.${mime.split('/')[1] || 'webm'}`)
-                const res = await fetch('/api/buyer/assist', { method: 'POST', body: form })
-                const json = await res.json()
-                if (!res.ok) throw new Error(json.error || 'Could not transcribe audio.')
-                setAssistInput(json.text)
-              } catch (e) {
-                setAssistError(e instanceof Error ? e.message : 'Transcription failed.')
-              } finally {
-                setAssistBusy(false)
-              }
-            })()
-          }
-          recorder.start()
-          setRecording(true)
-          setTimeout(() => {
-            if (recorder.state === 'recording') recorder.stop()
-          }, 22_000)
-        } catch (e) {
-          stream.getTracks().forEach((t) => t.stop())
-          throw e
-        }
-      } catch (e) {
-        setAssistError(e instanceof Error ? e.message : 'Microphone unavailable. Type your request instead.')
-      } finally {
-        setAssistBusy(false)
-      }
-    })()
+    setAssistError('')
+    void marketRecorder.toggleRecord()
   }
 
   async function handleReadAloud() {
@@ -456,6 +409,17 @@ export function BuyerDashboard({
     try {
       const proposedBasket = Object.fromEntries(proposal.draft.items.map((x) => [x.sku, x.qty]))
       const summary = readback(proposedBasket, proposal.draft, variants)
+      const conciseSummary =
+        summary.length <= 100
+          ? summary
+          : readback(proposedBasket, { ...proposal.draft, question: '' }, variants)
+      if (conciseSummary.length > 100) {
+        setReadbackSummary({
+          text: summary,
+          label: 'Simulated read-aloud (text summary only — exceeds 100-char voice cap; zero calls)',
+        })
+        return
+      }
       const res = await fetch('/api/buyer/assist', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -463,7 +427,7 @@ export function BuyerDashboard({
         body: JSON.stringify({
           action: 'speak',
           lang: proposal.draft.language,
-          text: summary,
+          text: conciseSummary,
         }),
       })
       const json = await res.json()
@@ -703,18 +667,27 @@ export function BuyerDashboard({
                 <button
                   type="button"
                   className="mic"
-                  aria-label={recording ? 'Stop recording' : 'Speak your order'}
-                  disabled={assistBusy}
+                  aria-label={
+                    marketRecorder.isListening
+                      ? 'Stop recording'
+                      : marketRecorder.isRequesting
+                        ? 'Cancel microphone request'
+                        : 'Speak your order'
+                  }
+                  disabled={assistBusy || marketRecorder.isBusy}
                   onClick={handleMic}
                 >
-                  {recording ? <CircleStop /> : <Mic />}
+                  {marketRecorder.isListening || marketRecorder.isRequesting ? <CircleStop /> : <Mic />}
                 </button>
                 <input
                   aria-label="Describe a meal or correction"
                   value={assistInput}
                   disabled={assistBusy || recording}
                   maxLength={450}
-                  onChange={(e) => setAssistInput(e.target.value)}
+                  onChange={(e) => {
+                    marketRecorder.onInputEdited()
+                    setAssistInput(e.target.value)
+                  }}
                   placeholder={
                     recording
                       ? 'Listening… tap stop to review'
@@ -769,6 +742,41 @@ export function BuyerDashboard({
                 ))}
               </div>
             </section>
+
+            {marketRecorder.micMessage && (
+              <div className="notice" role="status" aria-live="polite" style={{ display: 'grid', gap: 8 }}>
+                <span>{marketRecorder.micMessage}</span>
+                {marketRecorder.isRequesting && (
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <button type="button" onClick={marketRecorder.cancelRecording}>
+                      Cancel
+                    </button>
+                  </div>
+                )}
+                {marketRecorder.isListening && (
+                  <small>
+                    Elapsed: {marketRecorder.recordSeconds}s / {MAX_AUDIO_DURATION_SECONDS}s
+                  </small>
+                )}
+                {marketRecorder.micState === 'recorded' && marketRecorder.recordedUrl && (
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <button type="button" onClick={marketRecorder.replayClip}>
+                      Replay
+                    </button>
+                    <button
+                      type="button"
+                      disabled={assistBusy || marketRecorder.isBusy}
+                      onClick={() => void marketRecorder.useRecording()}
+                    >
+                      Use recording
+                    </button>
+                    <button type="button" onClick={marketRecorder.discardClip}>
+                      Discard clip
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
 
             {assistError && (
               <div className="notice flex" role="alert" style={{ background: '#fbe8e4', color: '#8f2d18' }}>

@@ -93,18 +93,19 @@ async function main() {
   const browser = await chromium.launch({ executablePath: execPath, headless: true })
 
   try {
-    // 1. Sample mode check
-    const sampleCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+    // 1. Old bookmarks must enter the normal sign-in flow, even on a narrow screen.
+    const sampleCtx = await browser.newContext({ viewport: { width: 390, height: 844 } })
     const samplePage = await sampleCtx.newPage()
     await attachGuards(samplePage, stats)
-    await samplePage.goto(`${BASE_URL}/`, { waitUntil: 'networkidle' })
-    await samplePage.getByText('Sample mode · Demo shops').waitFor({ timeout: 10_000 })
-    await samplePage.getByRole('button', { name: 'Reset demo' }).waitFor()
-    await samplePage.getByRole('link', { name: /Connected mode/i }).waitFor()
-    await samplePage.setViewportSize({ width: 390, height: 844 })
+    await samplePage.goto(`${BASE_URL}/sample`, { waitUntil: 'networkidle' })
+    await samplePage.locator('#signin-email').waitFor()
+    const destination = new URL(samplePage.url())
+    assert.equal(destination.pathname, '/login')
+    assert.equal(destination.searchParams.get('next'), '/home')
+    assert.equal(await samplePage.locator('a[href="/sample"], .sam-evaluator').count(), 0)
     assert.equal(await samplePage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 2), false)
     await sampleCtx.close()
-    console.log('PASS · Sample mode preserved, isolated & responsive (390px)')
+    console.log('PASS · Legacy bookmark leads to Home sign-in (390px)')
 
     // 2. Finding 2: Real UI signup + Mailpit confirmation + password recovery starting from alternate `localhost` host!
     const authCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } })
@@ -125,7 +126,12 @@ async function main() {
     const confirmUrl = await waitForMailLink(testEmail, 'confirm')
     await authPage.goto(confirmUrl, { waitUntil: 'networkidle' })
     assert.equal(new URL(authPage.url()).host, new URL(BASE_URL).host, 'Callback must stay on canonical host')
-    assert.equal(new URL(authPage.url()).pathname, '/market', 'Confirmation must land authenticated on /market')
+    assert.equal(new URL(authPage.url()).pathname, '/home', 'Confirmation must land authenticated on /home')
+    await authPage.locator('.sam-action-grid').waitFor({ timeout: 10_000 })
+    assert.equal(await authPage.locator('.sam-action-grid a').count(), 6)
+    await authPage.goto(`${BASE_URL}/sample`, { waitUntil: 'networkidle' })
+    assert.equal(new URL(authPage.url()).pathname, '/home')
+    await authPage.goto(`${BASE_URL}/market`, { waitUntil: 'networkidle' })
     await authPage.getByText(/Signed in as E2E Neighbour/i).waitFor({ timeout: 10_000 })
 
     // Sign out -> verify /market is protected

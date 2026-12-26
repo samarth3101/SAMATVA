@@ -270,9 +270,11 @@ test('Phase 5B: validators accept dynamic SKUs beyond 0–9 and multi-capability
   assert.equal(badPool.success, false, 'availabilityEnquirySchema must reject unsupported pool mode')
 })
 
-// Phase 5 Review — Real /api/voice route tests (trial cap ignores client override + failure + disabled mode)
-test('Phase 5 Review: /api/voice enforces server trial cap against client maxAttempts override and fails closed', async () => {
+// Phase 5 Review / Phase 7A — Real /api/voice route blocks anonymous calls in disabled AND trial modes;
+// interpret() directly enforces server single-attempt trial cap when invoked via server executor.
+test('Phase 5 Review: /api/voice blocks anonymous requests in disabled and trial modes and interpret enforces maxAttempts=1', async () => {
   const { handleVoicePost: POST } = await import('../lib/voice-route-core.ts')
+  const { interpret } = await import('../lib/sarvam.ts')
   const prevFetch = globalThis.fetch
   const prevDisable = process.env.SAMATVA_DISABLE_SARVAM
   const prevTrial = process.env.SAMATVA_TRIAL_SINGLE_ATTEMPT
@@ -310,14 +312,16 @@ test('Phase 5 Review: /api/voice enforces server trial cap against client maxAtt
     assert.equal(resDisabled.status, 503)
     assert.equal(calls, 0)
 
-    // 2. Trial mode ignores client maxAttempts=5 override and performs EXACTLY 1 mocked call before returning 502 recovery
+    // 2. Phase 7A: anonymous /api/voice is BLOCKED with 403 in trial mode (even with maxAttempts override & key)
     delete process.env.SAMATVA_DISABLE_SARVAM
     process.env.SAMATVA_TRIAL_SINGLE_ATTEMPT = '1'
     const resTrial = await POST(mkReq({ text: 'paneer', maxAttempts: 5 }))
-    assert.equal(resTrial.status, 502)
-    assert.equal(calls, 1, 'Client maxAttempts override must NOT bypass server single-attempt trial cap')
-    const jsonTrial = await resTrial.json()
-    assert.match(jsonTrial.error, /manual/i)
+    assert.equal(resTrial.status, 403)
+    assert.equal(calls, 0, 'Anonymous /api/voice must never reach fetch in trial mode')
+
+    // 3. Server-side interpret() with maxAttempts=1 performs EXACTLY 1 mocked call on malformed JSON
+    await assert.rejects(() => interpret('sk-mock-key', 'paneer', null, 'en-IN', { maxAttempts: 1 }))
+    assert.equal(calls, 1, 'interpret(maxAttempts=1) must stop after 1 attempt')
   } finally {
     globalThis.fetch = prevFetch
     if (prevDisable === undefined) delete process.env.SAMATVA_DISABLE_SARVAM

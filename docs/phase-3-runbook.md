@@ -12,14 +12,13 @@
    ```sh
    npx supabase migration up --local
    ```
-   (For a brand-new empty local database only, run `npx supabase db reset`.)
 5. Build and run with `SAMATVA_DISABLE_SARVAM=1`:
    ```sh
    node scripts/build-local.mjs
    node scripts/start-local-server.mjs
    ```
 6. Local URLs (canonical origin `http://127.0.0.1:3000`; `localhost:3000` GET navigations redirect to `127.0.0.1:3000` so cookies and PKCE verifiers share one host):
-   - Sample mode (offline `localStorage` demo): `http://127.0.0.1:3000/`
+   - Welcome and sign-in at `http://127.0.0.1:3000/` lead to `/home`. Old `/sample` bookmarks now follow the same access checks.
    - Connected buyer market: `http://127.0.0.1:3000/market`
    - Merchant workspace: `http://127.0.0.1:3000/merchant`
    - Supplier workspace: `http://127.0.0.1:3000/supplier`

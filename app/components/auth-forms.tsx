@@ -2,7 +2,8 @@
 
 import { useActionState, useState } from 'react'
 import Link from 'next/link'
-import { Eye, EyeOff, ArrowRight } from 'lucide-react'
+import { openEvaluatorPreview } from '../actions/evaluator'
+import { Eye, EyeOff, ArrowRight, Play } from 'lucide-react'
 import {
   forgotPasswordAction,
   resetPasswordAction,
@@ -47,21 +48,25 @@ function PasswordField({
           aria-pressed={show}
           onClick={() => setShow((v) => !v)}
         >
-          {show ? <EyeOff size={15} /> : <Eye size={15} />}
+          {show ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
         </button>
       </div>
     </label>
   )
 }
 
-export function SignInForm({ next, banner }: { next?: string; banner?: string }) {
+export function SignInForm({ next, banner, evaluatorEnabled }: {
+  next?: string
+  banner?: string
+  evaluatorEnabled: boolean
+}) {
+  const [preview, startPreview, entering] = useActionState(openEvaluatorPreview, initial)
   const [state, action, pending] = useActionState(signInAction, initial)
   return (
-    <section className="auth-card">
+    <section className="auth-card sam-fade-in sam-login-card">
       <div>
-        <div className="eyebrow">CONNECTED MODE</div>
-        <h1>Sign in</h1>
-        <p>Access live neighbourhood stock, orders and supplier records backed by Postgres.</p>
+        <h1>Welcome back</h1>
+        <p>Sign in to pick up where you left off.</p>
       </div>
       {banner && <p className="auth-ok">{banner}</p>}
       {state.error && (
@@ -89,8 +94,8 @@ export function SignInForm({ next, banner }: { next?: string; banner?: string })
           label="Password"
           autoComplete="current-password"
         />
-        <button className="primary" type="submit" disabled={pending}>
-          {pending ? 'Signing in…' : 'Sign in'} <ArrowRight size={16} />
+        <button className="sam-pill-dark" type="submit" disabled={pending || entering} style={{ width: '100%' }}>
+          {pending ? 'Signing in…' : 'Sign in'} <ArrowRight size={16} aria-hidden="true" />
         </button>
       </form>
       <div className="auth-links">
@@ -101,11 +106,18 @@ export function SignInForm({ next, banner }: { next?: string; banner?: string })
           Create account
         </Link>
       </div>
-      <div className="auth-links">
-        <Link href="/" className="conn-link">
-          Open separate sample mode
-        </Link>
-      </div>
+      {evaluatorEnabled && (
+        <div className="sam-evaluator">
+          <form action={startPreview}>
+            <button className="sam-evaluator-button" disabled={entering || pending}>
+              <Play size={16} aria-hidden="true" />
+              {entering ? 'Opening demo…' : 'Continue as evaluator'}
+            </button>
+          </form>
+          <small>Shared workspace · Sample data only</small>
+          {preview.error && <p className="auth-error" role="alert">{preview.error}</p>}
+        </div>
+      )}
     </section>
   )
 }
@@ -113,13 +125,13 @@ export function SignInForm({ next, banner }: { next?: string; banner?: string })
 export function SignUpForm() {
   const [state, action, pending] = useActionState(signUpAction, initial)
   return (
-    <section className="auth-card">
+    <section className="auth-card sam-fade-in">
       <div>
         <div className="eyebrow">CONNECTED MODE</div>
-        <h1>Create account</h1>
+        <h1>Create your account</h1>
         <p>
           New accounts start as buyer profiles. After verifying your email, you can also create a
-          shop or supplier workspace.
+          shop, supplier or service workspace.
         </p>
       </div>
       {state.error && (
@@ -164,16 +176,13 @@ export function SignUpForm() {
           label="Password (8+ chars, letter and number)"
           autoComplete="new-password"
         />
-        <button className="primary" type="submit" disabled={pending}>
+        <button className="sam-pill-dark" type="submit" disabled={pending} style={{ width: '100%' }}>
           {pending ? 'Creating account…' : 'Create account'}
         </button>
       </form>
       <div className="auth-links">
         <Link href="/login" className="conn-link">
           Already registered? Sign in
-        </Link>
-        <Link href="/" className="conn-link">
-          Sample mode
         </Link>
       </div>
     </section>
@@ -183,10 +192,10 @@ export function SignUpForm() {
 export function ForgotPasswordForm() {
   const [state, action, pending] = useActionState(forgotPasswordAction, initial)
   return (
-    <section className="auth-card">
+    <section className="auth-card sam-fade-in">
       <div>
         <div className="eyebrow">ACCOUNT RECOVERY</div>
-        <h1>Reset password</h1>
+        <h1>Recover access</h1>
         <p>We will send a recovery link to your local Mailpit inbox if the email is registered.</p>
       </div>
       {state.error && (
@@ -212,7 +221,7 @@ export function ForgotPasswordForm() {
             enterKeyHint="done"
           />
         </label>
-        <button className="primary" type="submit" disabled={pending}>
+        <button className="sam-pill-dark" type="submit" disabled={pending} style={{ width: '100%' }}>
           {pending ? 'Sending link…' : 'Send recovery link'}
         </button>
       </form>
@@ -228,10 +237,10 @@ export function ForgotPasswordForm() {
 export function ResetPasswordForm() {
   const [state, action, pending] = useActionState(resetPasswordAction, initial)
   return (
-    <section className="auth-card">
+    <section className="auth-card sam-fade-in">
       <div>
         <div className="eyebrow">ACCOUNT RECOVERY</div>
-        <h1>Choose new password</h1>
+        <h1>New password</h1>
         <p>Enter a new password for your connected SAMATVA account.</p>
       </div>
       {state.error && (
@@ -242,8 +251,8 @@ export function ResetPasswordForm() {
       {state.message && (
         <p className="auth-ok" role="status" aria-live="polite">
           {state.message}{' '}
-          <Link href="/market" className="conn-link">
-            Open market →
+          <Link href="/home" className="conn-link">
+            Open Home →
           </Link>
         </p>
       )}
@@ -254,7 +263,7 @@ export function ResetPasswordForm() {
           label="New password (8+ chars, letter and number)"
           autoComplete="new-password"
         />
-        <button className="primary" type="submit" disabled={pending}>
+        <button className="sam-pill-dark" type="submit" disabled={pending} style={{ width: '100%' }}>
           {pending ? 'Updating…' : 'Update password'}
         </button>
       </form>

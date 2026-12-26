@@ -1,8 +1,15 @@
 # SAMATVA architecture
 
-## Current implementation (through Phase 5 — local, zero live Sarvam spend)
+## Current implementation (Phase 7, local verification)
 
-Next.js 16.5 App Router, React 19, TypeScript 5.9, and local Supabase (PostgreSQL 17, Auth, RLS, Storage, Realtime). The original offline `localStorage` sample mode remains isolated at `/`. Connected universal commerce spans `/home`, `/explore`, `/market`, `/procurement`, `/activity`, `/scan`, `/merchant`, `/supplier`, `/account` and `/onboarding` with migrations `0001–0013` and synthetic seed fixtures across Grocery, Stationery, Construction, Restaurant procurement and Services.
+Next.js 16.5 App Router, React 19, TypeScript 5.9, and local Supabase (PostgreSQL 17, Auth, RLS, Storage, Realtime). The public welcome page at `/` sends signed-in users to `/home` and visitors to sign-in. Old `/sample` links resolve to Home through the same access checks. Connected universal commerce spans `/home`, `/explore`, `/market`, `/procurement`, `/activity`, `/scan`, `/merchant`, `/supplier`, `/account` and `/onboarding` with migrations `0001–0019` and synthetic seed fixtures across Grocery, Stationery, Construction, Restaurant procurement and Services.
+
+### Entry and navigation
+
+- Sign-in and email confirmation default to Home. Explicit internal destinations such as `/market` still open directly. A failed connection offers a retry and a link to the welcome page.
+- The shared island stays mounted as users switch pages. Ask Sam uses the active workspace and language. Personal Home has six shortcuts. Business workspaces retain their task lists.
+- One-click evaluator access is limited to the explicitly enabled, isolated local tour with Sarvam disabled. The server selects the synthetic account. Ordinary sign-in never grants shared access.
+- Migrations `0017–0019` add usage reservations, an append-only attempt history and document job coordination. Run `node scripts/run-phase7-acceptance.mjs` against disposable fixtures to check the upgrade, restoration and browser flow.
 
 ### Phase 6 experience updates (`0014_phase6_workspace_context.sql`)
 
@@ -24,8 +31,8 @@ Migration 0011 adds hybrid membership checks and quote award protections. Migrat
 
 | Code | Responsibility |
 |---|---|
-| app/market.tsx | Shopper, order review, merchant queue and receiving |
-| app/desk.tsx, app/count.tsx | Document previews, row correction, speech count suggestions, merchant approval and local supplier history |
+| app/market/page.tsx, app/components/buyer-dashboard.tsx | Shopper basket and order review |
+| app/components/merchant-dashboard.tsx | Merchant queue, document review, receiving and approvals |
 | app/api/document/route.ts, lib/document.ts | Local POST, one JPEG/PNG, Sarvam Extract, bounded job polling and nullable draft fields. No partial job acceptance |
 | lib/delivery.ts, lib/count.ts | Exact pack matching, integer paise, duplicate invoice checks, historical receipts and allocation of a mixed load |
 | app/api/voice/route.ts | Server secret, local origin guard, size limits, timeouts and simple per-process rate limit |

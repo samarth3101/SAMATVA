@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
   const siteOrigin = getSiteUrl()
   const { searchParams } = request.nextUrl
   const code = searchParams.get('code')
-  const next = safeInternalPath(searchParams.get('next'), '/market')
+  const next = safeInternalPath(searchParams.get('next'))
 
   if (!code) {
     return redirectAbsolute(`${siteOrigin}/login?error=missing_code`)

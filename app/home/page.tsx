@@ -1,3 +1,4 @@
+import { deskModes } from '../../lib/workspace-nav'
 import { redirect } from 'next/navigation'
 import { computeFirstMissingSetup } from '../../lib/activity-priority'
 import { getAuthContext, getUnifiedActivity } from '../../lib/dal'
@@ -19,14 +20,25 @@ export default async function HomePage({
   if (auth.state === 'unauthenticated') redirect('/login?next=/home')
 
   const params = await searchParams
-  const activity = await getUnifiedActivity(auth.ctx)
+  const savedWs = auth.ctx.workspaces.find(
+    (w) => w.organization_id === auth.ctx.profile.last_workspace_id,
+  )
+  const activeWorkspaceId = savedWs?.organization_id
+  let actingMode: ActingMode = 'personal'
+  if (savedWs) {
+    const savedMode = auth.ctx.profile.last_acting_mode
+    const modes = deskModes(savedWs)
+    actingMode = modes.includes(savedMode) ? savedMode : modes[0] ?? 'personal'
+  }
+  const isBusinessMode = Boolean(activeWorkspaceId && actingMode !== 'personal')
 
+  const activity = isBusinessMode ? await getUnifiedActivity(auth.ctx) : []
   const orgIds = auth.ctx.workspaces.map((w) => w.organization_id)
   const hasPublishedVariantByOrg: Record<string, boolean> = {}
   const hasServiceByOrg: Record<string, boolean> = {}
   const hasLinkedSupplierByOrg: Record<string, boolean> = {}
 
-  if (orgIds.length > 0 && activity.length < 3) {
+  if (isBusinessMode && orgIds.length > 0 && activity.length < 3) {
     const [offersRes, svcsRes, linksRes] = await Promise.all([
       auth.ctx.supabase
         .from('shop_offers')
@@ -49,32 +61,14 @@ export default async function HomePage({
     for (const r of linksRes.data ?? []) hasLinkedSupplierByOrg[String(r.shop_org_id)] = true
   }
 
-  const setupSuggestion = computeFirstMissingSetup(
-    auth.ctx.workspaces,
-    hasPublishedVariantByOrg,
-    hasServiceByOrg,
-    hasLinkedSupplierByOrg,
-  )
-
-  const savedWs = auth.ctx.workspaces.find(
-    (w) => w.organization_id === auth.ctx.profile.last_workspace_id,
-  )
-  const activeWorkspaceId = savedWs?.organization_id
-  let actingMode: ActingMode = 'personal'
-  if (savedWs) {
-    const savedMode = auth.ctx.profile.last_acting_mode
-    const caps = new Set(savedWs.capabilities ?? [])
-    if (
-      savedMode !== 'personal' &&
-      (caps.has(savedMode) ||
-        (savedWs.kind === 'shop' && (savedMode === 'sell_retail' || savedMode === 'procure')) ||
-        (savedWs.kind === 'supplier' && savedMode === 'sell_wholesale'))
-    ) {
-      actingMode = savedMode
-    } else {
-      actingMode = savedWs.kind === 'supplier' ? 'sell_wholesale' : 'sell_retail'
-    }
-  }
+  const setupSuggestion = isBusinessMode
+    ? computeFirstMissingSetup(
+        auth.ctx.workspaces,
+        hasPublishedVariantByOrg,
+        hasServiceByOrg,
+        hasLinkedSupplierByOrg,
+      )
+    : null
 
   // Restore saved opaque request draft strictly scoped to this owner (and current workspace access under RLS).
   let initialDraft: RequestDraft | null = null

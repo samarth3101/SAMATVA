@@ -1,3 +1,4 @@
+import { profileControl } from './profile-controls.mjs'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync } from 'node:fs'
@@ -76,7 +77,7 @@ try {
       value: {
         cancel() { window.__speech.cancels += 1 },
         speak(u) { window.__speech.spoken.push(String(u?.text ?? '')) },
-        getVoices() { return [] },
+        getVoices() { return [{ name: 'Synthetic Local EN', lang: 'en-IN', localService: true }] },
       },
     })
     Object.defineProperty(window, 'SpeechSynthesisUtterance', {
@@ -294,7 +295,7 @@ try {
   // Merchant: Asha Kirana -> opens /merchant?org=...&tab=2&focus=... with ST-118 highlighted
   await Promise.all([
     ashaPage.waitForResponse((r) => r.url().includes('/api/workspaces/preference') && r.status() === 200),
-    ashaPage.getByLabel('Switch workspace and role').selectOption(`sell_retail:${ashaOrgId}`),
+    (await profileControl(ashaPage, 'Switch workspace and role')).selectOption(`sell_retail:${ashaOrgId}`),
   ])
   await ashaPage.waitForURL((u) => u.pathname === '/merchant', { timeout: 10_000 })
   await ashaPage.goto(`${BASE_URL}/home`, { waitUntil: 'networkidle' })
@@ -312,7 +313,7 @@ try {
   await login(sahPage, 'sahyadri@samatva.local', '/home')
   await Promise.all([
     sahPage.waitForResponse((r) => r.url().includes('/api/workspaces/preference') && r.status() === 200),
-    sahPage.getByLabel('Switch workspace and role').selectOption(`sell_wholesale:${sahOrgId}`),
+    (await profileControl(sahPage, 'Switch workspace and role')).selectOption(`sell_wholesale:${sahOrgId}`),
   ])
   await sahPage.waitForURL((u) => u.pathname === '/supplier', { timeout: 10_000 })
   await sahPage.goto(`${BASE_URL}/home`, { waitUntil: 'networkidle' })
@@ -336,10 +337,10 @@ try {
   // Save Marathi on Home and reload
   await Promise.all([
     hybPage.waitForResponse((r) => r.url().includes('/api/workspaces/preference') && r.status() === 200),
-    hybPage.getByLabel('Language').selectOption('mr-IN'),
+    (await profileControl(hybPage, 'Language')).selectOption('mr-IN'),
   ])
   await hybPage.reload({ waitUntil: 'networkidle' })
-  assert.equal(await hybPage.getByLabel('Language').inputValue(), 'mr-IN')
+  assert.equal(await (await profileControl(hybPage, 'Language')).inputValue(), 'mr-IN')
 
   // Hold the Selling preference POST while navigating /home -> /merchant -> /supplier,
   // then release the held request using ctx.route (persists cleanly across navigations).
@@ -372,10 +373,10 @@ try {
 
   try {
     console.log('  [B4] switching to sell_retail (held)...')
-    await hybPage.getByLabel('Switch workspace and role').selectOption(`sell_retail:${buildOrgId}`)
+    await (await profileControl(hybPage, 'Switch workspace and role')).selectOption(`sell_retail:${buildOrgId}`)
     await hybPage.waitForURL((u) => u.pathname === '/merchant', { timeout: 10_000 })
-    await hybPage.getByLabel('Language').waitFor({ timeout: 8_000 })
-    const merchantLang = await hybPage.getByLabel('Language').inputValue()
+    await (await profileControl(hybPage, 'Language')).waitFor({ timeout: 8_000 })
+    const merchantLang = await (await profileControl(hybPage, 'Language')).inputValue()
     console.log(`  [B4] on /merchant, lang=${merchantLang}`)
     assert.equal(merchantLang, 'mr-IN', `/merchant fell back to ${merchantLang} instead of saved mr-IN!`)
 
@@ -386,11 +387,11 @@ try {
         (r) => r.url().includes('/api/workspaces/preference') && r.request().postDataJSON()?.actingMode === 'sell_wholesale',
         { timeout: 10_000 },
       ),
-      hybPage.getByLabel('Switch workspace and role').selectOption(`sell_wholesale:${buildOrgId}`),
+      (await profileControl(hybPage, 'Switch workspace and role')).selectOption(`sell_wholesale:${buildOrgId}`),
     ])
     assert.equal(supPrefRes.status(), 200)
     await hybPage.waitForURL((u) => u.pathname === '/supplier', { timeout: 10_000 })
-    const supLang = await hybPage.getByLabel('Language').inputValue()
+    const supLang = await (await profileControl(hybPage, 'Language')).inputValue()
     console.log(`  [B4] on /supplier, lang=${supLang}`)
     assert.equal(supLang, 'mr-IN', `/supplier fell back to ${supLang} instead of saved mr-IN!`)
 
@@ -421,9 +422,9 @@ try {
 
   // Reopen /home -> MUST be in Supplying (sell_wholesale), NOT Selling!
   await hybPage.goto(`${BASE_URL}/home`, { waitUntil: 'domcontentloaded' })
-  await hybPage.getByLabel('Switch workspace and role').waitFor({ timeout: 8_000 })
+  await (await profileControl(hybPage, 'Switch workspace and role')).waitFor({ timeout: 8_000 })
   assert.equal(
-    await hybPage.getByLabel('Switch workspace and role').inputValue(),
+    await (await profileControl(hybPage, 'Switch workspace and role')).inputValue(),
     `sell_wholesale:${buildOrgId}`,
     'Home reopened in Selling instead of Supplying after delayed cross-page race!',
   )
@@ -467,7 +468,7 @@ try {
       value: {
         cancel() { window.__speech.cancels += 1 },
         speak(u) { window.__speech.spoken.push(String(u?.text ?? '')) },
-        getVoices() { return [] },
+        getVoices() { return [{ name: 'Synthetic Local EN', lang: 'en-IN', localService: true }] },
       },
     })
     Object.defineProperty(window, 'SpeechSynthesisUtterance', {
@@ -479,19 +480,20 @@ try {
   await supPage.fill('#p6-home-input', 'Quote ₹30 each, two packs of six, ₹50 delivery')
   await supPage.getByRole('button', { name: /^Review$/i }).click()
   await supPage.getByText(/Draft wholesale quote/i).waitFor({ timeout: 8_000 })
-  await supPage.getByRole('button', { name: /Read summary/i }).click()
-  const qSpoken = await supPage.evaluate(() => window.__speech.spoken.at(-1) || '')
-  assert.doesNotMatch(qSpoken, /No items in this request yet/i, `Quote readback fell through: ${qSpoken}`)
-  assert.match(qSpoken, /₹410/, `Quote readback must include ₹410: ${qSpoken}`)
-  // Follow the prefill link -> opens focused restock request with 2, 6, 30, 50 prefilled without auto-sending!
-  await supPage.getByRole('link', { name: /Prefill Restock #/i }).first().click()
+  // Before choosing basis, Trade prefill MUST be locked and readback must ask for clarification!
+  assert.equal(await supPage.getByRole('button', { name: /Prefill Restock #/i }).count(), 0, 'Prefill must be blocked before price basis is selected')
+  assert.equal(await supPage.getByRole('link', { name: /Prefill Restock #/i }).count(), 0, 'Prefill link must be blocked before price basis is selected')
+  await supPage.getByRole('button', { name: /Per unit · 12 × ₹30 \+ ₹50 = ₹410/i }).click()
+  await supPage.waitForTimeout(350)
+  // Follow the prefill link -> flushes draft & opens focused restock request with 2, 6, 30, 50 prefilled without auto-sending!
+  await supPage.getByRole('button', { name: /Prefill Restock #/i }).first().click()
   await supPage.waitForURL((u) => u.pathname === '/procurement' && u.searchParams.has('draftQuote'), { timeout: 10_000 })
   await supPage.locator('input').first().waitFor({ timeout: 8_000 })
   const prefillInputs = await supPage.locator('input').evaluateAll((els) => els.map((e) => e.value))
   assert.ok(prefillInputs.includes('2') && prefillInputs.includes('6') && prefillInputs.includes('30') && prefillInputs.includes('50'),
     `Expected prefilled 2, 6, 30, 50 inputs on /procurement, got: ${JSON.stringify(prefillInputs)}`)
   await supCtx.close()
-  console.log('PASS · Quote handoff & readback: Spoke structured ₹410 summary and prefilled 2/6/30/50 on /procurement')
+  console.log('PASS · Quote handoff & clarification guard: Blocked prefill until Per unit chosen, then prefilled 2/6/30/50 on /procurement')
 
   // ── Recovery hardening: unversioned updates rejected (DB + API), both conflict choices, second concurrent edit, failed pending-state save ──
   const recCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } })

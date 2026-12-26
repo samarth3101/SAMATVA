@@ -3,8 +3,10 @@ import { validateDraft } from './market.ts'
 import {
   extractClientKey,
   getInterpretMaxAttempts,
+  isAnonymousProviderBlocked,
   isLocalOriginRequest,
   isSarvamDisabled,
+  isSarvamTrialMode,
 } from './config.ts'
 import { checkRateLimit } from './rate-limit.ts'
 import { buildStageAccounting } from './provider-usage.ts'
@@ -14,13 +16,25 @@ const fail = (error: string, status = 400, headers?: HeadersInit) =>
 
 /**
  * Shared production handler for POST /api/voice.
- * Enforces SAMATVA_DISABLE_SARVAM=1, local-origin CSRF check, rate limiting,
- * and server-controlled single-attempt trial protection (ignores client maxAttempts).
+ * Enforces SAMATVA_DISABLE_SARVAM=1, blocks anonymous calls in trial mode,
+ * checks local-origin CSRF, rate limits, and server-controlled single-attempt cap.
  */
 export async function handleVoicePost(req: Request): Promise<Response> {
   if (isSarvamDisabled()) {
     return fail(
-      'Sarvam calls are disabled in this Phase 3 runtime (zero live credit budget). Use sample/fixture mode or manual entry.',
+      'Sarvam calls are disabled in this runtime (zero live credit budget). Use sample/fixture mode or manual entry.',
+      503,
+    )
+  }
+  if (isSarvamTrialMode()) {
+    return fail(
+      'Anonymous /api/voice is blocked in trial mode. Use the authenticated workspace flow with an approved slot.',
+      403,
+    )
+  }
+  if (isAnonymousProviderBlocked()) {
+    return fail(
+      'Sample mode. Explicit operator trial activation and manifest are required for live calls.',
       503,
     )
   }

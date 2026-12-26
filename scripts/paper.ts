@@ -1,23 +1,6 @@
-import { readFile } from 'node:fs/promises'
-import { extract } from '../lib/document.ts'
-import assert from 'node:assert/strict'
-const key = process.env.SARVAM_API_KEY?.trim()
-if (!key) throw Error('Set SARVAM_API_KEY locally first.')
-for (const [name, lang, tea] of [
-  ['order-mr', 'mr-IN', 6],
-  ['invoice-en', 'en-IN', 12],
-] as const) {
-  const file = new File([await readFile('public/' + name + '.png')], name + '.png', {
-    type: 'image/png',
-  })
-  const result = await extract(key, file, lang)
-  console.log(name, result)
-  assert.equal(result.total, 2400)
-  assert.deepEqual(
-    result.rows.map((r) => [r.quantity, r.rate]),
-    [
-      [tea, 600 / tea],
-      [12, 150],
-    ],
-  )
-}
+// Ungoverned direct multi-page document CLI script is intentionally disabled (Phase 7 independent review).
+// Live provider execution must flow through /api/merchant/documents/extract backed by
+// executeGovernedTrialCall, private.provider_doc_jobs, and an explicit single-slot manifest.
+throw new Error(
+  'CLI_DISABLED: scripts/paper.ts is disabled because direct multi-page execution bypasses durable job and reservation governance. Use the authenticated governed /api/merchant/documents/extract route.',
+)

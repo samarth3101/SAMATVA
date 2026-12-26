@@ -144,6 +144,7 @@ export default async function ProcurementPage({
       : undefined
 
   let initialQuoteDraft: SupplierQuoteDraftPreview | null = null
+  let quoteDraftNotice: string | null = null
   if (typeof params.draftQuote === 'string' && /^[0-9a-f-]{36}$/i.test(params.draftQuote)) {
     const { data: qdRow } = await auth.ctx.supabase
       .from('request_drafts')
@@ -154,7 +155,11 @@ export default async function ProcurementPage({
     if (qdRow) {
       const parsed = requestDraftSchema.safeParse(qdRow.draft_json)
       if (parsed.success && parsed.data.intent === 'supplier_quote_draft' && parsed.data.quoteDraft) {
-        initialQuoteDraft = parsed.data.quoteDraft
+        if (parsed.data.quoteDraft.priceBasis === 'ambiguous') {
+          quoteDraftNotice = 'Quote draft was not prefilled because the price basis (per unit vs per pack) was still unresolved.'
+        } else {
+          initialQuoteDraft = parsed.data.quoteDraft
+        }
       }
     }
   }
@@ -170,6 +175,7 @@ export default async function ProcurementPage({
       preferenceVersion={auth.ctx.profile.preference_version}
       focusId={focusId}
       initialQuoteDraft={initialQuoteDraft}
+      quoteDraftNotice={quoteDraftNotice}
       initialEnquiries={enquiries}
       initialRequests={proc.requests}
       initialQuotes={proc.quotes}

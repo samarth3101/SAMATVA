@@ -4,12 +4,12 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 11px;
-  border-radius: 30px;
-  background: var(--sage);
-  color: var(--dark);
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--sam-mist);
+  color: var(--sam-indigo);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   white-space: nowrap;
 }
 .conn-pill.warn {
@@ -101,17 +101,23 @@
   padding: 32px 0 64px;
 }
 .auth-card {
-  width: min(460px, 100%);
-  background: white;
-  border: 1px solid var(--line);
-  border-radius: 24px;
-  padding: 30px;
+  width: min(468px, 100%);
+  background: var(--sam-surface);
+  border: 1px solid var(--sam-line);
+  border-radius: 28px;
+  padding: 34px;
   display: grid;
-  gap: 16px;
+  gap: 18px;
+  box-shadow: var(--sam-shadow-sm);
 }
 .auth-card h1 {
-  font-size: 36px;
-  margin: 4px 0 0;
+  font-family: var(--sam-font-display);
+  font-weight: 300;
+  font-size: 38px;
+  line-height: 1.09;
+  letter-spacing: -0.03em;
+  color: var(--sam-ink);
+  margin: 6px 0 4px;
 }
 .auth-form {
   width: 100%;
@@ -133,14 +139,15 @@
 .auth-field select,
 .auth-field textarea {
   width: 100%;
-  border: 1px solid #cbd4cb;
-  background: #fafaf7;
-  border-radius: 12px;
-  padding: 11px 12px;
+  border: 1px solid var(--sam-line-strong);
+  background: var(--sam-surface);
+  border-radius: 14px;
+  padding: 12px 14px;
   font-size: 16px;
   font-weight: 400;
   font-family: inherit;
   color: var(--ink);
+  min-height: 48px;
 }
 .auth-pw-row {
   position: relative;
@@ -416,13 +423,13 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 11px;
-  border-radius: 20px;
-  background: var(--sage);
-  color: var(--dark);
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--sam-mist);
+  color: var(--sam-indigo);
   text-decoration: none;
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 12.5px;
+  font-weight: 600;
   white-space: nowrap;
 }
 .mode-switch-link:hover {

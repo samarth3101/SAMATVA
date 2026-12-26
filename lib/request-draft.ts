@@ -56,7 +56,11 @@ export type SupplierQuoteDraftPreview = {
   cartons: number
   unitsPerCarton: number
   totalUnits: number
-  unitRatePaise: number
+  priceBasis: 'per_unit' | 'per_pack' | 'ambiguous'
+  enteredRatePaise: number
+  unitRatePaise: number | null
+  packRatePaise: number | null
+  rateDivisionRemainderPaise?: number
   deliveryFeePaise: number
   goodsSubtotalPaise: number
   deliveredTotalPaise: number
@@ -251,11 +255,20 @@ export const requestDraftSchema = z.object({
       cartons: z.number().int().min(1),
       unitsPerCarton: z.number().int().min(1),
       totalUnits: z.number().int().min(1),
-      unitRatePaise: z.number().int().min(1),
+      priceBasis: z.enum(['per_unit', 'per_pack', 'ambiguous']).default('per_unit'),
+      enteredRatePaise: z.number().int().min(1).optional(),
+      unitRatePaise: z.number().int().min(1).nullable(),
+      packRatePaise: z.number().int().min(1).nullable().optional(),
+      rateDivisionRemainderPaise: z.number().int().min(0).optional(),
       deliveryFeePaise: z.number().int().min(0),
       goodsSubtotalPaise: z.number().int().min(1),
       deliveredTotalPaise: z.number().int().min(1),
     })
+    .transform((q) => ({
+      ...q,
+      enteredRatePaise: q.enteredRatePaise ?? q.unitRatePaise ?? q.packRatePaise ?? 1,
+      packRatePaise: q.packRatePaise ?? (q.priceBasis === 'per_pack' ? (q.enteredRatePaise ?? null) : null),
+    }))
     .nullable(),
   pendingOps: z
     .record(
@@ -346,11 +359,54 @@ function detectInvoiceBalanceIntent(text: string): boolean {
   )
 }
 
+export function isQuoteEachAmbiguous(text: string): boolean {
+  const norm = normalizeDigits(text)
+  const hasPacks = /\b(?:packs?|cartons?|boxes?)\b|पॅक|कार्टन/iu.test(norm)
+  const hasBareEach = /\beach\b|प्रत्येकी/iu.test(norm)
+  const hasExplicitBasis = /\b(?:per\s+unit|\/unit|per\s+piece|per\s+notebook|per\s+pack|per\s+carton|per\s+box|\/pack|\/carton|\/box|प्रति\s*युनिट|प्रति\s*नग|प्रति\s*पॅक|प्रति\s*कार्टन)\b/iu.test(norm)
+  return hasPacks && hasBareEach && !hasExplicitBasis
+}
+
+export function applyQuotePriceBasis(
+  q: SupplierQuoteDraftPreview,
+  basis: 'per_unit' | 'per_pack',
+): SupplierQuoteDraftPreview {
+  const entered = q.enteredRatePaise
+  if (basis === 'per_pack') {
+    const goods = q.cartons * entered
+    const remainder = entered % q.unitsPerCarton
+    return {
+      ...q,
+      priceBasis: 'per_pack',
+      enteredRatePaise: entered,
+      packRatePaise: entered,
+      unitRatePaise: remainder === 0 ? entered / q.unitsPerCarton : null,
+      rateDivisionRemainderPaise: remainder,
+      goodsSubtotalPaise: goods,
+      deliveredTotalPaise: goods + q.deliveryFeePaise,
+    }
+  }
+  const goods = q.totalUnits * entered
+  return {
+    ...q,
+    priceBasis: 'per_unit',
+    enteredRatePaise: entered,
+    unitRatePaise: entered,
+    packRatePaise: null,
+    rateDivisionRemainderPaise: 0,
+    goodsSubtotalPaise: goods,
+    deliveredTotalPaise: goods + q.deliveryFeePaise,
+  }
+}
+
 export function parseSupplierQuoteDraftText(text: string): SupplierQuoteDraftPreview | null {
   const norm = normalizeDigits(text)
   if (!/\b(?:quote|rate|deliver|delivery)\b|दर|कोटेशन|डिलिव्हरी/iu.test(norm)) return null
 
-  const rateM = /(?:₹|rs\.?|inr)?\s*(\d+(?:\.\d{1,2})?)\s*(?:each|per\s+unit|\/unit|प्रत्येकी|प्रति)/iu.exec(norm)
+  const rateM =
+    /(?:₹|rs\.?|inr)?\s*(\d+(?:\.\d{1,2})?)\s*(?:(?<perpack>per\s+(?:pack|carton|box)|\/(?:pack|carton|box)|प्रति\s*(?:पॅक|कार्टन))|(?<perunit>per\s+(?:unit|piece|notebook)|\/unit|प्रति\s*(?:युनिट|नग))|(?<each>each|प्रत्येकी))/iu.exec(
+      norm,
+    )
   const packsM =
     /(\d+|one|two|three|four|five|six|seven|eight|nine|ten|एक|दोन|दो|तीन|चार|पाच|पाँच)\s*(?:packs?|cartons?|boxes?|पॅक|कार्टन)\s*(?:of|×|x)\s*(\d+|one|two|three|four|five|six|seven|eight|nine|ten|एक|दोन|दो|तीन|चार|सहा|छह)/iu.exec(
       norm,
@@ -363,21 +419,49 @@ export function parseSupplierQuoteDraftText(text: string): SupplierQuoteDraftPre
   if (!rateM || !packsM) return null
   const cartons = parseSmallNumber(packsM[1])
   const unitsPerCarton = parseSmallNumber(packsM[2])
-  const unitRatePaise = Math.round(Number(rateM[1]) * 100)
+  const enteredRatePaise = Math.round(Number(rateM[1]) * 100)
   const rawFee = feeM ? Number(feeM[1] ?? feeM[2] ?? '0') : 0
   const deliveryFeePaise = Number.isFinite(rawFee) ? Math.round(rawFee * 100) : 0
-  if (!cartons || !unitsPerCarton || unitRatePaise <= 0 || deliveryFeePaise < 0) return null
+  if (!cartons || !unitsPerCarton || enteredRatePaise <= 0 || deliveryFeePaise < 0) return null
 
   const totalUnits = cartons * unitsPerCarton
-  const goodsSubtotalPaise = totalUnits * unitRatePaise
+  const basis: 'per_unit' | 'per_pack' | 'ambiguous' = rateM.groups?.perpack
+    ? 'per_pack'
+    : rateM.groups?.perunit
+      ? 'per_unit'
+      : 'ambiguous'
+
+  if (basis === 'per_pack') {
+    const goods = cartons * enteredRatePaise
+    const remainder = enteredRatePaise % unitsPerCarton
+    return {
+      cartons,
+      unitsPerCarton,
+      totalUnits,
+      priceBasis: 'per_pack',
+      enteredRatePaise,
+      unitRatePaise: remainder === 0 ? enteredRatePaise / unitsPerCarton : null,
+      packRatePaise: enteredRatePaise,
+      rateDivisionRemainderPaise: remainder,
+      deliveryFeePaise,
+      goodsSubtotalPaise: goods,
+      deliveredTotalPaise: goods + deliveryFeePaise,
+    }
+  }
+
+  const goods = totalUnits * enteredRatePaise
   return {
     cartons,
     unitsPerCarton,
     totalUnits,
-    unitRatePaise,
+    priceBasis: basis,
+    enteredRatePaise,
+    unitRatePaise: basis === 'per_unit' ? enteredRatePaise : null,
+    packRatePaise: null,
+    rateDivisionRemainderPaise: 0,
     deliveryFeePaise,
-    goodsSubtotalPaise,
-    deliveredTotalPaise: goodsSubtotalPaise + deliveryFeePaise,
+    goodsSubtotalPaise: goods,
+    deliveredTotalPaise: goods + deliveryFeePaise,
   }
 }
 
@@ -404,12 +488,12 @@ function matchServiceRequests(
     const requestedSpiral = /\bspiral\b|स्पायरल/iu.test(posText)
 
     const svc = requestedThermal
-      ? services.find((s) => /thermal/i.test(`${s.title} ${s.description} ${s.scope_text}`)) ?? null
+      ? services.find((s) => /\bthermal\b|थर्मल/iu.test(s.title)) ?? null
       : requestedComb
-        ? services.find((s) => /comb/i.test(`${s.title} ${s.description} ${s.scope_text}`)) ?? null
+        ? services.find((s) => /\bcomb\b/iu.test(s.title)) ?? null
         : requestedSpiral
-          ? services.find((s) => /spiral/i.test(`${s.title} ${s.description} ${s.scope_text}`)) ?? null
-          : services.find((s) => /bind/i.test(`${s.title} ${s.description}`)) ?? null
+          ? services.find((s) => /\bspiral\b|स्पायरल/iu.test(s.title)) ?? null
+          : services.find((s) => /\bbind/i.test(`${s.title} ${s.description}`)) ?? null
 
     // Extract count adjacent to binding or project/report mention
     const countAdj =
@@ -823,6 +907,35 @@ export function resolveRequestDraft(input: {
 
   const parsedQuote = parseSupplierQuoteDraftText(rawText)
   if (parsedQuote) {
+    const fmt = (paise: number) => `₹${(paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
+    const packRateGoods = parsedQuote.cartons * parsedQuote.enteredRatePaise
+    const packRateTotal = packRateGoods + parsedQuote.deliveryFeePaise
+    const unitRateGoods = parsedQuote.totalUnits * parsedQuote.enteredRatePaise
+    const unitRateTotal = unitRateGoods + parsedQuote.deliveryFeePaise
+    const ambiguousBasis = parsedQuote.priceBasis === 'ambiguous'
+    const quoteQuestions: DraftQuestion[] = ambiguousBasis
+      ? [
+          {
+            field: 'price_basis',
+            message:
+              lang === 'mr-IN'
+                ? `“प्रत्येकी ${fmt(parsedQuote.enteredRatePaise)}” म्हणजे प्रति युनिट की प्रति पॅक?`
+                : lang === 'hi-IN'
+                  ? `“${fmt(parsedQuote.enteredRatePaise)} प्रत्येक” का मतलब प्रति यूनिट है या प्रति पैक?`
+                  : `Does ${fmt(parsedQuote.enteredRatePaise)} each mean per unit or per pack of ${parsedQuote.unitsPerCarton}?`,
+            choices: [
+              {
+                label: `Per unit · ${parsedQuote.totalUnits} × ${fmt(parsedQuote.enteredRatePaise)} + ${fmt(parsedQuote.deliveryFeePaise)} = ${fmt(unitRateTotal)}`,
+                value: 'basis:unit',
+              },
+              {
+                label: `Per pack · ${parsedQuote.cartons} × ${fmt(parsedQuote.enteredRatePaise)} + ${fmt(parsedQuote.deliveryFeePaise)} = ${fmt(packRateTotal)}`,
+                value: 'basis:pack',
+              },
+            ],
+          },
+        ]
+      : []
     return buildDraftEnvelope({
       id: draftId,
       revision: (input.previous?.revision ?? 0) + 1,
@@ -835,7 +948,7 @@ export function resolveRequestDraft(input: {
       exclusions: [],
       sharedDate: null,
       sharedLocation: null,
-      questions: [],
+      questions: quoteQuestions,
       changes: [],
       quoteDraft: parsedQuote,
     })
@@ -1050,13 +1163,35 @@ export function buildDraftReadbackText(
   if (draft.intent === 'supplier_quote_draft' && draft.quoteDraft) {
     const q = draft.quoteDraft
     const fmt = (paise: number) => `₹${(paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
+    if (q.priceBasis === 'ambiguous') {
+      const unitTot = q.totalUnits * q.enteredRatePaise + q.deliveryFeePaise
+      const packTot = q.cartons * q.enteredRatePaise + q.deliveryFeePaise
+      if (draft.language === 'mr-IN') {
+        return `कृपया स्पष्ट करा: ${fmt(q.enteredRatePaise)} प्रत्येकी म्हणजे प्रति युनिट (${fmt(unitTot)}) की प्रति पॅक (${fmt(packTot)})? निवडल्याशिवाय कोट प्रीफिल होणार नाही.`
+      }
+      if (draft.language === 'hi-IN') {
+        return `कृपया स्पष्ट करें: ${fmt(q.enteredRatePaise)} प्रत्येक का मतलब प्रति यूनिट (${fmt(unitTot)}) है या प्रति पैक (${fmt(packTot)})? चुनने से पहले कोट प्रीफिल नहीं होगा।`
+      }
+      return `Clarify price basis first: does ${fmt(q.enteredRatePaise)} each mean per unit (${fmt(unitTot)} total) or per pack of ${q.unitsPerCarton} (${fmt(packTot)} total)? Nothing has been sent.`
+    }
+    if (q.priceBasis === 'per_pack') {
+      const rateLabel = q.unitRatePaise !== null ? ` (${fmt(q.unitRatePaise)}/unit)` : ' (exact pack rate)'
+      if (draft.language === 'mr-IN') {
+        return `मसुदा घाऊक कोट: ${q.cartons} पॅक × ${fmt(q.enteredRatePaise)} प्रति पॅक${rateLabel} = ${fmt(q.goodsSubtotalPaise)} माल + ${fmt(q.deliveryFeePaise)} डिलिव्हरी = एकूण ${fmt(q.deliveredTotalPaise)}. काहीही पाठवलेले नाही.`
+      }
+      if (draft.language === 'hi-IN') {
+        return `ड्राफ़्ट थोक कोट: ${q.cartons} पैक × ${fmt(q.enteredRatePaise)} प्रति पैक${rateLabel} = ${fmt(q.goodsSubtotalPaise)} माल + ${fmt(q.deliveryFeePaise)} डिलीवरी = कुल ${fmt(q.deliveredTotalPaise)}। कुछ भेजा नहीं गया है।`
+      }
+      return `Draft wholesale quote: ${q.cartons} packs of ${q.unitsPerCarton} at ${fmt(q.enteredRatePaise)} per pack${rateLabel} = ${fmt(q.goodsSubtotalPaise)} goods plus ${fmt(q.deliveryFeePaise)} delivery = ${fmt(q.deliveredTotalPaise)} total. Nothing has been sent.`
+    }
+    const perUnit = q.unitRatePaise ?? q.enteredRatePaise
     if (draft.language === 'mr-IN') {
-      return `मसुदा घाऊक कोट: ${q.cartons} पॅक × ${q.unitsPerCarton} (${q.totalUnits} युनिट), ${fmt(q.unitRatePaise)} प्रति युनिट = ${fmt(q.goodsSubtotalPaise)} माल + ${fmt(q.deliveryFeePaise)} डिलिव्हरी = एकूण ${fmt(q.deliveredTotalPaise)}. काहीही पाठवलेले नाही.`
+      return `मसुदा घाऊक कोट: ${q.cartons} पॅक × ${q.unitsPerCarton} (${q.totalUnits} युनिट), ${fmt(perUnit)} प्रति युनिट = ${fmt(q.goodsSubtotalPaise)} माल + ${fmt(q.deliveryFeePaise)} डिलिव्हरी = एकूण ${fmt(q.deliveredTotalPaise)}. काहीही पाठवलेले नाही.`
     }
     if (draft.language === 'hi-IN') {
-      return `ड्राफ़्ट थोक कोट: ${q.cartons} पैक × ${q.unitsPerCarton} (${q.totalUnits} यूनिट), ${fmt(q.unitRatePaise)} प्रति यूनिट = ${fmt(q.goodsSubtotalPaise)} माल + ${fmt(q.deliveryFeePaise)} डिलीवरी = कुल ${fmt(q.deliveredTotalPaise)}। कुछ भेजा नहीं गया है।`
+      return `ड्राफ़्ट थोक कोट: ${q.cartons} पैक × ${q.unitsPerCarton} (${q.totalUnits} यूनिट), ${fmt(perUnit)} प्रति यूनिट = ${fmt(q.goodsSubtotalPaise)} माल + ${fmt(q.deliveryFeePaise)} डिलीवरी = कुल ${fmt(q.deliveredTotalPaise)}। कुछ भेजा नहीं गया है।`
     }
-    return `Draft wholesale quote: ${q.cartons} packs of ${q.unitsPerCarton} (${q.totalUnits} units) at ${fmt(q.unitRatePaise)} per unit = ${fmt(q.goodsSubtotalPaise)} goods plus ${fmt(q.deliveryFeePaise)} delivery = ${fmt(q.deliveredTotalPaise)} total. Nothing has been sent.`
+    return `Draft wholesale quote: ${q.cartons} packs of ${q.unitsPerCarton} (${q.totalUnits} units) at ${fmt(perUnit)} per unit = ${fmt(q.goodsSubtotalPaise)} goods plus ${fmt(q.deliveryFeePaise)} delivery = ${fmt(q.deliveredTotalPaise)} total. Nothing has been sent.`
   }
   const parts: string[] = []
   for (const l of draft.lines) {

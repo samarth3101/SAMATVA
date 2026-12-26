@@ -76,14 +76,20 @@ test('Review F3 · "30 notebooks without binding" excludes binding service', () 
   assert.equal(d.lines.find((l) => l.kind === 'goods')?.count, 30)
 })
 
-test('Review F3 · "thermal binding for two reports" never silently substitutes spiral binding', () => {
+test('Review F3 · "thermal binding for two reports" never silently substitutes spiral binding (even if description mentions thermal)', () => {
+  const seededLikeServices: ServiceListingDTO[] = [
+    {
+      ...SERVICES[0]!,
+      description: 'Clean A4/A5 spiral or thermal binding for reports, notes and portfolios.',
+    },
+  ]
   const d = resolveRequestDraft({
     text: 'thermal binding for two reports',
     language: 'en-IN',
     source: 'typed',
     scope: { workspaceId: null, actingAs: 'personal' },
     catalog: CATALOG,
-    services: SERVICES,
+    services: seededLikeServices,
     now: SATURDAY_IST,
   })
   const svc = d.lines.find((l) => l.kind === 'service')
@@ -276,7 +282,8 @@ test('Recheck B3 · Supplier viewer gets /supplier link; shop viewer gets /merch
   assert.match(shopRes.matches[0]?.href ?? '', /^\/merchant\?org=shop-asha&tab=2&focus=inv-118/, `Shop must get focused /merchant link, got ${shopRes.matches[0]?.href}`)
 })
 
-test('Recheck Quote Readback · Supplier quote draft speaks structured ₹410 summary', () => {
+test('Recheck Quote Readback · Ambiguous "each" asks for explicit choice; resolved quote speaks ₹410 / ₹110 summary', async () => {
+  const { applyQuotePriceBasis } = await import('../lib/request-draft.ts')
   const d = resolveRequestDraft({
     text: 'Quote ₹30 each, two packs of six, ₹50 delivery',
     language: 'en-IN',
@@ -287,12 +294,23 @@ test('Recheck Quote Readback · Supplier quote draft speaks structured ₹410 su
     now: SATURDAY_IST,
   })
   assert.equal(d.intent, 'supplier_quote_draft')
-  const spoken = buildDraftReadbackText(d, CATALOG)
-  assert.doesNotMatch(spoken, /No items in this request yet/i, `Quote readback fell through: ${spoken}`)
-  assert.match(spoken, /2.*6/, `Quote readback must mention 2 packs of 6: ${spoken}`)
-  assert.match(spoken, /₹30/, `Quote readback must mention ₹30: ${spoken}`)
-  assert.match(spoken, /₹50/, `Quote readback must mention ₹50 delivery: ${spoken}`)
-  assert.match(spoken, /₹410/, `Quote readback must mention ₹410 total: ${spoken}`)
+  assert.equal(d.quoteDraft?.priceBasis, 'ambiguous')
+  const ambigSpoken = buildDraftReadbackText(d, CATALOG)
+  assert.match(ambigSpoken, /Clarify price basis/i)
+  assert.match(ambigSpoken, /₹410/)
+  assert.match(ambigSpoken, /₹110/)
+
+  const unitDraft = { ...d, quoteDraft: applyQuotePriceBasis(d.quoteDraft!, 'per_unit') }
+  const spokenUnit = buildDraftReadbackText(unitDraft, CATALOG)
+  assert.match(spokenUnit, /2.*6/, `Quote readback must mention 2 packs of 6: ${spokenUnit}`)
+  assert.match(spokenUnit, /₹30/)
+  assert.match(spokenUnit, /₹50/)
+  assert.match(spokenUnit, /₹410/)
+
+  const packDraft = { ...d, quoteDraft: applyQuotePriceBasis(d.quoteDraft!, 'per_pack') }
+  const spokenPack = buildDraftReadbackText(packDraft, CATALOG)
+  assert.match(spokenPack, /per pack/i)
+  assert.match(spokenPack, /₹110/)
 })
 
 test('Recheck B3 · Natural invoice queries with explicit ref route to invoice_balance intent', () => {

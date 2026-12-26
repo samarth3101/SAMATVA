@@ -19,10 +19,12 @@ import {
   X,
 } from 'lucide-react'
 import { ConnectedShell } from './connected-shell'
+import { DuskHero, PackComparisonVisual } from './design-primitives'
 import { usePrivateRealtimeSync } from '../../lib/supabase/realtime'
 import { formatPaise } from '../../lib/config'
 import { businessDateIso, formatIstDate, formatIstDateTime } from '../../lib/timezone'
-import { editable, pack, samples, type DraftPage } from '../../lib/delivery'
+import { receiptCatalogue, compareReceipt } from '../../lib/receipt-display'
+import { editable, samples, type DraftPage } from '../../lib/delivery'
 import { parseRupeesToPaise } from '../../lib/validation'
 import type {
   DraftOrigin,
@@ -141,6 +143,7 @@ export function MerchantDashboard({
   initialData: ShopWorkspacePayload
 }) {
   const [data, setData] = useState(initialData)
+  const catalogue = useMemo(() => receiptCatalogue(data.variants), [data.variants])
   const [tab, setTab] = useState<0 | 1 | 2 | 3>(initialTab)
   useEffect(() => {
     setTab(initialTab)
@@ -253,13 +256,18 @@ export function MerchantDashboard({
     })
   }, [billDraft.rows, counts])
 
+  const comparison = useMemo(
+    () => compareReceipt(orderDraft.rows, billDraft.rows, catalogue.bySku),
+    [orderDraft.rows, billDraft.rows, catalogue],
+  )
+
   const allRowsMatched = useMemo(
     () =>
       orderDraft.rows.length > 0 &&
       billDraft.rows.length > 0 &&
-      orderDraft.rows.every((r) => r.sku >= 0 && Number(r.qty) > 0 && r.rate.trim() !== '') &&
-      billDraft.rows.every((r) => r.sku >= 0 && Number(r.qty) > 0 && r.rate.trim() !== ''),
-    [orderDraft.rows, billDraft.rows],
+      orderDraft.rows.every((r) => catalogue.bySku.has(r.sku) && Number(r.qty) > 0 && r.rate.trim() !== '') &&
+      billDraft.rows.every((r) => catalogue.bySku.has(r.sku) && Number(r.qty) > 0 && r.rate.trim() !== ''),
+    [orderDraft.rows, billDraft.rows, catalogue],
   )
 
   const consentBoundValid =
@@ -356,7 +364,7 @@ export function MerchantDashboard({
         delete next[sku]
         return next
       })
-      setNotice(`Updated retail price for ${pack(sku)} to ${formatPaise(retailPricePaise)}.`)
+      setNotice(`Updated retail price for ${catalogue.label(sku)} to ${formatPaise(retailPricePaise)}.`)
       await refresh()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Price update failed.')
@@ -1102,19 +1110,23 @@ export function MerchantDashboard({
         displayName={displayName}
         syncStatus={syncStatus}
       />
-      <main className="container">
-        <div className="conn-header-band">
-          <div>
-            <div className="eyebrow">
-              MERCHANT WORKSPACE · {data.workspace.role.toUpperCase()}
+      <main className="p6-home-main">
+        <DuskHero tone="retail">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap' }}>
+            <div style={{ display: 'grid', gap: 6 }}>
+              <span className="sam-dusk-hero-meta">
+                MERCHANT WORKSPACE · {data.workspace.role.toUpperCase()}
+              </span>
+              <h1>{data.workspace.name}</h1>
+              <p style={{ margin: 0, color: 'rgb(255 255 255 / 88%)', maxWidth: '58ch', fontSize: 15 }}>
+                {data.workspace.locality} · Private stock, orders and procurement ledger
+              </p>
             </div>
-            <h1>{data.workspace.name}</h1>
-            <p>{data.workspace.locality} · Private stock, orders and procurement ledger</p>
+            <button className="sam-btn-light" type="button" onClick={() => void refresh()} disabled={busy}>
+              <RefreshCw size={15} aria-hidden="true" /> Refresh
+            </button>
           </div>
-          <button className="outline" type="button" onClick={() => void refresh()} disabled={busy}>
-            <RefreshCw size={15} /> Refresh
-          </button>
-        </div>
+        </DuskHero>
 
         <div className="desk-tabs" role="tablist" aria-label="Merchant sections">
           {(
@@ -1477,7 +1489,7 @@ export function MerchantDashboard({
             </div>
             <p style={{ marginBottom: 14 }}>
               <strong>{receiptSourceLabel}.</strong> Drafts and supplier promises never add stock.
-              Unfinished counts must be saved as a draft. Final confirmation requires one verified count per invoiced SKU.
+              Single-page pilot limit (up to 12 rows; longer bills require manual entry — never truncated). Unfinished counts must be saved as a draft. Final confirmation requires one verified count per invoiced item.
             </p>
 
             {data.receiptDrafts.length > 0 && (
@@ -1749,7 +1761,10 @@ export function MerchantDashboard({
                             }}
                           >
                             <option value={-1}>Choose pack</option>
-                            {data.variants.map((v) => (
+                            {r.sku >= 0 && !catalogue.bySku.has(r.sku) && (
+                              <option disabled value={r.sku}>{catalogue.label(r.sku)} · choose another pack</option>
+                            )}
+                            {catalogue.goods.map((v) => (
                               <option key={v.sku} value={v.sku}>
                                 {v.name_en} · {v.unit_label}
                               </option>
@@ -1843,6 +1858,20 @@ export function MerchantDashboard({
             <section className="panel summary">
               <div className="eyebrow">PHYSICAL CHECK</div>
               <h2>Count what arrived</h2>
+              {comparison?.comparable ? (
+                <PackComparisonVisual
+                  orderedCount={Number(comparison.missing[0].qty)}
+                  orderedLabel={`${comparison.missing[0].qty} × ${catalogue.label(comparison.missing[0].sku)}`}
+                  billedCount={Number(comparison.extra[0].qty)}
+                  billedLabel={`${comparison.extra[0].qty} × ${catalogue.label(comparison.extra[0].sku)}`}
+                  caption="Different pack sizes. Check both lines before confirming any substitution."
+                />
+              ) : comparison && (
+                <div className="receipt-deltas">
+                  {comparison.missing.map(r => <p key={r.sku}>Missing from bill · {r.qty} × {catalogue.label(r.sku)}</p>)}
+                  {comparison.extra.map(r => <p key={r.sku}>Extra on bill · {r.qty} × {catalogue.label(r.sku)}</p>)}
+                </div>
+              )}
               <p>
                 Enter 0 if zero arrived. Leave blank only when saving a draft — final confirmation
                 requires every invoiced SKU to be counted.
@@ -1850,7 +1879,7 @@ export function MerchantDashboard({
               {billDraft.rows.map((r, i) => (
                 <div className="count" key={`${i}-${r.sku}-${billDraft.reference}`}>
                   <span>
-                    {r.sku >= 0 ? pack(r.sku) : 'Choose pack'}
+                    {r.sku >= 0 ? catalogue.label(r.sku) : 'Choose pack'}
                     <small>{r.qty || '—'} billed</small>
                   </span>
                   <input
@@ -1972,6 +2001,7 @@ export function MerchantDashboard({
                     <HeldStockCard
                       key={item.id}
                       item={item}
+                      packLabel={catalogue.label(item.sku)}
                       refresh={refresh}
                       setError={setError}
                       setNotice={setNotice}
@@ -2065,6 +2095,7 @@ export function MerchantDashboard({
                   >
                     <ClaimCard
                       claim={claim}
+                      packLabel={catalogue.label(claim.sku)}
                       linkedSuppliers={data.linkedSuppliers}
                       refresh={refresh}
                       setError={setError}
@@ -2132,11 +2163,13 @@ export function MerchantDashboard({
 }
 
 function HeldStockCard({
+  packLabel,
   item,
   refresh,
   setError,
   setNotice,
 }: {
+  packLabel: string
   item: HeldStockItemDTO
   refresh: () => Promise<void>
   setError: (s: string) => void
@@ -2185,7 +2218,7 @@ function HeldStockCard({
       <div className="conn-card-head">
         <div>
           <b>
-            {item.invoice_number} · {pack(item.sku)} × {item.quantity_held}
+            {item.invoice_number} · {packLabel} × {item.quantity_held}
           </b>
           {item.resolution_note && <small>Resolution: {item.resolution_note}</small>}
         </div>
@@ -2217,12 +2250,14 @@ function HeldStockCard({
 }
 
 function ClaimCard({
+  packLabel,
   claim,
   linkedSuppliers,
   refresh,
   setError,
   setNotice,
 }: {
+  packLabel: string
   claim: SupplierClaimDTO
   linkedSuppliers: { id: string; name: string }[]
   refresh: () => Promise<void>
@@ -2245,9 +2280,9 @@ function ClaimCard({
   const pendingMixRef = useRef<{ sig: string; key: string } | null>(null)
 
   const msg = [
-    `Invoice ${claim.invoice_number} is short by ${claim.outstanding_qty} × ${pack(claim.sku)}. Please confirm when you can send the balance.`,
-    `बिल ${claim.invoice_number} मधील ${claim.outstanding_qty} × ${pack(claim.sku)} कमी आले आहे. उरलेला माल कधी पाठवणार ते कळवा.`,
-    `बिल ${claim.invoice_number} में ${claim.outstanding_qty} × ${pack(claim.sku)} कम मिले हैं। बाकी सामान कब भेजेंगे?`,
+    `Invoice ${claim.invoice_number} is short by ${claim.outstanding_qty} × ${packLabel}. Please confirm when you can send the balance.`,
+    `बिल ${claim.invoice_number} मधील ${claim.outstanding_qty} × ${packLabel} कमी आले आहे. उरलेला माल कधी पाठवणार ते कळवा.`,
+    `बिल ${claim.invoice_number} में ${claim.outstanding_qty} × ${packLabel} कम मिले हैं। बाकी सामान कब भेजेंगे?`,
   ][lang]
 
   async function share() {
@@ -2258,7 +2293,7 @@ function ClaimCard({
       claimId: claim.id,
       supplierOrgId: targetSupplier,
       expectedVersion: claim.version,
-      note: `Short ${claim.outstanding_qty} × ${pack(claim.sku)} on ${claim.invoice_number}`,
+      note: `Short ${claim.outstanding_qty} × ${packLabel} on ${claim.invoice_number}`,
     }
     const sig = JSON.stringify(core)
     const idempotencyKey =
@@ -2357,7 +2392,7 @@ function ClaimCard({
             {claim.supplier_name} · {claim.po_number} → {claim.invoice_number}
           </h2>
           <small>
-            {pack(claim.sku)} · {claim.claim_type} · Ordered {claim.ordered_qty}, Billed{' '}
+            {packLabel} · {claim.claim_type} · Ordered {claim.ordered_qty}, Billed{' '}
             {claim.billed_qty}, Received {claim.received_qty ?? 'unknown'} · Outstanding:{' '}
             <strong>{claim.outstanding_qty}</strong>
           </small>

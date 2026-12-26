@@ -43,7 +43,18 @@ try {
     dumpPath,
   ])
 
-  // 1. Compare exact business row counts & balances
+  // 1. Compare exact business row counts & balances (including private provider ledger if present!)
+  const hasProviderTables = query(
+    tempDb,
+    `SELECT count(*) FROM information_schema.tables WHERE table_schema = 'private' AND table_name = 'provider_reservations';`,
+  )
+  const providerFragment =
+    hasProviderTables === '1'
+      ? `,
+      'provider_reservations', (SELECT count(*) FROM private.provider_reservations),
+      'provider_attempt_events', (SELECT count(*) FROM private.provider_attempt_events),
+      'provider_doc_jobs', (SELECT count(*) FROM private.provider_doc_jobs)`
+      : ''
   const countSql = `
     SELECT json_build_object(
       'orders', (SELECT count(*) FROM public.orders),
@@ -55,7 +66,7 @@ try {
       'held', (SELECT count(*) FROM public.held_stock_items),
       'memberships', (SELECT count(*) FROM public.memberships),
       'stock_rows', (SELECT count(*) FROM public.stock_balances),
-      'auth_users', (SELECT count(*) FROM auth.users)
+      'auth_users', (SELECT count(*) FROM auth.users)${providerFragment}
     )::text;
   `
   const srcCounts = JSON.parse(query('postgres', countSql))
@@ -107,6 +118,15 @@ try {
     ledgerErr = String(e.stderr || e.message)
   }
   assert.match(ledgerErr, /IMMUTABLE_LEDGER/, 'Restored DB must preserve immutable movement trigger')
+  if (hasProviderTables === '1' && Number(dstCounts.provider_attempt_events) > 0) {
+    let provErr = ''
+    try {
+      query(tempDb, 'DELETE FROM private.provider_attempt_events;')
+    } catch (e) {
+      provErr = String(e.stderr || e.message)
+    }
+    assert.match(provErr, /IMMUTABLE_LEDGER/, 'Restored DB must preserve immutable provider_attempt_events trigger')
+  }
   console.log('PASS · IMMUTABLE_LEDGER trigger preserved in restored DB')
 } finally {
   try {

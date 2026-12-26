@@ -4,8 +4,7 @@
  */
 
 html, body {
-  overflow-x: hidden;
-  background: var(--sam-ivory);
+  background: var(--sam-paper);
   color: var(--sam-ink);
   font-family: var(--sam-font-sans);
 }
@@ -100,116 +99,7 @@ html, body {
   cursor: pointer;
 }
 
-/* Floating Island Mobile Navigation */
-.sam-island-wrap {
-  display: none;
-}
-
-@media (max-width: 960px) {
-  .sam-desktop-nav {
-    display: none;
-  }
-  .sam-bar {
-    flex-wrap: nowrap;
-    justify-content: space-between;
-  }
-  .sam-ws-pill {
-    max-width: 145px;
-    padding: 6px 10px;
-    min-height: 36px;
-    font-size: 12px;
-  }
-  .sam-header-actions .conn-pill {
-    display: none;
-  }
-  body {
-    padding-bottom: var(--sam-island-clearance);
-  }
-  .sam-island-wrap {
-    display: flex;
-    justify-content: center;
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: calc(var(--sam-island-offset) + env(safe-area-inset-bottom, 0px));
-    padding: 0 var(--sam-space-4);
-    z-index: 60;
-    pointer-events: none;
-  }
-  .sam-island {
-    pointer-events: auto;
-    width: min(390px, 100%);
-    height: var(--sam-island-height);
-    border-radius: var(--sam-radius-pill);
-    background: #ffffff;
-    box-shadow: var(--sam-shadow-island);
-    border: 1px solid rgba(18, 61, 48, 0.1);
-    display: grid;
-    grid-template-columns: 1fr 1fr auto 1fr 1fr;
-    align-items: center;
-    padding: 0 var(--sam-space-2);
-    gap: 2px;
-  }
-  @supports (backdrop-filter: blur(14px)) {
-    .sam-island {
-      background: rgba(255, 255, 255, 0.88);
-      backdrop-filter: blur(18px) saturate(140%);
-      -webkit-backdrop-filter: blur(18px) saturate(140%);
-    }
-  }
-  .sam-island-item {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 3px;
-    min-height: var(--sam-touch-min);
-    min-width: var(--sam-touch-min);
-    border-radius: var(--sam-radius-pill);
-    color: var(--sam-ink-muted);
-    text-decoration: none;
-    font-size: 11px;
-    font-weight: 600;
-    transition: background var(--sam-dur-fast) var(--sam-ease), color var(--sam-dur-fast) var(--sam-ease);
-  }
-  .sam-island-item[aria-current='page'] {
-    color: var(--sam-forest);
-    background: var(--sam-forest-soft);
-    font-weight: 700;
-  }
-  .sam-island-voice {
-    width: 54px;
-    height: 54px;
-    padding: 0;
-    min-width: 54px;
-    flex-shrink: 0;
-    border-radius: var(--sam-radius-pill);
-    background: var(--sam-forest);
-    color: var(--sam-gold);
-    box-shadow: 0 8px 20px -6px rgba(18, 61, 48, 0.55);
-    border: 2px solid var(--sam-surface);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    transform: translateY(-4px);
-    transition: transform var(--sam-dur-fast) var(--sam-ease), background var(--sam-dur-fast) var(--sam-ease);
-  }
-  .sam-island-voice svg {
-    width: 22px;
-    height: 22px;
-    min-width: 22px;
-    min-height: 22px;
-    flex: 0 0 22px;
-    display: block;
-  }
-  .sam-island-voice:hover:not(:disabled) {
-    background: var(--sam-forest-hover);
-    transform: translateY(-6px);
-  }
-  .sam-island-voice:active {
-    transform: translateY(-3px) scale(0.97);
-  }
-}
+/* Floating Island layout lives in design-system.css (single source of truth). */
 
 /* Voice Sheet & Bottom Sheet Dialog */
 .sam-sheet-backdrop {
@@ -306,9 +196,9 @@ html, body {
   color: var(--sam-gold-deep);
 }
 .sam-hero {
-  background: var(--sam-forest);
-  color: var(--sam-ivory);
-  border-radius: var(--sam-radius-xl);
+  background: var(--sam-grad-personal);
+  color: #ffffff;
+  border-radius: 28px;
   padding: var(--sam-space-8);
   display: grid;
   gap: var(--sam-space-4);
@@ -333,7 +223,7 @@ html, body {
   font-size: var(--sam-text-base);
 }
 .sam-hero .sam-eyebrow {
-  color: var(--sam-gold);
+  color: #d9e0ff;
 }
 .sam-ask-bar {
   display: grid;
@@ -385,8 +275,8 @@ html, body {
   white-space: nowrap;
 }
 .sam-hero .sam-btn-primary {
-  background: var(--sam-gold);
-  color: var(--sam-forest-deep);
+  background: #ffffff;
+  color: var(--sam-indigo-deep);
 }
 .sam-btn-secondary {
   min-height: var(--sam-touch-min);
@@ -620,6 +510,9 @@ html, body {
 .sam-checkbox-card input {
   width: 18px;
   height: 18px;
+  min-width: 18px;
+  min-height: 18px;
+  flex: 0 0 18px;
   margin-top: 2px;
-  accent-color: var(--sam-forest);
+  accent-color: var(--sam-indigo);
 }

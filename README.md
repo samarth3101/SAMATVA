@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="app/icon.svg" width="56" height="56" alt="">
+  <img src="public/brand/samatva-indigo.svg" width="56" height="56" alt="">
 </p>
 
 <h1 align="center">SAMATVA · समत्व</h1>
@@ -95,31 +95,30 @@ The local walkthroughs use synthetic data and simulated AI. Earlier live checks 
 
 ## Run locally
 
-Use Node.js 26 and npm. The sample needs no account, database or Sarvam key.
+Use Node.js 26, npm and a running Docker-compatible container engine. The local scripts read the public connection settings directly from Supabase and keep live Sarvam calls disabled. No Sarvam key is needed.
 
 ```sh
 git clone https://github.com/samarth3101/SAMATVA.git
 cd SAMATVA
 npm ci
-SAMATVA_DISABLE_SARVAM=1 npm run dev
+npx supabase start
 ```
 
-Open [127.0.0.1:3000](http://127.0.0.1:3000/), choose **Paneer bhaji** and compare the full cost of pickup and shared delivery. Switch to **Merchant** to see the other side. This [single-browser sample](docs/market.png) saves changes on your device.
-
-<details>
-<summary><strong>Run the connected workspaces with local Supabase</strong></summary>
-
-Stop the sample with Ctrl+C. Start a Docker-compatible runtime, then run these commands from the repository root. The first startup applies the migrations and loads fictional businesses and accounts.
+The first startup creates fictional businesses and accounts. If you already have a local database, back it up and run `npx supabase migration up --local` before building.
 
 ```sh
-npx supabase start
 node scripts/build-local.mjs
 node scripts/start-local-server.mjs
 ```
 
-For an existing local database, run `npx supabase migration up --local` after starting Supabase and before building. The local build and server scripts disable Sarvam calls.
+Open [SAMATVA](http://127.0.0.1:3000/), choose **Experience** and sign in with a [local demo account](docs/phase-5-demo-guide.md#seeded-synthetic-accounts). Personal Home offers six actions covering goods, services, business setup, discovery, requests and orders. The [grocery basket](http://127.0.0.1:3000/market) remains available after sign-in.
 
-Open [Home](http://127.0.0.1:3000/home) in three separate browser profiles. Use the [local demo credentials](docs/phase-5-demo-guide.md#seeded-synthetic-accounts) only with synthetic data.
+If the connection settings change, rebuild before restarting. Next.js embeds the public URL and public key at build time. Never put a secret or service role key in a public variable.
+
+<details>
+<summary><strong>Walk through a request across three workspaces</strong></summary>
+
+Open [Home](http://127.0.0.1:3000/home) in three separate browser profiles. Use only synthetic data.
 
 | Sign in as | Start here |
 | --- | --- |
@@ -156,10 +155,10 @@ git diff --check
 
 The [v0.6.0 verification record](docs/engineering-and-verification.md) covers migrations `0001–0016`, 72 passing unit tests, 16 independent catalogue checks, `verify-draft-recovery.mjs`, type checking, the secret scan, PG17 restore, the ₹2,400 Phase 4 demo, all Phase 6 Chromium suites and all seven Phase 5 and legacy regression suites.
 
-To replay the Phase 6 isolated acceptance and recovery runner (requires Docker, `psql` and Chromium/Chrome; set `CHROME_EXECUTABLE` if needed):
+The Phase 7 runner checks the upgrade through migration `0019`, provider accounting, backup and restore, and the four-role browser journey. It requires Docker, `psql` and Chromium or Chrome. Set `CHROME_EXECUTABLE` if needed.
 
 ```sh
-SAMATVA_DISABLE_SARVAM=1 env -u SARVAM_API_KEY node scripts/run-phase6-acceptance.mjs
+SAMATVA_DISABLE_SARVAM=1 env -u SARVAM_API_KEY node scripts/run-phase7-acceptance.mjs
 ```
 
 To replay the ₹2,400 delivery scenario separately:

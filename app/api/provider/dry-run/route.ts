@@ -1,0 +1,67 @@
+import { getAuthContext } from '../../../../lib/dal'
+import { isSarvamDisabled, isSarvamEnabled } from '../../../../lib/config'
+import { jsonNoStore } from '../../../../lib/http'
+import { buildDryRunReport, DISABLED_TRIAL_MANIFEST } from '../../../../lib/provider-manifest'
+import { getProviderServerProof } from '../../../../lib/provider-store'
+
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
+
+/**
+ * Redacted read-only dry-run & caller-scoped provider usage endpoint (Phase 7A / 7D / 0018).
+ * - Reports observedDispatches from actual DB records (never hardcodes a constant as observed truth).
+ * - Ordinary authenticated users see only their own redacted reservation rows via get_provider_my_usage().
+ * - Operator-wide slot consumption summary requires server proof + private.provider_operators entry.
+ */
+export async function GET() {
+  const auth = await getAuthContext()
+  if (auth.state === 'unavailable') return jsonNoStore({ error: auth.reason }, 503)
+  if (auth.state === 'unauthenticated') return jsonNoStore({ error: 'Sign in required.' }, 401)
+
+  const disabled = isSarvamDisabled()
+  const enabled = isSarvamEnabled()
+  const preventedCalls: Array<{ path: string; reason: string }> = []
+  if (disabled) {
+    preventedCalls.push({ path: 'ALL_SLOTS', reason: 'SAMATVA_DISABLE_SARVAM=1 kill switch active' })
+  } else if (!enabled) {
+    preventedCalls.push({ path: 'ALL_SLOTS', reason: 'Explicit operator activation and manifest ID absent' })
+  }
+
+  let ledgerSummary: Record<string, unknown> | null = null
+  let observedDispatches: number | null = null
+  try {
+    const { data, error } = await auth.ctx.supabase.rpc('get_provider_my_usage')
+    if (!error && data && typeof data === 'object') {
+      ledgerSummary = data as Record<string, unknown>
+      if (typeof ledgerSummary.observed_dispatches === 'number') {
+        observedDispatches = ledgerSummary.observed_dispatches
+      }
+    }
+  } catch {
+    observedDispatches = null
+  }
+
+  let operatorSummary: Record<string, unknown> | null = null
+  const proof = getProviderServerProof()
+  if (proof) {
+    try {
+      const { data, error } = await auth.ctx.supabase.rpc('get_provider_operator_summary', {
+        p_server_proof: proof,
+      })
+      if (!error && data && typeof data === 'object') {
+        operatorSummary = data as Record<string, unknown>
+      }
+    } catch {
+      operatorSummary = null
+    }
+  }
+
+  return jsonNoStore({
+    runtimeKillSwitch: disabled,
+    liveCallsEnabled: enabled,
+    dryRun: buildDryRunReport(preventedCalls, observedDispatches),
+    manifest: DISABLED_TRIAL_MANIFEST,
+    ledgerSummary,
+    operatorSummary,
+  })
+}

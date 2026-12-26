@@ -66,7 +66,7 @@ export default async function ExplorePage({
         displayName={auth.ctx.profile.display_name}
       />
       <ExploreClient
-        key={JSON.stringify([resolvedSku, params.q, resolvedQty, params.create, params.org, initialBackDraftId])}
+        key={JSON.stringify([params.tab, resolvedSku, params.q, resolvedQty, params.create, params.org, initialBackDraftId])}
         userId={auth.ctx.user.id}
         initialSku={resolvedSku}
         initialCreate={params.create === 'variant' || params.create === 'service' ? params.create : undefined}

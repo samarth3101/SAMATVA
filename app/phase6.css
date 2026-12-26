@@ -249,12 +249,12 @@
 
 /* Home task-first layout */
 .p6-home-main {
-  width: min(1160px, 94%);
+  width: min(1296px, calc(100% - 40px));
   margin: 0 auto;
   padding-top: var(--sam-space-5);
   padding-bottom: var(--sam-space-12);
   display: grid;
-  gap: var(--sam-space-5);
+  gap: var(--sam-space-6);
 }
 
 .p6-home-grid {
@@ -290,13 +290,14 @@
   margin: 0;
   box-sizing: border-box;
   background: var(--sam-surface);
-  border: 1.5px solid var(--sam-line-strong);
-  border-radius: var(--sam-radius-lg);
-  padding: var(--sam-space-4);
-  box-shadow: var(--sam-shadow-sm);
+  border: 1px solid var(--sam-line);
+  border-radius: 24px;
+  padding: var(--sam-space-4) var(--sam-space-5);
+  box-shadow: var(--sam-shadow-md);
   display: grid;
   align-items: stretch;
   gap: var(--sam-space-3);
+  color: var(--sam-ink);
 }
 
 .p6-correction-form {
@@ -371,12 +372,12 @@
 .p6-primary-btn {
   min-height: var(--sam-touch-min);
   padding: 8px var(--sam-space-5);
-  border-radius: var(--sam-radius-md);
+  border-radius: var(--sam-radius-pill);
   border: 1px solid transparent;
-  background: var(--sam-forest);
+  background: var(--sam-indigo-deep);
   color: #fff;
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 600;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -391,7 +392,7 @@
 }
 
 .p6-primary-btn:hover:not(:disabled) {
-  background: var(--sam-forest-hover);
+  background: var(--sam-indigo-dark);
 }
 
 .p6-primary-btn:disabled {
@@ -419,10 +420,10 @@
 .p6-secondary-btn {
   min-height: var(--sam-touch-min);
   padding: 0 var(--sam-space-4);
-  border-radius: var(--sam-radius-md);
+  border-radius: var(--sam-radius-pill);
   border: 1px solid var(--sam-line-strong);
   background: var(--sam-surface);
-  color: var(--sam-forest);
+  color: var(--sam-ink);
   font-size: 14px;
   font-weight: 600;
   display: inline-flex;
@@ -470,16 +471,16 @@
 .p6-task-card {
   background: var(--sam-surface);
   border: 1px solid var(--sam-line);
-  border-left: 4px solid var(--sam-forest);
-  border-radius: var(--sam-radius-lg);
-  padding: var(--sam-space-4) var(--sam-space-5);
+  border-radius: 22px;
+  padding: var(--sam-space-5);
   display: grid;
   gap: var(--sam-space-3);
   box-shadow: var(--sam-shadow-sm);
 }
 
 .p6-task-card[data-priority='1'] {
-  border-left-color: var(--sam-gold-deep);
+  border-color: var(--sam-peach-strong);
+  background: #fffdfb;
 }
 
 .p6-task-list {
@@ -654,12 +655,6 @@
   .p6-primary-btn {
     width: 100%;
   }
-}
-
-/* Hide floating island cleanly when a modal dialog is open */
-body[data-modal-open='true'] .sam-island-wrap {
-  visibility: hidden;
-  pointer-events: none;
 }
 
 /* Accessible focus ring for all Phase 6 controls */

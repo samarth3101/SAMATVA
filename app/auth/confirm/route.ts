@@ -25,7 +25,7 @@ export async function GET(request: NextRequest) {
   const type = searchParams.get('type') as EmailOtpType | null
   const next = safeInternalPath(
     searchParams.get('next'),
-    type === 'recovery' ? '/reset-password' : '/market',
+    type === 'recovery' ? '/reset-password' : '/home',
   )
 
   if (!tokenHash || !type || !ALLOWED_TYPES.has(type)) {

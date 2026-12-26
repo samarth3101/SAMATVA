@@ -1,52 +1,96 @@
-/* SAMATVA Design System Tokens — Phase 5D
- * Forest green, warm ivory, muted gold.
- * 4px spacing system · Consistent curvature radii · Safe-area aware floating navigation.
+/* SAMATVA Approved Design Tokens
+ * Paper #FBFAF8 · Ink #1C2036 · Indigo #424F93 · Leaf #176554 · Clay #9A4D24
+ * 4px spacing system · Nested curvature radii · Safe-area aware floating navigation.
+ * Semantic aliases preserve compatibility across existing connected & sample stylesheets.
  */
 
 :root {
-  /* Semantic Brand Palette */
-  --sam-forest: #123d30;
-  --sam-forest-hover: #0e3126;
-  --sam-forest-deep: #0b261e;
-  --sam-forest-soft: #e8efe9;
-  --sam-forest-tint: #eef3ef;
-  --sam-ivory: #f6f4ee;
-  --sam-ivory-warm: #f2efe7;
+  /* Core Approved Surfaces & Rules */
+  --sam-paper: #fbfaf8;
   --sam-surface: #ffffff;
-  --sam-surface-muted: #f9f8f4;
-  --sam-gold: #e8c474;
-  --sam-gold-deep: #856010;
-  --sam-gold-soft: #fbf3df;
+  --sam-surface-muted: #f5f5fa;
+  --sam-line: #e5e5ed;
+  --sam-line-strong: #d0d2e0;
 
-  /* Ink & Border Hierarchy */
-  --sam-ink: #17231e;
-  --sam-ink-secondary: #43544c;
-  --sam-ink-muted: #5d6f67;
-  --sam-line: #dfe5de;
-  --sam-line-strong: #c8d2c7;
+  /* Ink Hierarchy */
+  --sam-ink: #1c2036;
+  --sam-ink-secondary: #4a5068;
+  --sam-ink-muted: #61667b;
 
-  /* Semantic Status */
-  --sam-ok: #1b6b46;
-  --sam-ok-soft: #e7f4ed;
-  --sam-warn: #8a5600;
-  --sam-warn-soft: #fdf2dd;
+  /* Accent Families */
+  --sam-indigo: #424f93;
+  --sam-indigo-hover: #35417d;
+  --sam-indigo-dark: #252c55;
+  --sam-indigo-deep: #191c36;
+  --sam-mist: #eceffc;
+  --sam-mist-strong: #dfe4fa;
+
+  --sam-leaf: #176554;
+  --sam-leaf-deep: #10312d;
+  --sam-sage: #e5f3ed;
+  --sam-sage-strong: #d1e9df;
+
+  --sam-clay: #9a4d24;
+  --sam-clay-deep: #492938;
+  --sam-peach: #fff0e3;
+  --sam-peach-strong: #fce0c8;
+
+  /* Dusk Gradients */
+  --sam-grad-home-mobile: linear-gradient(155deg, #191c36 0%, #454f80 58%, #879bdf 100%);
+  --sam-grad-personal: linear-gradient(145deg, #1a1d39 0%, #465281 56%, #859cdb 100%);
+  --sam-grad-retail: linear-gradient(135deg, #10312d 0%, #285c55 56%, #64a79b 100%);
+  --sam-grad-service: linear-gradient(135deg, #492938 0%, #93534e 56%, #e69c6c 100%);
+  --sam-hero-overlay: linear-gradient(
+    90deg,
+    #191e3bff 0%,
+    #303968ff 20%,
+    #505c91d8 40%,
+    #6978ad55 60%,
+    #858fb700 80%,
+    #858fb700 100%
+  );
+  --sam-welcome-mobile-overlay: linear-gradient(
+    180deg,
+    #191c36ff 0%,
+    #252c55f0 52%,
+    #384377c9 76%,
+    #505c9144 100%
+  );
+
+  /* Backward-compatible semantic aliases (mapped cleanly to approved palette) */
+  --sam-forest: var(--sam-indigo-dark);
+  --sam-forest-hover: #1d2346;
+  --sam-forest-deep: var(--sam-indigo-deep);
+  --sam-forest-soft: var(--sam-mist);
+  --sam-forest-tint: #f4f6fc;
+  --sam-ivory: var(--sam-paper);
+  --sam-ivory-warm: #f2f2f7;
+  --sam-gold: #e69c6c;
+  --sam-gold-deep: var(--sam-clay);
+  --sam-gold-soft: var(--sam-peach);
+
+  /* Semantic Status (distinct from decorative tints) */
+  --sam-ok: #176554;
+  --sam-ok-soft: #e5f3ed;
+  --sam-warn: #8a4b12;
+  --sam-warn-soft: #fff0e3;
   --sam-err: #a4262c;
   --sam-err-soft: #fdeceb;
-  --sam-info: #1f5468;
-  --sam-info-soft: #e6f1f5;
+  --sam-info: #424f93;
+  --sam-info-soft: #eceffc;
 
-  /* Typography */
-  --sam-font-display: 'Fraunces', 'Noto Serif Devanagari', Georgia, serif;
+  /* Typography — local Fontsource + system Devanagari fallback (zero remote fetches) */
+  --sam-font-display: 'Fraunces', 'Kohinoor Devanagari', 'Devanagari Sangam MN', Georgia, serif;
   --sam-font-sans: 'DM Sans', 'Noto Sans Devanagari', 'Kohinoor Devanagari', 'Devanagari Sangam MN', system-ui, -apple-system, sans-serif;
 
-  /* Type Scale */
+  /* Fluid Type Scale (max <= 2.5x min for 200% zoom) */
   --sam-text-xs: 0.75rem;
   --sam-text-sm: 0.875rem;
   --sam-text-base: 1rem;
   --sam-text-lg: 1.125rem;
   --sam-text-xl: 1.375rem;
   --sam-text-2xl: 1.75rem;
-  --sam-text-3xl: clamp(1.75rem, 3.8vw, 2.5rem);
+  --sam-text-3xl: clamp(1.85rem, 1.2rem + 2.4vw, 2.75rem);
 
   /* 4px Spacing Scale */
   --sam-space-1: 4px;
@@ -60,7 +104,7 @@
   --sam-space-12: 48px;
   --sam-space-16: 64px;
 
-  /* Consistent Curvature / Radii */
+  /* Curvature / Radii */
   --sam-radius-sm: 12px;
   --sam-radius-md: 16px;
   --sam-radius-lg: 24px;
@@ -68,39 +112,35 @@
   --sam-radius-pill: 999px;
 
   /* Elevation */
-  --sam-shadow-sm: 0 1px 2px rgba(18, 61, 48, 0.05);
-  --sam-shadow-md: 0 8px 24px -10px rgba(18, 61, 48, 0.14);
-  --sam-shadow-lg: 0 18px 44px -16px rgba(11, 38, 30, 0.24);
-  --sam-shadow-island: 0 14px 36px -8px rgba(11, 38, 30, 0.28), 0 0 0 1px rgba(18, 61, 48, 0.08);
+  --sam-shadow-sm: 0 1px 2px rgb(23 25 66 / 4%);
+  --sam-shadow-md: 0 10px 28px -12px rgb(23 25 66 / 12%);
+  --sam-shadow-lg: 0 20px 48px -18px rgb(25 28 54 / 24%);
+  --sam-shadow-island: 0 6px 22px -3px rgb(23 25 66 / 9%), 0 1px 3px rgb(23 25 66 / 4%);
 
-  /* Icon & Touch Sizes */
+  /* Icon & Touch Targets */
   --sam-icon-sm: 16px;
   --sam-icon-md: 20px;
   --sam-icon-lg: 24px;
   --sam-touch-min: 44px;
 
-  /* Motion */
+  /* Motion (180ms ease-out reference) */
   --sam-dur-fast: 140ms;
-  --sam-dur-base: 220ms;
-  --sam-dur-slow: 320ms;
-  --sam-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --sam-dur-base: 180ms;
+  --sam-dur-slow: 260ms;
+  --sam-ease: ease-out;
 
   /* Floating Island Clearance */
-  --sam-island-height: 68px;
-  --sam-island-offset: 14px;
+  --sam-island-height: 64px;
+  --sam-island-offset: 20px;
   --sam-island-clearance: calc(var(--sam-island-height) + var(--sam-island-offset) + env(safe-area-inset-bottom, 0px) + 20px);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  :root {
-    --sam-dur-fast: 0ms;
-    --sam-dur-base: 0ms;
-    --sam-dur-slow: 0ms;
-  }
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
+/* Indic typography safeguard: no letter-spacing or uppercase clipping matras */
+[lang='hi-IN'],
+[lang='mr-IN'],
+[data-lang='hi-IN'],
+[data-lang='mr-IN'] {
+  letter-spacing: normal !important;
+  text-transform: none !important;
+  line-height: 1.45;
 }
