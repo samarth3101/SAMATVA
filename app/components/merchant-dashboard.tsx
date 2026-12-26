@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import {
   ArrowRight,
+  Camera,
   Check,
   ClipboardList,
   Copy,
@@ -10,17 +11,21 @@ import {
   Plus,
   RefreshCw,
   Save,
+  ScanLine,
   Search,
   Share2,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react'
 import { ConnectedShell } from './connected-shell'
 import { usePrivateRealtimeSync } from '../../lib/supabase/realtime'
 import { formatPaise } from '../../lib/config'
+import { businessDateIso, formatIstDate, formatIstDateTime } from '../../lib/timezone'
 import { editable, pack, samples, type DraftPage } from '../../lib/delivery'
 import { parseRupeesToPaise } from '../../lib/validation'
 import type {
+  DraftOrigin,
   HeldStockItemDTO,
   ReceiptDraftDTO,
   ShopOrderDTO,
@@ -42,7 +47,50 @@ function emptyDraft(): DraftPage {
 }
 
 function todayIso() {
-  return new Date().toISOString().slice(0, 10)
+  return businessDateIso()
+}
+
+async function prepareDocumentPhoto(file: File): Promise<{
+  dataUrl: string
+  blob: Blob
+  filename: string
+  mime: 'image/jpeg' | 'image/png'
+}> {
+  if (!['image/jpeg', 'image/png'].includes(file.type) || file.size > 12_500_000) {
+    throw new Error('Choose a JPEG or PNG image up to 12 MB.')
+  }
+  const img = await createImageBitmap(file)
+  const scale = Math.min(1, 1950 / Math.max(img.width, img.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(img.width * scale)
+  canvas.height = Math.round(img.height * scale)
+  const ctx = canvas.getContext('2d')!
+  ctx.fillStyle = 'white'
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+  img.close()
+  const dataUrl = canvas.toDataURL('image/jpeg', 0.9)
+  const blob = await (await fetch(dataUrl)).blob()
+  return {
+    dataUrl,
+    blob,
+    filename: file.name || 'upload.jpg',
+    mime: 'image/jpeg',
+  }
+}
+
+function formatSheetStatus(base: string, edited: boolean): string {
+  const clean = base.replace(/(\s*·\s*edited)+$/gi, '').trim() || 'Manual entry'
+  const out = edited ? `${clean} · edited` : clean
+  return out.length <= 80 ? out : `${out.slice(0, 71).trim()} · edited`
+}
+
+function splitSavedStatus(raw: string | undefined | null): { base: string; edited: boolean } {
+  const val = (raw ?? '').trim()
+  if (!val) return { base: 'Manual entry', edited: false }
+  const edited = /·\s*edited$/i.test(val)
+  const base = val.replace(/(\s*·\s*edited)+$/gi, '').trim() || 'Manual entry'
+  return { base, edited }
 }
 
 function computeChangesExist(order: DraftPage, bill: DraftPage): boolean {
@@ -73,10 +121,12 @@ function computeChangesExist(order: DraftPage, bill: DraftPage): boolean {
 
 export function MerchantDashboard({
   displayName,
+  providerMode = 'simulated',
   workspaces,
   initialData,
 }: {
   displayName: string
+  providerMode?: 'simulated' | 'live'
   workspaces: WorkspaceDTO[]
   initialData: ShopWorkspacePayload
 }) {
@@ -102,10 +152,44 @@ export function MerchantDashboard({
   const [verifiedRevHash, setVerifiedRevHash] = useState<string | null>(null)
   const [shareOnConfirm, setShareOnConfirm] = useState(false)
   const [shareRevHash, setShareRevHash] = useState<string | null>(null)
-  const [draftDocIds, setDraftDocIds] = useState<string[]>([])
+  const [orderDocId, setOrderDocId] = useState<string | null>(null)
+  const [invoiceDocId, setInvoiceDocId] = useState<string | null>(null)
+  const draftDocIds = useMemo(
+    () =>
+      Array.from(
+        new Set([orderDocId, invoiceDocId].filter((x): x is string => Boolean(x))),
+      ).sort(),
+    [orderDocId, invoiceDocId],
+  )
   const [receiptSourceLabel, setReceiptSourceLabel] = useState('Manual entry (or load PO-025 / ST-118 fixture)')
 
+  // Phase 4B per-sheet source provenance, camera/WhatsApp uploads, preview state & edited flags
+  const [orderPageOrigin, setOrderPageOrigin] = useState<DraftOrigin>('manual')
+  const [invoicePageOrigin, setInvoicePageOrigin] = useState<DraftOrigin>('manual')
+  const [orderBaseStatus, setOrderBaseStatus] = useState('Manual entry')
+  const [invoiceBaseStatus, setInvoiceBaseStatus] = useState('Manual entry')
+  const [orderEdited, setOrderEdited] = useState(false)
+  const [invoiceEdited, setInvoiceEdited] = useState(false)
+  const orderPageStatus = formatSheetStatus(orderBaseStatus, orderEdited)
+  const invoicePageStatus = formatSheetStatus(invoiceBaseStatus, invoiceEdited)
+  const [orderImage, setOrderImage] = useState('')
+  const [invoiceImage, setInvoiceImage] = useState('')
+  const [orderBlob, setOrderBlob] = useState<{ blob: Blob; filename: string } | null>(null)
+  const [invoiceBlob, setInvoiceBlob] = useState<{ blob: Blob; filename: string } | null>(null)
+  const [orderPreviewErr, setOrderPreviewErr] = useState('')
+  const [invoicePreviewErr, setInvoicePreviewErr] = useState('')
+  const [orderPreviewLoading, setOrderPreviewLoading] = useState(false)
+  const [invoicePreviewLoading, setInvoicePreviewLoading] = useState(false)
+  const [orderLang, setOrderLang] = useState('mr-IN')
+  const [invoiceLang, setInvoiceLang] = useState('en-IN')
+  const [orderDocHint, setOrderDocHint] = useState<'po_025' | 'upload'>('upload')
+  const [invoiceDocHint, setInvoiceDocHint] = useState<'st_118' | 'upload'>('upload')
+
   const pendingReceiptRef = useRef<{ sig: string; key: string } | null>(null)
+  const draftEpochRef = useRef(0)
+  const orderPreviewReqRef = useRef(0)
+  const invoicePreviewReqRef = useRef(0)
+  const previewReqIdRef = useRef(0)
 
   const shopOrgId = data.workspace.organization_id
 
@@ -174,14 +258,19 @@ export function MerchantDashboard({
     allCountsValid &&
     consentBoundValid
 
+  const activeOrgIdRef = useRef(shopOrgId)
+  activeOrgIdRef.current = shopOrgId
+
   const refresh = useCallback(async () => {
+    const requestedOrgId = shopOrgId
     try {
       const res = await fetch(
-        `/api/merchant/workspace?shopOrgId=${encodeURIComponent(shopOrgId)}`,
+        `/api/merchant/workspace?shopOrgId=${encodeURIComponent(requestedOrgId)}`,
         { cache: 'no-store' },
       )
-      if (!res.ok) return
+      if (!res.ok || activeOrgIdRef.current !== requestedOrgId) return
       const payload = (await res.json()) as ShopWorkspacePayload
+      if (activeOrgIdRef.current !== requestedOrgId) return
       setData(payload)
     } catch {
       // Sync badge reflects offline status
@@ -258,6 +347,82 @@ export function MerchantDashboard({
     }
   }
 
+  const clearSheetAttachments = useCallback(() => {
+    draftEpochRef.current += 1
+    orderPreviewReqRef.current += 1
+    invoicePreviewReqRef.current += 1
+    setOrderDocId(null)
+    setInvoiceDocId(null)
+    setOrderImage('')
+    setInvoiceImage('')
+    setOrderBlob(null)
+    setInvoiceBlob(null)
+    setOrderPreviewErr('')
+    setInvoicePreviewErr('')
+    setOrderPreviewLoading(false)
+    setInvoicePreviewLoading(false)
+    setOrderDocHint('upload')
+    setInvoiceDocHint('upload')
+  }, [])
+
+  const loadSheetPreview = useCallback(
+    async (
+      isInvoice: boolean,
+      docId: string | null,
+      origin: DraftOrigin,
+      epoch: number,
+    ) => {
+      const sheetRef = isInvoice ? invoicePreviewReqRef : orderPreviewReqRef
+      const reqId = ++sheetRef.current
+      const isCurrent = () => draftEpochRef.current === epoch && sheetRef.current === reqId
+      const setImg = isInvoice ? setInvoiceImage : setOrderImage
+      const setErr = isInvoice ? setInvoicePreviewErr : setOrderPreviewErr
+      const setLoad = isInvoice ? setInvoicePreviewLoading : setOrderPreviewLoading
+      setErr('')
+      if (!docId) {
+        setLoad(false)
+        if (origin === 'sample_fixture') {
+          setImg(isInvoice ? '/invoice-en.png' : '/order-mr.png')
+        } else {
+          setImg('')
+        }
+        return
+      }
+      setLoad(true)
+      try {
+        const res = await fetch('/api/merchant/documents/preview', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ shopOrgId, documentId: docId }),
+        })
+        const json = await res.json().catch(() => ({}))
+        if (!isCurrent()) return
+        if (!res.ok) {
+          setImg('')
+          setErr(json.error || 'Document preview unavailable. Retry preview.')
+          return
+        }
+        if (json.signedUrl) {
+          setImg(String(json.signedUrl))
+          setErr('')
+        } else if (json.sourceOrigin === 'sample_fixture' || origin === 'sample_fixture') {
+          setImg(isInvoice ? '/invoice-en.png' : '/order-mr.png')
+          setErr('')
+        } else {
+          setImg('')
+          setErr('No saved image file is available for this document.')
+        }
+      } catch {
+        if (!isCurrent()) return
+        setImg('')
+        setErr('Network error loading document preview. Retry preview.')
+      } finally {
+        if (isCurrent()) setLoad(false)
+      }
+    },
+    [shopOrgId],
+  )
+
   async function saveFixtureDraft(docKind: 'purchase_order' | 'invoice') {
     setBusy(true)
     setError('')
@@ -277,18 +442,235 @@ export function MerchantDashboard({
       if (!res.ok) throw new Error(json.error || 'Could not save fixture draft.')
       const draft = editable(json.draft)
       if (docKind === 'purchase_order') {
+        orderPreviewReqRef.current += 1
         setOrderDraft(draft)
+        setOrderDocId(json.document.document_id)
+        setOrderPageOrigin('sample_fixture')
+        setOrderBaseStatus('Sample fixture · demo')
+        setOrderEdited(false)
+        setOrderImage('/order-mr.png')
+        setOrderPreviewErr('')
+        setOrderPreviewLoading(false)
+        setOrderDocHint('po_025')
+        setOrderBlob(null)
       } else {
+        invoicePreviewReqRef.current += 1
         setBillDraft(draft)
+        setInvoiceDocId(json.document.document_id)
+        setInvoicePageOrigin('sample_fixture')
+        setInvoiceBaseStatus('Sample fixture · demo')
+        setInvoiceEdited(false)
+        setInvoiceImage('/invoice-en.png')
+        setInvoicePreviewErr('')
+        setInvoicePreviewLoading(false)
+        setInvoiceDocHint('st_118')
+        setInvoiceBlob(null)
         setCounts(draft.rows.map(() => ''))
       }
-      setDraftDocIds((prev) => [...prev.slice(-3), json.document.document_id])
       setReceiptSourceLabel('Simulated fixture draft saved (never adds stock until confirmed)')
       clearConsents(true)
       setNotice(`Saved ${docKind === 'purchase_order' ? 'Marathi PO-025' : 'English ST-118'} fixture draft.`)
       await refresh()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to save draft.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleSheetFile(isInvoice: boolean, file: File) {
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      const prepared = await prepareDocumentPhoto(file)
+      const empty = emptyDraft()
+      if (isInvoice) {
+        invoicePreviewReqRef.current += 1
+        setBillDraft(empty)
+        setInvoiceDocId(null)
+        setInvoiceImage(prepared.dataUrl)
+        setInvoiceBlob({ blob: prepared.blob, filename: prepared.filename })
+        setInvoicePreviewErr('')
+        setInvoicePreviewLoading(false)
+        setInvoicePageOrigin('manual')
+        setInvoiceBaseStatus('Image attached · manual review')
+        setInvoiceEdited(false)
+        setInvoiceDocHint('upload')
+        setCounts([''])
+      } else {
+        orderPreviewReqRef.current += 1
+        setOrderDraft(empty)
+        setOrderDocId(null)
+        setOrderImage(prepared.dataUrl)
+        setOrderBlob({ blob: prepared.blob, filename: prepared.filename })
+        setOrderPreviewErr('')
+        setOrderPreviewLoading(false)
+        setOrderPageOrigin('manual')
+        setOrderBaseStatus('Image attached · manual review')
+        setOrderEdited(false)
+        setOrderDocHint('upload')
+      }
+      clearConsents(true)
+      setNotice(
+        `Attached ${prepared.filename} for ${isInvoice ? 'Invoice' : 'Order'}. Confirm shop (${data.workspace.name}) and supplier above, then extract or save draft.`,
+      )
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not load image.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function uploadManualAttachment(isInvoice: boolean): Promise<string> {
+    const existingBlob = isInvoice ? invoiceBlob : orderBlob
+    if (!existingBlob) throw new Error('No pending image attachment.')
+    const form = new FormData()
+    form.set('shopOrgId', shopOrgId)
+    if (supplierOrgId) form.set('supplierOrgId', supplierOrgId)
+    form.set('docKind', isInvoice ? 'invoice' : 'purchase_order')
+    form.set('language', isInvoice ? invoiceLang : orderLang)
+    form.set('docHint', 'upload')
+    form.set('mode', 'upload_only')
+    form.set('page', existingBlob.blob, existingBlob.filename)
+
+    const res = await fetch('/api/merchant/documents/extract', { method: 'POST', body: form })
+    const json = await res.json().catch(() => ({}))
+    if (!res.ok) {
+      if (isInvoice) {
+        setInvoiceDocId(null)
+        setInvoiceBaseStatus('Upload failed · not saved')
+        setInvoiceEdited(false)
+        setInvoicePreviewErr('Private storage upload failed. Retry saving or enter rows without attaching.')
+      } else {
+        setOrderDocId(null)
+        setOrderBaseStatus('Upload failed · not saved')
+        setOrderEdited(false)
+        setOrderPreviewErr('Private storage upload failed. Retry saving or enter rows without attaching.')
+      }
+      throw new Error(json.error || 'Could not save attached image privately.')
+    }
+    const savedId = String(json.document.document_id)
+    if (isInvoice) {
+      setInvoiceDocId(savedId)
+      setInvoiceBlob(null)
+      setInvoiceBaseStatus('Image saved · manual review')
+      setInvoicePreviewErr('')
+    } else {
+      setOrderDocId(savedId)
+      setOrderBlob(null)
+      setOrderBaseStatus('Image saved · manual review')
+      setOrderPreviewErr('')
+    }
+    return savedId
+  }
+
+  async function extractSheet(isInvoice: boolean) {
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      const currentDocId = isInvoice ? invoiceDocId : orderDocId
+      const existingBlob = isInvoice ? invoiceBlob : orderBlob
+      const imgUrl = isInvoice ? invoiceImage : orderImage
+      if (!imgUrl && !currentDocId) throw new Error('Attach an image first.')
+
+      const form = new FormData()
+      form.set('shopOrgId', shopOrgId)
+      if (supplierOrgId) form.set('supplierOrgId', supplierOrgId)
+      form.set('docKind', isInvoice ? 'invoice' : 'purchase_order')
+      form.set('language', isInvoice ? invoiceLang : orderLang)
+      form.set('docHint', isInvoice ? invoiceDocHint : orderDocHint)
+
+      if (currentDocId && !existingBlob) {
+        // Retry / extract against the already-saved private image (zero duplicate upload!)
+        form.set('existingDocumentId', currentDocId)
+      } else {
+        let uploadBlob: Blob
+        let filename: string
+        if (existingBlob) {
+          uploadBlob = existingBlob.blob
+          filename = existingBlob.filename
+        } else {
+          const resImg = await fetch(imgUrl)
+          uploadBlob = await resImg.blob()
+          filename = isInvoice ? 'invoice-en.png' : 'order-mr.png'
+        }
+        form.set('page', uploadBlob, filename)
+      }
+
+      const res = await fetch('/api/merchant/documents/extract', { method: 'POST', body: form })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        if (json.code === 'STORAGE_UPLOAD_FAILED') {
+          if (isInvoice) {
+            setInvoiceDocId(null)
+            setInvoiceBaseStatus('Upload failed · not saved')
+            setInvoiceEdited(false)
+            setInvoicePreviewErr('Private storage upload failed. Retry upload or enter rows manually.')
+          } else {
+            setOrderDocId(null)
+            setOrderBaseStatus('Upload failed · not saved')
+            setOrderEdited(false)
+            setOrderPreviewErr('Private storage upload failed. Retry upload or enter rows manually.')
+          }
+        } else if (json.code === 'EXTRACTION_FAILED' && json.document?.document_id) {
+          // Recoverable manual draft kept — clear blob so retry reuses the stored image!
+          const savedId = String(json.document.document_id)
+          if (isInvoice) {
+            setInvoiceDocId(savedId)
+            setInvoiceBlob(null)
+            setInvoiceBaseStatus('Image saved · retry reading')
+            setInvoiceEdited(false)
+            setInvoicePreviewErr('')
+          } else {
+            setOrderDocId(savedId)
+            setOrderBlob(null)
+            setOrderBaseStatus('Image saved · retry reading')
+            setOrderEdited(false)
+            setOrderPreviewErr('')
+          }
+          await refresh()
+        }
+        throw new Error(json.error || 'Document extraction failed.')
+      }
+
+      const extracted = editable(json.draft)
+      const origin: DraftOrigin =
+        json.sourceOrigin === 'sarvam_extract' ? 'sarvam_extract' : 'simulated_provider'
+      const statusText =
+        origin === 'sarvam_extract'
+          ? 'Sarvam · verify below'
+          : json.unresolved
+            ? 'Image saved · manual review'
+            : 'Simulated provider · verify below'
+
+      if (isInvoice) {
+        invoicePreviewReqRef.current += 1
+        setBillDraft(extracted)
+        setInvoiceDocId(json.document.document_id)
+        setInvoiceBlob(null)
+        setInvoicePageOrigin(origin)
+        setInvoiceBaseStatus(statusText)
+        setInvoiceEdited(false)
+        setInvoicePreviewErr('')
+        setCounts(extracted.rows.map(() => ''))
+      } else {
+        orderPreviewReqRef.current += 1
+        setOrderDraft(extracted)
+        setOrderDocId(json.document.document_id)
+        setOrderBlob(null)
+        setOrderPageOrigin(origin)
+        setOrderBaseStatus(statusText)
+        setOrderEdited(false)
+        setOrderPreviewErr('')
+      }
+      setReceiptSourceLabel(json.notice || statusText)
+      clearConsents(true)
+      setNotice(json.notice || 'Document draft saved for review (zero stock added).')
+      await refresh()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Extraction failed. Enter rows manually.')
     } finally {
       setBusy(false)
     }
@@ -321,6 +703,8 @@ export function MerchantDashboard({
         qty,
         ratePaise,
         sourceLabel: r.source,
+        sourceSize: r.size ?? '',
+        unresolved: Boolean(r.unresolved || r.sku < 0 || qty === null || ratePaise === null),
       }
     })
   }
@@ -363,6 +747,23 @@ export function MerchantDashboard({
         }
       }
 
+      // Persist any un-uploaded manual-only attachments privately BEFORE saving the receipt draft!
+      let finalOrderDocId = orderDocId
+      let finalInvoiceDocId = invoiceDocId
+      let finalOrderStatus = orderPageStatus
+      let finalInvoiceStatus = invoicePageStatus
+      if (orderBlob && !finalOrderDocId) {
+        finalOrderDocId = await uploadManualAttachment(false)
+        finalOrderStatus = formatSheetStatus('Image saved · manual review', orderEdited)
+      }
+      if (invoiceBlob && !finalInvoiceDocId) {
+        finalInvoiceDocId = await uploadManualAttachment(true)
+        finalInvoiceStatus = formatSheetStatus('Image saved · manual review', invoiceEdited)
+      }
+      const finalDocIds = Array.from(
+        new Set([finalOrderDocId, finalInvoiceDocId].filter((x): x is string => Boolean(x))),
+      ).sort()
+
       const res = await fetch('/api/merchant/receipts/draft', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -379,7 +780,13 @@ export function MerchantDashboard({
           orderLines,
           invoiceLines,
           counts: draftCounts,
-          documentIds: draftDocIds,
+          documentIds: finalDocIds,
+          orderDocumentId: finalOrderDocId,
+          invoiceDocumentId: finalInvoiceDocId,
+          orderPageOrigin,
+          invoicePageOrigin,
+          orderPageStatus: finalOrderStatus,
+          invoicePageStatus: finalInvoiceStatus,
         }),
       })
       const json = await res.json()
@@ -398,6 +805,26 @@ export function MerchantDashboard({
   }
 
   function resumeDraft(d: ReceiptDraftDTO) {
+    // Immediately clear stale images, blobs, hints, and errors before fetching private previews.
+    clearSheetAttachments()
+    const epoch = draftEpochRef.current
+
+    const ordOrigin: DraftOrigin = d.order_page_origin ?? 'manual'
+    const invOrigin: DraftOrigin = d.invoice_page_origin ?? 'manual'
+    const ordStatus = splitSavedStatus(d.order_page_status)
+    const invStatus = splitSavedStatus(d.invoice_page_status)
+
+    // Use explicit per-sheet document IDs; fall back only for pre-0008 legacy drafts via doc_kind match.
+    const docMap = new Map(data.documents.map((doc) => [doc.id, doc]))
+    const nextOrderDocId =
+      d.order_document_id ??
+      (d.document_ids ?? []).find((id) => docMap.get(id)?.doc_kind === 'purchase_order') ??
+      null
+    const nextInvoiceDocId =
+      d.invoice_document_id ??
+      (d.document_ids ?? []).find((id) => docMap.get(id)?.doc_kind === 'invoice') ??
+      null
+
     setActiveDraftId(d.id)
     setActiveDraftRev(d.revision)
     setSupplierOrgId(d.supplier_org_id ?? '')
@@ -408,9 +835,11 @@ export function MerchantDashboard({
       rows: d.order_lines.length
         ? d.order_lines.map((l) => ({
             source: l.sourceLabel ?? '',
+            size: l.sourceSize ?? '',
             sku: l.sku === null || l.sku === undefined ? -1 : l.sku,
             qty: l.qty === null || l.qty === undefined ? '' : String(l.qty),
             rate: l.ratePaise === null || l.ratePaise === undefined ? '' : String(l.ratePaise / 100),
+            unresolved: Boolean(l.unresolved || l.sku === null || l.sku === -1 || l.qty === null || l.ratePaise === null),
           }))
         : emptyDraft().rows,
     })
@@ -420,12 +849,20 @@ export function MerchantDashboard({
       rows: d.invoice_lines.length
         ? d.invoice_lines.map((l) => ({
             source: l.sourceLabel ?? '',
+            size: l.sourceSize ?? '',
             sku: l.sku === null || l.sku === undefined ? -1 : l.sku,
             qty: l.qty === null || l.qty === undefined ? '' : String(l.qty),
             rate: l.ratePaise === null || l.ratePaise === undefined ? '' : String(l.ratePaise / 100),
+            unresolved: Boolean(l.unresolved || l.sku === null || l.sku === -1 || l.qty === null || l.ratePaise === null),
           }))
         : emptyDraft().rows,
     })
+    setOrderPageOrigin(ordOrigin)
+    setInvoicePageOrigin(invOrigin)
+    setOrderBaseStatus(ordStatus.base)
+    setOrderEdited(ordStatus.edited)
+    setInvoiceBaseStatus(invStatus.base)
+    setInvoiceEdited(invStatus.edited)
     const hasRowIndex = d.counts.some((c) => typeof c.rowIndex === 'number')
     const byIndex = new Map(
       d.counts
@@ -451,10 +888,14 @@ export function MerchantDashboard({
           })
         : [''],
     )
-    setDraftDocIds(d.document_ids ?? [])
+    setOrderDocId(nextOrderDocId)
+    setInvoiceDocId(nextInvoiceDocId)
     clearConsents(true)
     setReceiptSourceLabel(`Resumed draft rev ${d.revision}`)
     setNotice(`Loaded saved draft ${d.invoice_number || d.id.slice(0, 8)} (${d.invoice_lines.length} invoice rows). Re-verify counts and approvals before confirming.`)
+
+    void loadSheetPreview(false, nextOrderDocId, ordOrigin, epoch)
+    void loadSheetPreview(true, nextInvoiceDocId, invOrigin, epoch)
   }
 
   async function discardDraft(d: ReceiptDraftDTO) {
@@ -468,9 +909,47 @@ export function MerchantDashboard({
       })
       const json = await res.json()
       if (!res.ok) throw new Error(json.error || 'Could not discard draft.')
+      const discardedSet = new Set<string>([
+        ...(d.document_ids ?? []),
+        ...(d.order_document_id ? [d.order_document_id] : []),
+        ...(d.invoice_document_id ? [d.invoice_document_id] : []),
+        ...(Array.isArray(json.draft?.discarded_document_ids)
+          ? (json.draft.discarded_document_ids as string[])
+          : []),
+      ])
       if (activeDraftId === d.id) {
         setActiveDraftId(null)
         setActiveDraftRev(null)
+        clearSheetAttachments()
+        setOrderDraft(emptyDraft())
+        setBillDraft(emptyDraft())
+        setOrderPageOrigin('manual')
+        setInvoicePageOrigin('manual')
+        setOrderBaseStatus('Manual entry')
+        setInvoiceBaseStatus('Manual entry')
+        setOrderEdited(false)
+        setInvoiceEdited(false)
+        setCounts([''])
+        setShareOnConfirm(false)
+        clearConsents(true)
+        setReceiptSourceLabel('Manual entry')
+      } else {
+        if (orderDocId && discardedSet.has(orderDocId)) {
+          orderPreviewReqRef.current += 1
+          setOrderDocId(null)
+          setOrderImage('')
+          setOrderBlob(null)
+          setOrderPreviewErr('')
+          setOrderPreviewLoading(false)
+        }
+        if (invoiceDocId && discardedSet.has(invoiceDocId)) {
+          invoicePreviewReqRef.current += 1
+          setInvoiceDocId(null)
+          setInvoiceImage('')
+          setInvoiceBlob(null)
+          setInvoicePreviewErr('')
+          setInvoicePreviewLoading(false)
+        }
       }
       setNotice('Draft discarded.')
       await refresh()
@@ -511,6 +990,13 @@ export function MerchantDashboard({
         }
       })
 
+      if (orderBlob && !orderDocId) {
+        throw new Error('Save draft first so the attached Order image is saved privately before confirming.')
+      }
+      if (invoiceBlob && !invoiceDocId) {
+        throw new Error('Save draft first so the attached Invoice image is saved privately before confirming.')
+      }
+
       const payloadCore = {
         shopOrgId,
         supplierOrgId: supplierOrgId || null,
@@ -526,6 +1012,8 @@ export function MerchantDashboard({
         approveChanges: changesApproved && approvedRevHash === currentRevHash,
         shareWithSupplier: shareBoundValid,
         documentIds: [...draftDocIds].sort(),
+        orderDocumentId: orderDocId,
+        invoiceDocumentId: invoiceDocId,
         draftId: activeDraftId,
         expectedDraftRevision: activeDraftRev,
       }
@@ -545,9 +1033,19 @@ export function MerchantDashboard({
       pendingReceiptRef.current = null
       setActiveDraftId(null)
       setActiveDraftRev(null)
-      setDraftDocIds([])
+      clearSheetAttachments()
+      setOrderDraft(emptyDraft())
+      setBillDraft(emptyDraft())
+      setOrderPageOrigin('manual')
+      setInvoicePageOrigin('manual')
+      setOrderBaseStatus('Manual entry')
+      setInvoiceBaseStatus('Manual entry')
+      setOrderEdited(false)
+      setInvoiceEdited(false)
+      setCounts([''])
       setShareOnConfirm(false)
       clearConsents(true)
+      setReceiptSourceLabel('Manual entry')
       setNotice(
         `Receipt confirmed (${json.receipt.status}). ${
           json.receipt.claim_ids?.length
@@ -875,7 +1373,7 @@ export function MerchantDashboard({
                         const v = data.variants.find((x) => x.sku === mv.sku)
                         return (
                           <tr key={mv.id}>
-                            <th>{new Date(mv.created_at).toLocaleString('en-IN')}</th>
+                            <th>{formatIstDateTime(mv.created_at)}</th>
                             <td data-label="Pack">{v ? `${v.name_en} ${v.unit_label}` : `#${mv.sku}`}</td>
                             <td data-label="Event">{mv.movement_type}</td>
                             <td data-label="On hand Δ">{mv.on_hand_delta >= 0 ? `+${mv.on_hand_delta}` : mv.on_hand_delta}</td>
@@ -906,10 +1404,21 @@ export function MerchantDashboard({
                   type="button"
                   disabled={busy}
                   onClick={() => {
+                    clearSheetAttachments()
                     setActiveDraftId(null)
                     setActiveDraftRev(null)
                     setOrderDraft(editable(samples[0]))
                     setBillDraft(editable(samples[1]))
+                    setOrderPageOrigin('sample_fixture')
+                    setInvoicePageOrigin('sample_fixture')
+                    setOrderBaseStatus('Sample fixture · demo')
+                    setInvoiceBaseStatus('Sample fixture · demo')
+                    setOrderEdited(false)
+                    setInvoiceEdited(false)
+                    setOrderImage('/order-mr.png')
+                    setInvoiceImage('/invoice-en.png')
+                    setOrderDocHint('po_025')
+                    setInvoiceDocHint('st_118')
                     setCounts(['12', '10'])
                     setShareOnConfirm(false)
                     clearConsents(true)
@@ -923,10 +1432,17 @@ export function MerchantDashboard({
                   className="outline"
                   disabled={busy}
                   onClick={() => {
+                    clearSheetAttachments()
                     setActiveDraftId(null)
                     setActiveDraftRev(null)
                     setOrderDraft(emptyDraft())
                     setBillDraft(emptyDraft())
+                    setOrderPageOrigin('manual')
+                    setInvoicePageOrigin('manual')
+                    setOrderBaseStatus('Manual entry')
+                    setInvoiceBaseStatus('Manual entry')
+                    setOrderEdited(false)
+                    setInvoiceEdited(false)
                     setCounts([''])
                     setShareOnConfirm(false)
                     clearConsents(true)
@@ -953,7 +1469,7 @@ export function MerchantDashboard({
                           {d.po_number || 'PO?'} → {d.invoice_number || 'INV?'} ({d.supplier_name || 'No supplier'})
                         </b>
                         <small>
-                          rev {d.revision} · {d.counts.filter((c) => c.physicalQty !== null).length} / {d.invoice_lines.length} SKUs counted
+                          rev {d.revision} · {d.counts.filter((c) => c.physicalQty !== null).length} / {d.invoice_lines.length} SKUs counted · Order: {d.order_page_status || d.order_page_origin || 'manual'} · Invoice: {d.invoice_page_status || d.invoice_page_origin || 'manual'}
                         </small>
                       </div>
                       <div className="conn-chip-row">
@@ -999,6 +1515,16 @@ export function MerchantDashboard({
                     setSupplierOrgId(id)
                     const found = data.linkedSuppliers.find((s) => s.id === id)
                     setSupplierName(found ? found.name : '')
+                    // Detach any prior document references when switching suppliers so supplier A docs cannot attach to supplier B.
+                    if (id !== supplierOrgId) {
+                      clearSheetAttachments()
+                      setActiveDraftId(null)
+                      setActiveDraftRev(null)
+                      setOrderBaseStatus('Manual entry')
+                      setInvoiceBaseStatus('Manual entry')
+                      setOrderEdited(false)
+                      setInvoiceEdited(false)
+                    }
                     if (!id) setShareOnConfirm(false)
                     clearConsents(true)
                   }}
@@ -1012,7 +1538,7 @@ export function MerchantDashboard({
                 </select>
               </label>
               <label>
-                Supplier display name
+                Supplier display name (confirm manually — never inferred from location)
                 <input
                   value={supplierName}
                   maxLength={120}
@@ -1030,9 +1556,116 @@ export function MerchantDashboard({
                   ['Order', orderDraft, setOrderDraft, false],
                   ['Invoice', billDraft, setBillDraft, true],
                 ] as const
-              ).map(([title, draft, setter, isInvoice]) => (
+              ).map(([title, draft, setter, isInvoice]) => {
+                const pageStatus = isInvoice ? invoicePageStatus : orderPageStatus
+                const pageImage = isInvoice ? invoiceImage : orderImage
+                const pageOrigin = isInvoice ? invoicePageOrigin : orderPageOrigin
+                const pageDocId = isInvoice ? invoiceDocId : orderDocId
+                const previewErr = isInvoice ? invoicePreviewErr : orderPreviewErr
+                const previewLoading = isInvoice ? invoicePreviewLoading : orderPreviewLoading
+                const pageLang = isInvoice ? invoiceLang : orderLang
+                const setPageLang = isInvoice ? setInvoiceLang : setOrderLang
+                const markEdited = () => {
+                  if (isInvoice) setInvoiceEdited(true)
+                  else setOrderEdited(true)
+                }
+                return (
                 <section className="panel sheet" key={title}>
-                  <h2>{title}</h2>
+                  <div className="flex">
+                    <h2>{title}</h2>
+                    <span className="stamp">{pageStatus}</span>
+                  </div>
+                  {previewLoading ? (
+                    <div className="drop" style={{ marginTop: 10 }} role="status">
+                      <RefreshCw size={22} />
+                      <span>Loading private preview…</span>
+                    </div>
+                  ) : pageImage ? (
+                    <details open style={{ marginTop: 10 }}>
+                      <summary>Source image</summary>
+                      <img
+                        src={pageImage}
+                        alt={`${title} source`}
+                        onError={() => {
+                          if (isInvoice) {
+                            setInvoiceImage('')
+                            setInvoicePreviewErr('Preview link expired or could not load. Retry preview.')
+                          } else {
+                            setOrderImage('')
+                            setOrderPreviewErr('Preview link expired or could not load. Retry preview.')
+                          }
+                        }}
+                      />
+                    </details>
+                  ) : previewErr ? (
+                    <div className="drop" style={{ marginTop: 10, borderColor: '#c97a63', color: '#8f2d18' }} role="alert">
+                      <ScanLine size={24} />
+                      <span>{previewErr}</span>
+                      {pageDocId && (
+                        <button
+                          type="button"
+                          className="outline"
+                          style={{ marginTop: 6, padding: '5px 10px', fontSize: 12 }}
+                          onClick={() => {
+                            void loadSheetPreview(isInvoice, pageDocId, pageOrigin, draftEpochRef.current)
+                          }}
+                        >
+                          Retry preview
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="drop" style={{ marginTop: 10 }}>
+                      <ScanLine size={28} />
+                      <span>Upload a WhatsApp image, use camera, or enter rows below.</span>
+                    </div>
+                  )}
+                  <div className="tools">
+                    {[false, true].map((camera) => (
+                      <label key={String(camera)} className="outline file">
+                        {camera ? <Camera size={15} /> : <Upload size={15} />}
+                        {camera ? 'Camera' : 'Upload'}
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png"
+                          aria-label={`${title} ${camera ? 'camera' : 'upload'}`}
+                          capture={camera ? 'environment' : undefined}
+                          disabled={busy}
+                          onChange={(e) => {
+                            const file = e.target.files?.[0]
+                            e.target.value = ''
+                            if (file) void handleSheetFile(isInvoice, file)
+                          }}
+                        />
+                      </label>
+                    ))}
+                    {pageImage && (
+                      <>
+                        <select
+                          aria-label={`${title} language`}
+                          value={pageLang}
+                          onChange={(e) => setPageLang(e.target.value)}
+                        >
+                          <option value="indic">Auto · Indic</option>
+                          <option value="mr-IN">Marathi</option>
+                          <option value="hi-IN">Hindi</option>
+                          <option value="en-IN">English</option>
+                        </select>
+                        <button
+                          type="button"
+                          className="primary"
+                          style={{ padding: '7px 12px', fontSize: 13 }}
+                          disabled={busy}
+                          onClick={() => void extractSheet(isInvoice)}
+                        >
+                          <ScanLine size={14} />{' '}
+                          {providerMode === 'live'
+                            ? `Read ${title.toLowerCase()}`
+                            : `Read ${title.toLowerCase()} (simulated)`}
+                        </button>
+                      </>
+                    )}
+                  </div>
                   <div className="fields">
                     <label>
                       {title} number
@@ -1040,6 +1673,7 @@ export function MerchantDashboard({
                         value={draft.reference}
                         onChange={(e) => {
                           setter({ ...draft, reference: e.target.value })
+                          markEdited()
                           clearConsents(false)
                         }}
                       />
@@ -1051,6 +1685,7 @@ export function MerchantDashboard({
                         inputMode="decimal"
                         onChange={(e) => {
                           setter({ ...draft, total: e.target.value })
+                          markEdited()
                           clearConsents(false)
                         }}
                       />
@@ -1058,6 +1693,12 @@ export function MerchantDashboard({
                   </div>
                   {draft.rows.map((r, j) => (
                     <div className="paper-row" key={j}>
+                      <small>
+                        {r.source.trim() || `Manual row ${j + 1}`}
+                        {r.size ? ` · printed size: ${r.size}` : ''}
+                        {(r.unresolved || r.sku < 0 || !r.qty.trim() || !r.rate.trim()) &&
+                          ' · verify field'}
+                      </small>
                       <div className="row-fields">
                         <label>
                           Pack
@@ -1068,7 +1709,9 @@ export function MerchantDashboard({
                               setter({
                                 ...draft,
                                 rows: draft.rows.map((x, k) =>
-                                  k === j ? { ...x, sku: Number(e.target.value) } : x,
+                                  k === j
+                                    ? { ...x, sku: Number(e.target.value), unresolved: false }
+                                    : x,
                                 ),
                               })
                               if (isInvoice) {
@@ -1079,6 +1722,7 @@ export function MerchantDashboard({
                                   return next
                                 })
                               }
+                              markEdited()
                               clearConsents(false)
                             }}
                           >
@@ -1111,6 +1755,7 @@ export function MerchantDashboard({
                                   return next
                                 })
                               }
+                              markEdited()
                               clearConsents(false)
                             }}
                           />
@@ -1128,6 +1773,7 @@ export function MerchantDashboard({
                                   k === j ? { ...x, rate: e.target.value } : x,
                                 ),
                               })
+                              markEdited()
                               clearConsents(false)
                             }}
                           />
@@ -1144,6 +1790,7 @@ export function MerchantDashboard({
                               setCounts((prev) => prev.filter((_, k) => k !== j))
                               setSubApproved({})
                             }
+                            markEdited()
                             clearConsents(false)
                           }}
                         >
@@ -1157,16 +1804,18 @@ export function MerchantDashboard({
                     onClick={() => {
                       setter({
                         ...draft,
-                        rows: [...draft.rows, { source: '', sku: -1, qty: '', rate: '' }],
+                        rows: [...draft.rows, { source: '', size: '', sku: -1, qty: '', rate: '', unresolved: true }],
                       })
                       if (isInvoice) setCounts((prev) => [...prev, ''])
+                      markEdited()
                       clearConsents(false)
                     }}
                   >
                     <Plus size={15} /> Add row
                   </button>
                 </section>
-              ))}
+                )
+              })}
             </div>
 
             <section className="panel summary">
@@ -1316,6 +1965,51 @@ export function MerchantDashboard({
                 <h2>No supplier records yet</h2>
                 <p>Confirm a delivery in Check delivery to record invoices and claims.</p>
               </div>
+            )}
+            {data.invoices.length > 0 && (
+              <section className="panel" style={{ marginBottom: 16 }}>
+                <h2 style={{ fontSize: 22 }}>Invoices &amp; new bills (separate from claims)</h2>
+                <div
+                  tabIndex={0}
+                  role="region"
+                  aria-labelledby="merchant-inv-caption"
+                  className="table-wrapper"
+                >
+                  <table>
+                    <caption id="merchant-inv-caption">
+                      Newly billed wholesale totals are tracked separately from resolved shortage claims.
+                    </caption>
+                    <thead>
+                      <tr>
+                        <th>Supplier</th>
+                        <th>PO → Invoice</th>
+                        <th>Status</th>
+                        <th>Total</th>
+                        <th>Newly billed</th>
+                        <th>Sharing</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.invoices.map((inv) => (
+                        <tr key={inv.id}>
+                          <th>{inv.supplier_name}</th>
+                          <td data-label="PO → Invoice">
+                            {inv.po_number} → {inv.invoice_number}
+                          </td>
+                          <td data-label="Status">{inv.status}</td>
+                          <td data-label="Total">{formatPaise(inv.total_paise)}</td>
+                          <td data-label="Newly billed">
+                            <strong>{formatPaise(inv.newly_billed_paise)}</strong>
+                          </td>
+                          <td data-label="Sharing">
+                            {inv.shared_with_supplier ? 'Shared' : 'Private'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
             )}
             <div className="conn-stack">
               {data.claims.map((claim) => (
@@ -1618,7 +2312,12 @@ function ClaimCard({
           </small>
         </div>
         <span className={`conn-chip ${claim.status === 'closed' ? 'ok' : 'warn'}`}>
-          {claim.status} · {formatPaise(claim.value_due_paise)}
+          {claim.status} ·{' '}
+          {claim.status === 'closed' && claim.allocations.length > 0
+            ? `Resolved ${formatPaise(
+                claim.allocations.reduce((sum, a) => sum + a.allocated_qty, 0) * claim.unit_rate_paise,
+              )} (${claim.allocations.reduce((sum, a) => sum + a.allocated_qty, 0)} replaced)`
+            : formatPaise(claim.value_due_paise)}
         </span>
       </div>
 
@@ -1875,7 +2574,7 @@ function SlotEditor({
     <div className="conn-inline-form" style={{ borderTop: '1px solid var(--line)', paddingTop: 12 }}>
       <div style={{ flex: 1 }}>
         <b>
-          {slot.window_label} · {slot.slot_date}
+          {slot.window_label} · {formatIstDate(slot.slot_date)} IST
         </b>
         <small>
           Active orders: {slot.reserved_count} + seed peers: {slot.seed_peer_count} (min cap{' '}

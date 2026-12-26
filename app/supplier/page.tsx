@@ -56,6 +56,7 @@ export default async function SupplierPage({
   const data = await getSupplierWorkspaceData(auth.ctx.supabase, workspace)
   return (
     <SupplierDashboard
+      key={workspace.organization_id}
       displayName={auth.ctx.profile.display_name}
       workspaces={auth.ctx.workspaces}
       initialData={data}

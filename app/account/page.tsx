@@ -22,19 +22,21 @@ export default async function AccountPage() {
         workspaces={workspaces}
         displayName={profile.display_name}
       />
-      <main className="container" style={{ maxWidth: 820, paddingTop: 28 }}>
-        <div className="conn-header-band">
+      <main className="container sam-page" style={{ maxWidth: 840 }}>
+        <div className="sam-card-head">
           <div>
-            <div className="eyebrow">ACCOUNT &amp; ACCESS</div>
-            <h1>{profile.display_name}</h1>
+            <span className="sam-eyebrow">ACCOUNT &amp; ACCESS</span>
+            <h1 style={{ fontFamily: 'var(--sam-font-display)', fontSize: 'var(--sam-text-3xl)', color: 'var(--sam-forest)' }}>
+              {profile.display_name}
+            </h1>
             <p>
               {user.email} ·{' '}
               {user.email_confirmed_at ? 'Email verified' : 'Email verification pending'}
             </p>
           </div>
-          <div className="conn-chip-row">
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             <form action={signOutAction} style={{ width: 'auto', margin: 0, padding: 0, background: 'none', boxShadow: 'none' }}>
-              <button type="submit" className="outline">
+              <button type="submit" className="sam-btn-secondary">
                 <LogOut size={15} /> Sign out
               </button>
             </form>
@@ -46,64 +48,64 @@ export default async function AccountPage() {
           </div>
         </div>
 
-        <section className="panel" style={{ marginBottom: 18 }}>
-          <div className="conn-card-head">
-            <h2 style={{ fontSize: 24, display: 'flex', alignItems: 'center', gap: 8 }}>
-              <ShieldCheck size={20} /> Verified memberships
+        <section className="sam-card">
+          <div className="sam-card-head">
+            <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <ShieldCheck size={20} /> Verified memberships &amp; capabilities
             </h2>
-            <Link href="/onboarding" className="outline" style={{ textDecoration: 'none' }}>
+            <Link href="/onboarding" className="sam-btn-secondary">
               Create new business
             </Link>
           </div>
-          <p style={{ marginBottom: 14 }}>
-            Your business permissions are loaded directly from Postgres memberships, never from
-            browser storage or editable signup metadata.
+          <p style={{ fontSize: 14 }}>
+            Your business permissions and capabilities are loaded directly from Postgres
+            memberships, never from browser storage or editable signup metadata.
           </p>
-          <div className="conn-stack">
-            <div className="ticket" style={{ borderTop: '1px solid var(--line)', paddingTop: 12 }}>
-              <div className="conn-card-head">
-                <div>
-                  <b>Buyer profile</b>
-                  <small>Personal shopping workspace · browse availability &amp; own orders</small>
-                </div>
+          <div>
+            <div className="sam-row">
+              <div>
+                <b style={{ display: 'block', color: 'var(--sam-forest)' }}>Personal workspace</b>
+                <small>Private shopping, enquiries &amp; service bookings · always separated from business funds</small>
+              </div>
+              <div style={{ display: 'flex', gap: 10 }}>
+                <Link href="/home" className="conn-link">
+                  Home <ArrowRight size={14} />
+                </Link>
                 <Link href="/market" className="conn-link">
-                  Open market <ArrowRight size={14} />
+                  Market <ArrowRight size={14} />
                 </Link>
               </div>
             </div>
             {workspaces.map((w) => (
-              <div
-                key={w.organization_id}
-                className="ticket"
-                style={{ borderTop: '1px solid var(--line)', paddingTop: 12 }}
-              >
-                <div className="conn-card-head">
-                  <div>
-                    <b>{w.name}</b>
-                    <small>
-                      {w.kind === 'shop' ? 'Neighbourhood shop' : 'Supplier / wholesaler'} ·{' '}
-                      {w.locality} · role: <strong>{w.role}</strong>
-                    </small>
-                  </div>
-                  <Link
-                    href={
-                      w.kind === 'shop'
-                        ? `/merchant?org=${encodeURIComponent(w.organization_id)}`
-                        : `/supplier?org=${encodeURIComponent(w.organization_id)}`
-                    }
-                    className="conn-link"
-                  >
-                    Open workspace <ArrowRight size={14} />
-                  </Link>
+              <div key={w.organization_id} className="sam-row">
+                <div>
+                  <b style={{ display: 'block', color: 'var(--sam-forest)' }}>{w.name}</b>
+                  <small>
+                    {w.kind === 'shop' ? 'Business' : 'Supplier / wholesaler'} · {w.locality} · role:{' '}
+                    <strong>{w.role}</strong> · capabilities:{' '}
+                    {(w.capabilities ?? [w.kind === 'shop' ? 'sell_retail' : 'sell_wholesale'])
+                      .map((c) => c.replaceAll('_', ' '))
+                      .join(', ')}
+                  </small>
                 </div>
+                <Link
+                  href={
+                    w.kind === 'shop'
+                      ? `/merchant?org=${encodeURIComponent(w.organization_id)}`
+                      : `/supplier?org=${encodeURIComponent(w.organization_id)}`
+                  }
+                  className="conn-link"
+                >
+                  Open workspace <ArrowRight size={14} />
+                </Link>
               </div>
             ))}
           </div>
         </section>
 
-        <section className="panel">
-          <h2 style={{ fontSize: 22 }}>Sample mode</h2>
-          <p style={{ margin: '8px 0 12px' }}>
+        <section className="sam-card">
+          <h2>Separate offline sample mode</h2>
+          <p style={{ fontSize: 14 }}>
             The offline localStorage demo remains completely separate and never imports stock into
             Postgres.
           </p>

@@ -6,17 +6,25 @@ import {
   ArrowUpRight,
   Bike,
   Check,
+  CircleStop,
+  Mic,
   Minus,
   Plus,
   RefreshCw,
+  Send,
   ShoppingBasket,
+  Volume2,
   X,
 } from 'lucide-react'
+import { MAX_CHECKOUT_LINES, MAX_CHECKOUT_QTY, MAX_ENQUIRY_QTY } from '../../lib/checkout-limits'
 import Produce from '../produce'
 import { ConnectedShell } from './connected-shell'
-import { examples, sample } from '../../lib/demo'
+import { readback } from '../../lib/demo'
 import { formatPaise } from '../../lib/config'
+import { formatIstDate, PILOT_TIMEZONE } from '../../lib/timezone'
+import { PHASE4_EXAMPLES } from '../../lib/simulated-sarvam'
 import { usePrivateRealtimeSync } from '../../lib/supabase/realtime'
+import type { Draft, Lang } from '../../lib/market'
 import type {
   BuyerOrderDTO,
   CatalogVariantDTO,
@@ -30,11 +38,24 @@ type Props = {
   userId: string
   displayName: string
   emailVerified: boolean
+  providerMode: 'simulated' | 'live'
   workspaces: WorkspaceDTO[]
   initialVariants: CatalogVariantDTO[]
   initialOffers: PublicOfferDTO[]
   initialOrders: BuyerOrderDTO[]
+  initialAsk?: string
 }
+
+type ProposalState = {
+  draft: Draft
+  excludedSkus: number[]
+  unsupportedItems: string[]
+  ambiguousSkus: number[]
+  supported: boolean
+  providerMode: 'simulated' | 'live'
+  providerLabel: string
+}
+
 
 function makeKey(prefix: string) {
   return `${prefix}-${crypto.randomUUID()}`
@@ -44,10 +65,12 @@ export function BuyerDashboard({
   userId,
   displayName,
   emailVerified,
+  providerMode,
   workspaces,
   initialVariants,
   initialOffers,
   initialOrders,
+  initialAsk = '',
 }: Props) {
   const [variants, setVariants] = useState(initialVariants)
   const [offers, setOffers] = useState(initialOffers)
@@ -57,8 +80,21 @@ export function BuyerDashboard({
   const [quotes, setQuotes] = useState<QuoteDTO[]>([])
   const [selectedShop, setSelectedShop] = useState<string>('')
   const [selectedShopAlert, setSelectedShopAlert] = useState('')
+  const [newlyEligibleShops, setNewlyEligibleShops] = useState<{ id: string; name: string }[]>([])
   const [buyerNote, setBuyerNote] = useState('')
-  const [suggestion, setSuggestion] = useState<{ language: string; question: string } | null>(null)
+
+  // Phase 4A voice / meal request & editable proposal review state
+  const [assistLang, setAssistLang] = useState<Lang>('mr-IN')
+  const [assistInput, setAssistInput] = useState(initialAsk)
+  const [assistBusy, setAssistBusy] = useState(false)
+  const [readbackBusy, setReadbackBusy] = useState(false)
+  const [assistError, setAssistError] = useState('')
+  const [proposal, setProposal] = useState<ProposalState | null>(null)
+  const [excludedSkus, setExcludedSkus] = useState<number[]>([])
+  const [readbackSummary, setReadbackSummary] = useState<{ text: string; label: string } | null>(null)
+  const [recording, setRecording] = useState(false)
+  const recRef = useRef<MediaRecorder | null>(null)
+
   const [quoting, setQuoting] = useState(false)
   const [quoteStale, setQuoteStale] = useState(false)
   const [quoteEpoch, setQuoteEpoch] = useState(0)
@@ -68,11 +104,67 @@ export function BuyerDashboard({
 
   const pendingPlaceRef = useRef<{ sig: string; key: string } | null>(null)
   const quoteReqIdRef = useRef(0)
+  const readbackReqIdRef = useRef(0)
+  const readbackBusyIdRef = useRef<number | null>(null)
+  const readbackAbortRef = useRef<AbortController | null>(null)
+  const activeAudioRef = useRef<HTMLAudioElement | null>(null)
   const selectedShopRef = useRef('')
+  const initializedSigRef = useRef('')
+  const prevEligibilityRef = useRef<{ sig: string; map: Map<string, boolean> }>({
+    sig: '',
+    map: new Map(),
+  })
+
+  const invalidateSummary = useCallback(() => {
+    readbackReqIdRef.current += 1
+    if (readbackAbortRef.current) {
+      readbackAbortRef.current.abort()
+      readbackAbortRef.current = null
+    }
+    if (readbackBusyIdRef.current !== null) {
+      readbackBusyIdRef.current = null
+      setReadbackBusy(false)
+    }
+    if (activeAudioRef.current) {
+      activeAudioRef.current.pause()
+      activeAudioRef.current.currentTime = 0
+      activeAudioRef.current = null
+    }
+    setReadbackSummary(null)
+  }, [])
 
   useEffect(() => {
     selectedShopRef.current = selectedShop
   }, [selectedShop])
+
+  useEffect(
+    () => () => {
+      const r = recRef.current
+      if (r) {
+        r.onstop = null
+        r.stream.getTracks().forEach((t) => t.stop())
+      }
+      readbackReqIdRef.current += 1
+      if (readbackAbortRef.current) {
+        readbackAbortRef.current.abort()
+        readbackAbortRef.current = null
+      }
+      if (activeAudioRef.current) {
+        activeAudioRef.current.pause()
+        activeAudioRef.current = null
+      }
+    },
+    [],
+  )
+
+  const variantLabel = useCallback(
+    (sku: number) => {
+      const v = variants.find((x) => x.sku === sku)
+      if (!v) return `SKU ${sku}`
+      return `${v.name_en} (${v.unit_label})`
+    },
+    [variants],
+  )
 
   const refreshState = useCallback(async () => {
     try {
@@ -82,7 +174,6 @@ export function BuyerDashboard({
       setVariants(data.variants)
       setOffers(data.offers)
       setOrders(data.orders)
-      // Always trigger a fresh quote check after any state refresh (including slot close/reopen!)
       setQuoteStale(true)
       setQuoteEpoch((e) => e + 1)
     } catch {
@@ -108,15 +199,20 @@ export function BuyerDashboard({
     [basket],
   )
   const totalCount = items.reduce((n, x) => n + x.qty, 0)
+  const basketSig = useMemo(() => `${mode}:${JSON.stringify(items)}`, [mode, items])
 
   const fetchQuotes = useCallback(
     async (currentItems: { sku: number; qty: number }[], currentMode: FulfilmentMode) => {
       const reqId = ++quoteReqIdRef.current
-      if (!currentItems.length) {
+      const sig = `${currentMode}:${JSON.stringify(currentItems)}`
+      if (!currentItems.length || currentItems.length > MAX_CHECKOUT_LINES || currentItems.some(i => i.qty > MAX_CHECKOUT_QTY)) {
         setQuotes([])
         setQuoteStale(false)
         setQuoting(false)
         setSelectedShopAlert('')
+        setNewlyEligibleShops([])
+        initializedSigRef.current = ''
+        prevEligibilityRef.current = { sig, map: new Map() }
         return
       }
       setQuoting(true)
@@ -129,7 +225,6 @@ export function BuyerDashboard({
           cache: 'no-store',
         })
         const data = await res.json()
-        // Ignore superseded out-of-order responses
         if (reqId !== quoteReqIdRef.current) return
         if (!res.ok) throw new Error(data.error || 'Could not compute quotes.')
 
@@ -137,9 +232,45 @@ export function BuyerDashboard({
         setQuotes(freshQuotes)
         setQuoteStale(false)
 
-        // Do NOT silently fall back to a different seller if the buyer's chosen shop turned ineligible
+        // Stage 4C + Recheck Finding 2:
+        // On the FIRST quote for a new basket+mode signature, pin the initial displayed
+        // eligible shop so subsequent replenishment NEVER silently switches the seller.
+        const isFirstForBasket = initializedSigRef.current !== sig
+        if (isFirstForBasket) {
+          initializedSigRef.current = sig
+          if (!selectedShopRef.current) {
+            const firstEligible = freshQuotes.find((q) => q.eligible)
+            if (firstEligible) {
+              setSelectedShop(firstEligible.shop_org_id)
+              selectedShopRef.current = firstEligible.shop_org_id
+            }
+          }
+        }
+
+        // Detect shops that just became eligible for the EXACT SAME basket
+        const prev = prevEligibilityRef.current
+        const nextMap = new Map<string, boolean>()
+        const recovered: { id: string; name: string }[] = []
+        for (const q of freshQuotes) {
+          nextMap.set(q.shop_org_id, q.eligible)
+          if (prev.sig === sig && prev.map.get(q.shop_org_id) === false && q.eligible) {
+            recovered.push({ id: q.shop_org_id, name: q.shop_name })
+          }
+        }
+        prevEligibilityRef.current = { sig, map: nextMap }
+        if (recovered.length > 0) {
+          setNewlyEligibleShops(recovered)
+        } else if (prev.sig !== sig) {
+          setNewlyEligibleShops([])
+        } else {
+          setNewlyEligibleShops((cur) =>
+            cur.filter((s) => freshQuotes.some((q) => q.shop_org_id === s.id && q.eligible)),
+          )
+        }
+
+        // Do NOT silently fall back to a different seller if the buyer's chosen/pinned shop turned ineligible
         const chosenId = selectedShopRef.current
-        if (chosenId) {
+        if (chosenId && !isFirstForBasket) {
           const updatedChosen = freshQuotes.find((q) => q.shop_org_id === chosenId)
           if (!updatedChosen || !updatedChosen.eligible) {
             setSelectedShopAlert(
@@ -150,6 +281,7 @@ export function BuyerDashboard({
               }). Confirm another shop before ordering.`,
             )
             setSelectedShop('')
+            selectedShopRef.current = ''
             pendingPlaceRef.current = null
           } else {
             setSelectedShopAlert('')
@@ -166,33 +298,241 @@ export function BuyerDashboard({
     [],
   )
 
-  // Re-quote whenever basket, mode, offer version, or any realtime/focus/reconnect refresh completes
   const offersVersion = offers.reduce((sum, o) => sum + o.version, 0)
   useEffect(() => {
     void fetchQuotes(items, mode)
   }, [items, mode, offersVersion, quoteEpoch, fetchQuotes])
 
-  // Clear silent fallback: if user had chosen a shop and it became ineligible, selected stays null until re-chosen!
+  // NEVER fall back implicitly to quotes[0] when selectedShop is empty (Finding 2)
   const selected = useMemo(() => {
-    if (selectedShop) {
-      return quotes.find((q) => q.eligible && q.shop_org_id === selectedShop) ?? null
-    }
-    if (selectedShopAlert) return null
-    return quotes.find((q) => q.eligible) ?? null
-  }, [quotes, selectedShop, selectedShopAlert])
+    if (!selectedShop) return null
+    return quotes.find((q) => q.eligible && q.shop_org_id === selectedShop) ?? null
+  }, [quotes, selectedShop])
 
   function updateQty(sku: number, qty: number) {
+    if (qty > 0 && !basket[sku] && items.length >= MAX_CHECKOUT_LINES) {
+      setError('Use up to 20 different packs per order.')
+      return
+    }
     pendingPlaceRef.current = null
+    invalidateSummary()
+    setSelectedShop('')
+    selectedShopRef.current = ''
+    initializedSigRef.current = ''
     setSelectedShopAlert('')
+    setNewlyEligibleShops([])
     setError('')
     setNotice('')
     setQuoteStale(true)
     setBasket((prev) => {
       const next = { ...prev }
       if (qty <= 0) delete next[sku]
-      else next[sku] = Math.min(20, qty)
+      else next[sku] = qty
       return next
     })
+  }
+
+  async function submitAssist(textToSend: string, explicitLang?: Lang) {
+    const clean = textToSend.trim()
+    if (!clean) return
+    const targetLang = explicitLang ?? assistLang
+    setAssistBusy(true)
+    setAssistError('')
+    invalidateSummary()
+    try {
+      const previousDraft: Draft | null = proposal
+        ? proposal.draft
+        : items.length
+          ? { language: targetLang, question: '', items }
+          : null
+      const res = await fetch('/api/buyer/assist', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'interpret',
+          text: clean,
+          lang: targetLang,
+          previous: previousDraft,
+          excludedSkus,
+        }),
+      })
+      const json = await res.json()
+      if (!res.ok) throw new Error(json.error || 'Could not process request.')
+      const nextExcluded: number[] = Array.isArray(json.excludedSkus) ? json.excludedSkus : excludedSkus
+      setExcludedSkus(nextExcluded)
+      setAssistLang(json.draft.language)
+      setProposal({
+        draft: json.draft,
+        excludedSkus: nextExcluded,
+        unsupportedItems: json.unsupportedItems ?? [],
+        ambiguousSkus: json.ambiguousSkus ?? [],
+        supported: Boolean(json.supported),
+        providerMode: json.providerMode ?? providerMode,
+        providerLabel: json.providerLabel ?? 'Simulated provider',
+      })
+      setAssistInput('')
+    } catch (e) {
+      setAssistError(
+        e instanceof Error
+          ? e.message
+          : 'Assistant request failed. You can still build or edit your basket manually.',
+      )
+    } finally {
+      setAssistBusy(false)
+    }
+  }
+
+  function handleMic() {
+    if (recording) {
+      recRef.current?.stop()
+      return
+    }
+    if (providerMode !== 'live') {
+      setAssistError(
+        'Simulated mode · Live microphone transcription is disabled (zero credits). Tap a Marathi, Hindi or English prompt below, or type your request.',
+      )
+      return
+    }
+    void (async () => {
+      setAssistBusy(true)
+      setAssistError('')
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+        try {
+          const recorder = new MediaRecorder(stream)
+          recRef.current = recorder
+          const chunks: Blob[] = []
+          recorder.ondataavailable = (e) => chunks.push(e.data)
+          recorder.onstop = () => {
+            stream.getTracks().forEach((t) => t.stop())
+            setRecording(false)
+            void (async () => {
+              setAssistBusy(true)
+              try {
+                const form = new FormData()
+                const mime = recorder.mimeType.split(';')[0] || 'audio/webm'
+                form.append('clip', new Blob(chunks, { type: mime }), `request.${mime.split('/')[1] || 'webm'}`)
+                const res = await fetch('/api/buyer/assist', { method: 'POST', body: form })
+                const json = await res.json()
+                if (!res.ok) throw new Error(json.error || 'Could not transcribe audio.')
+                setAssistInput(json.text)
+              } catch (e) {
+                setAssistError(e instanceof Error ? e.message : 'Transcription failed.')
+              } finally {
+                setAssistBusy(false)
+              }
+            })()
+          }
+          recorder.start()
+          setRecording(true)
+          setTimeout(() => {
+            if (recorder.state === 'recording') recorder.stop()
+          }, 22_000)
+        } catch (e) {
+          stream.getTracks().forEach((t) => t.stop())
+          throw e
+        }
+      } catch (e) {
+        setAssistError(e instanceof Error ? e.message : 'Microphone unavailable. Type your request instead.')
+      } finally {
+        setAssistBusy(false)
+      }
+    })()
+  }
+
+  async function handleReadAloud() {
+    if (!proposal) return
+    invalidateSummary()
+    const reqId = readbackReqIdRef.current
+    const controller = new AbortController()
+    readbackAbortRef.current = controller
+    readbackBusyIdRef.current = reqId
+    setReadbackBusy(true)
+    setAssistError('')
+    try {
+      const proposedBasket = Object.fromEntries(proposal.draft.items.map((x) => [x.sku, x.qty]))
+      const summary = readback(proposedBasket, proposal.draft, variants)
+      const res = await fetch('/api/buyer/assist', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          action: 'speak',
+          lang: proposal.draft.language,
+          text: summary,
+        }),
+      })
+      const json = await res.json()
+      // Drop late response if the proposal/basket changed while fetching! (Finding 6)
+      if (reqId !== readbackReqIdRef.current) return
+      if (!res.ok) throw new Error(json.error || 'Could not play summary.')
+      if (json.audio) {
+        const audio = new Audio('data:audio/wav;base64,' + json.audio)
+        activeAudioRef.current = audio
+        await audio.play()
+        if (reqId !== readbackReqIdRef.current) {
+          audio.pause()
+          audio.currentTime = 0
+          if (activeAudioRef.current === audio) activeAudioRef.current = null
+          return
+        }
+      }
+      setReadbackSummary({
+        text: summary,
+        label: json.providerLabel ?? 'Summary ready',
+      })
+    } catch (e) {
+      if (reqId !== readbackReqIdRef.current) return
+      if (e instanceof Error && e.name === 'AbortError') return
+      setAssistError(e instanceof Error ? e.message : 'Read-aloud unavailable.')
+    } finally {
+      if (readbackAbortRef.current === controller) readbackAbortRef.current = null
+      if (readbackBusyIdRef.current === reqId) {
+        readbackBusyIdRef.current = null
+        setReadbackBusy(false)
+      }
+    }
+  }
+
+  function updateProposalQty(sku: number, qty: number) {
+    invalidateSummary()
+    setProposal((prev) => {
+      if (!prev) return null
+      const nextItems =
+        qty <= 0
+          ? prev.draft.items.filter((x) => x.sku !== sku)
+          : prev.draft.items.some((x) => x.sku === sku)
+            ? prev.draft.items.map((x) => (x.sku === sku ? { ...x, qty } : x))
+            : [...prev.draft.items, { sku, qty }]
+      return { ...prev, draft: { ...prev.draft, items: nextItems } }
+    })
+  }
+
+  function applyProposal() {
+    if (!proposal || !proposal.draft.items.length) return
+    if (proposal.draft.items.length > MAX_CHECKOUT_LINES) {
+      setAssistError('Keep up to 20 different packs in the basket.')
+      return
+    }
+    invalidateSummary()
+    const nextBasket = Object.fromEntries(
+      proposal.draft.items.map((x) => [x.sku, Math.max(1, x.qty)]),
+    )
+    const overLimit = proposal.draft.items.filter((x) => x.qty > MAX_CHECKOUT_QTY)
+    pendingPlaceRef.current = null
+    setSelectedShop('')
+    selectedShopRef.current = ''
+    initializedSigRef.current = ''
+    setSelectedShopAlert('')
+    setNewlyEligibleShops([])
+    setQuoteStale(true)
+    setBasket(nextBasket)
+    setNotice(
+      overLimit.length
+        ? `Kept full requested quantities (over ${MAX_CHECKOUT_QTY} per line). Use an availability enquiry on Explore instead of direct checkout.`
+        : `Applied ${proposal.draft.items.length} pack line(s) from review. Compare shops and confirm before ordering.`,
+    )
+    setProposal(null)
   }
 
   async function placeOrder() {
@@ -241,11 +581,16 @@ export function BuyerDashboard({
         throw new Error(data.error || 'Could not place order.')
       }
       pendingPlaceRef.current = null
+      invalidateSummary()
       setBasket({})
       setBuyerNote('')
       setSelectedShop('')
+      selectedShopRef.current = ''
+      initializedSigRef.current = ''
       setSelectedShopAlert('')
-      setSuggestion(null)
+      setNewlyEligibleShops([])
+      setProposal(null)
+      setExcludedSkus([])
       setNotice(
         `Order #${data.order.order_number} requested at ${selected.shop_name}. Stock is reserved only after acceptance.`,
       )
@@ -311,8 +656,9 @@ export function BuyerDashboard({
       <main className="container">
         <div className="topline">
           <span>
-            Signed in as {displayName} · Live Postgres catalogue ·{' '}
-            {emailVerified ? 'Email verified' : 'Email unverified'}
+            Signed in as {displayName} · Live Postgres ({PILOT_TIMEZONE}) ·{' '}
+            {emailVerified ? 'Email verified' : 'Email unverified'} ·{' '}
+            {providerMode === 'live' ? 'Sarvam live enabled' : 'Simulated assistant (0 credits)'}
           </span>
           <button onClick={() => void refreshState()} disabled={busy}>
             <RefreshCw size={13} /> Refresh
@@ -334,22 +680,80 @@ export function BuyerDashboard({
           <div>
             <section className="hero">
               <div className="copy">
-                <div className="eyebrow">CONNECTED MARKET · KOTHRUD, PUNE</div>
+                <div className="eyebrow">
+                  CONNECTED MARKET · KOTHRUD, PUNE ·{' '}
+                  {providerMode === 'live' ? 'LIVE SARVAM' : 'SIMULATED PROVIDER'}
+                </div>
                 <h1>What’s cooking?</h1>
-                <p>Compare live shop availability and server-verified prices.</p>
+                <p>Tell us the dish in Marathi, Hindi or English. Review before applying.</p>
               </div>
-              <div className="examples" style={{ marginTop: 18 }}>
-                {examples.map((ex, i) => (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  if (assistInput.trim()) void submitAssist(assistInput)
+                }}
+              >
+                <button
+                  type="button"
+                  className="mic"
+                  aria-label={recording ? 'Stop recording' : 'Speak your order'}
+                  disabled={assistBusy}
+                  onClick={handleMic}
+                >
+                  {recording ? <CircleStop /> : <Mic />}
+                </button>
+                <input
+                  aria-label="Describe a meal or correction"
+                  value={assistInput}
+                  disabled={assistBusy || recording}
+                  maxLength={450}
+                  onChange={(e) => setAssistInput(e.target.value)}
+                  placeholder={
+                    recording
+                      ? 'Listening… tap stop to review'
+                      : assistBusy
+                        ? 'Working…'
+                        : 'Speak or type in मराठी, हिंदी or English'
+                  }
+                />
+                <button
+                  type="submit"
+                  className="send"
+                  aria-label="Build basket"
+                  disabled={assistBusy || recording || !assistInput.trim()}
+                >
+                  <Send size={18} />
+                </button>
+              </form>
+              <div className="assist-meta-row">
+                <label className="assist-lang-label">
+                  Language
+                  <select
+                    aria-label="Request language"
+                    value={assistLang}
+                    onChange={(e) => setAssistLang(e.target.value as Lang)}
+                  >
+                    <option value="mr-IN">मराठी</option>
+                    <option value="hi-IN">हिन्दी</option>
+                    <option value="en-IN">English</option>
+                  </select>
+                </label>
+                <span className="conn-chip">
+                  {providerMode === 'live'
+                    ? 'Live Sarvam · review before applying'
+                    : 'Simulated provider · zero credits'}
+                </span>
+              </div>
+              <div className="examples" style={{ marginTop: 12 }}>
+                {PHASE4_EXAMPLES.map((ex) => (
                   <button
                     key={ex.label}
                     type="button"
+                    disabled={assistBusy || recording}
                     onClick={() => {
-                      const d = sample(i)
-                      setSuggestion({ language: d.language, question: d.question })
-                      setBasket(Object.fromEntries(d.items.map((x) => [x.sku, x.qty])))
-                      setSelectedShopAlert('')
-                      setQuoteStale(true)
-                      pendingPlaceRef.current = null
+                      setAssistLang(ex.language)
+                      setAssistInput(ex.text)
+                      void submitAssist(ex.text, ex.language)
                     }}
                   >
                     {ex.label}
@@ -357,24 +761,147 @@ export function BuyerDashboard({
                   </button>
                 ))}
               </div>
-              <small style={{ marginTop: 10 }}>
-                Fixture meal suggestions · Live Sarvam voice is disabled in this Phase 3 runtime
-              </small>
             </section>
 
-            {suggestion && (
-              <div className="notice flex" aria-live="polite">
-                <span lang={suggestion.language}>
-                  <strong>Fixture suggestion:</strong> {suggestion.question}
-                </span>
-                <button
-                  type="button"
-                  aria-label="Clear suggestion"
-                  onClick={() => setSuggestion(null)}
-                >
+            {assistError && (
+              <div className="notice flex" role="alert" style={{ background: '#fbe8e4', color: '#8f2d18' }}>
+                <span>{assistError}</span>
+                <button type="button" aria-label="Dismiss assistant error" onClick={() => setAssistError('')}>
                   <X size={16} />
                 </button>
               </div>
+            )}
+
+            {proposal && (
+              <section className="panel proposal-card" aria-live="polite" style={{ marginTop: 16 }}>
+                <div className="conn-card-head">
+                  <div>
+                    <div className="eyebrow">REVIEW PROPOSED BASKET</div>
+                    <h2 style={{ fontSize: 22, marginTop: 2 }}>Check before applying</h2>
+                  </div>
+                  <span className={`conn-chip ${proposal.supported ? 'ok' : 'warn'}`}>
+                    {proposal.providerLabel}
+                  </span>
+                </div>
+
+                <p lang={proposal.draft.language} style={{ color: 'var(--ink)', marginBottom: 10 }}>
+                  {proposal.draft.question}
+                </p>
+
+                {proposal.excludedSkus.length > 0 && (
+                  <div className="conn-chip-row" style={{ marginBottom: 10 }}>
+                    {proposal.excludedSkus.map((sku) => (
+                      <span className="conn-chip warn" key={sku}>
+                        Excluded: {variantLabel(sku)}
+                        <button
+                          type="button"
+                          aria-label={`Allow ${variants.find((v) => v.sku === sku)?.name_en ?? sku}`}
+                          onClick={() => {
+                            invalidateSummary()
+                            setExcludedSkus((cur) => cur.filter((x) => x !== sku))
+                            setProposal((p) =>
+                              p ? { ...p, excludedSkus: p.excludedSkus.filter((x) => x !== sku) } : null,
+                            )
+                          }}
+                        >
+                          <X size={12} />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {proposal.unsupportedItems.length > 0 && (
+                  <p className="auth-error" style={{ fontSize: 13, marginBottom: 10 }}>
+                    Unsupported in catalogue: {proposal.unsupportedItems.join(', ')}.
+                  </p>
+                )}
+
+                {proposal.ambiguousSkus.length > 0 && (
+                  <div className="attention" style={{ marginBottom: 10 }}>
+                    <b>Confirm pack size first</b>
+                    <p>
+                      Loose produce counts are never silently converted into packs:{' '}
+                      {proposal.ambiguousSkus.map(variantLabel).join(', ')}.
+                    </p>
+                  </div>
+                )}
+
+                {proposal.draft.items.length > 0 ? (
+                  <div className="proposal-list">
+                    {proposal.draft.items.map((it) => (
+                      <div className="line" key={it.sku}>
+                        <div>
+                          <b>{variants.find((v) => v.sku === it.sku)?.name_en ?? `SKU ${it.sku}`}</b>
+                          <small>{variants.find((v) => v.sku === it.sku)?.unit_label}</small>
+                        </div>
+                        <div className="step">
+                          <button
+                            type="button"
+                            aria-label={`Proposal remove ${variants.find((v) => v.sku === it.sku)?.name_en ?? it.sku}`}
+                            onClick={() => updateProposalQty(it.sku, it.qty - 1)}
+                          >
+                            <Minus size={14} />
+                          </button>
+                          <b>{it.qty}</b>
+                          <button
+                            type="button"
+                            aria-label={`Proposal add ${variants.find((v) => v.sku === it.sku)?.name_en ?? it.sku}`}
+                            disabled={it.qty >= MAX_ENQUIRY_QTY}
+                            onClick={() => updateProposalQty(it.sku, it.qty + 1)}
+                          >
+                            <Plus size={14} />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p style={{ fontSize: 13, marginBottom: 10 }}>
+                    No packs proposed. Try a correction or add items directly from the catalogue below.
+                  </p>
+                )}
+
+                {readbackSummary && (
+                  <div className="notice" style={{ marginTop: 10, marginBottom: 10 }}>
+                    <div>
+                      <small>{readbackSummary.label}</small>
+                      <span lang={proposal.draft.language}>{readbackSummary.text}</span>
+                    </div>
+                  </div>
+                )}
+
+                <div className="conn-chip-row" style={{ marginTop: 12 }}>
+                  <button
+                    type="button"
+                    className="primary"
+                    disabled={!proposal.draft.items.length}
+                    onClick={applyProposal}
+                  >
+                    <Check size={16} /> Apply proposed basket
+                  </button>
+                  <button
+                    type="button"
+                    className="outline"
+                    disabled={readbackBusy}
+                    aria-label="Play spoken summary"
+                    onClick={() => void handleReadAloud()}
+                  >
+                    <Volume2 size={16} /> {readbackBusy ? 'Reading…' : 'Read summary'}
+                  </button>
+                  <button
+                    type="button"
+                    className="outline"
+                    onClick={() => {
+                      invalidateSummary()
+                      setProposal(null)
+                      setExcludedSkus([])
+                    }}
+                  >
+                    Discard proposal
+                  </button>
+                </div>
+              </section>
             )}
 
             <div className="title">
@@ -382,7 +909,9 @@ export function BuyerDashboard({
               <small>Availability updates live (no raw stock exposed)</small>
             </div>
             <div className="tiles">
-              {variants.map((v) => {
+              {variants
+                .filter((v) => (v.item_kind ?? 'product') === 'product')
+                .map((v) => {
                 const skuOffers = offersBySku.get(v.sku) ?? []
                 const availableOffers = skuOffers.filter((o) => o.is_available && o.accepting_orders)
                 const minPrice = availableOffers.length
@@ -396,7 +925,7 @@ export function BuyerDashboard({
                 const qty = basket[v.sku] || 0
                 return (
                   <article key={v.sku}>
-                    <Produce i={v.sku} />
+                    <Produce i={v.sku} categorySlug={v.category_slug} itemKind={v.item_kind} />
                     <b>{v.name_en}</b>
                     <small>
                       {v.unit_label}{' '}
@@ -428,13 +957,24 @@ export function BuyerDashboard({
                         <button
                           type="button"
                           aria-label={`Add ${v.name_en}`}
-                          disabled={qty >= 20}
+                          disabled={qty >= MAX_CHECKOUT_QTY}
                           onClick={() => updateQty(v.sku, qty + 1)}
                         >
                           <Plus size={16} />
                         </button>
                       </div>
                     </div>
+                    {qty >= MAX_CHECKOUT_QTY && (
+                      <small style={{ marginTop: 4 }}>
+                        {qty} packs{' '}
+                        <a
+                          href={`/explore?q=${encodeURIComponent(v.name_en)}&sku=${v.sku}&qty=${qty}`}
+                          className="conn-link"
+                        >
+                          Send availability enquiry
+                        </a>
+                      </small>
+                    )}
                   </article>
                 )
               })}
@@ -474,7 +1014,7 @@ export function BuyerDashboard({
                       <p>{o.lines.map((l) => `${l.pack_name} × ${l.quantity}`).join(' · ')}</p>
                       <p>
                         {o.fulfilment_mode === 'pool'
-                          ? `Shared delivery ${o.delivery_window_label ?? ''}`
+                          ? `Shared delivery ${o.delivery_window_label ?? ''}${o.slot_date ? ` (${formatIstDate(o.slot_date)} IST)` : ''}`
                           : 'Pickup'}{' '}
                         · <strong>{formatPaise(o.total_paise)}</strong> (items{' '}
                         {formatPaise(o.subtotal_paise)} + fee {formatPaise(o.fee_paise)})
@@ -563,7 +1103,7 @@ export function BuyerDashboard({
               <div className="empty">
                 <ShoppingBasket size={54} strokeWidth={1.35} />
                 <h3>Ready when you are</h3>
-                <p>Choose a suggestion or add packs to get live server quotes.</p>
+                <p>Ask in Marathi, Hindi or English, or add packs to compare local shops.</p>
               </div>
             ) : (
               <>
@@ -591,7 +1131,7 @@ export function BuyerDashboard({
                         <button
                           type="button"
                           aria-label={`Increase ${v?.name_en ?? sku}`}
-                          disabled={qty >= 20}
+                          disabled={qty >= MAX_CHECKOUT_QTY}
                           onClick={() => updateQty(sku, qty + 1)}
                         >
                           <Plus size={14} />
@@ -601,13 +1141,27 @@ export function BuyerDashboard({
                   )
                 })}
 
+                {items.some(i => i.qty > MAX_CHECKOUT_QTY) && (
+                  <div role="status">
+                    <p>For more than 100 packs, check availability with a shop first.</p>
+                    {items.filter(i => i.qty > MAX_CHECKOUT_QTY).map(i => (
+                      <a className="conn-link" key={i.sku} href={`/explore?sku=${i.sku}&qty=${i.qty}`}>
+                        Enquire about {i.qty} × {variantLabel(i.sku)}
+                      </a>
+                    ))}
+                  </div>
+                )}
                 <div className="modes">
                   <button
                     type="button"
                     aria-pressed={mode === 'pool'}
                     onClick={() => {
                       setMode('pool')
+                      setSelectedShop('')
+                      selectedShopRef.current = ''
+                      initializedSigRef.current = ''
                       setSelectedShopAlert('')
+                      setNewlyEligibleShops([])
                       setQuoteStale(true)
                       pendingPlaceRef.current = null
                     }}
@@ -619,7 +1173,11 @@ export function BuyerDashboard({
                     aria-pressed={mode === 'pickup'}
                     onClick={() => {
                       setMode('pickup')
+                      setSelectedShop('')
+                      selectedShopRef.current = ''
+                      initializedSigRef.current = ''
                       setSelectedShopAlert('')
+                      setNewlyEligibleShops([])
                       setQuoteStale(true)
                       pendingPlaceRef.current = null
                     }}
@@ -635,10 +1193,36 @@ export function BuyerDashboard({
                   </p>
                 )}
 
+                {newlyEligibleShops.map((shop) => (
+                  <div
+                    key={`${basketSig}-${shop.id}`}
+                    className="auth-ok"
+                    role="status"
+                    aria-live="polite"
+                    style={{ marginBottom: 8, display: 'grid', gap: 6 }}
+                  >
+                    <span>
+                      <strong>{shop.name}</strong> — This shop can now fill your basket. Review the
+                      current quote before choosing it.
+                    </span>
+                    <button
+                      type="button"
+                      className="outline"
+                      style={{ justifySelf: 'start', padding: '5px 12px', fontSize: 12 }}
+                      onClick={() => {
+                        setSelectedShop(shop.id)
+                        setSelectedShopAlert('')
+                        setNewlyEligibleShops((cur) => cur.filter((x) => x.id !== shop.id))
+                        pendingPlaceRef.current = null
+                      }}
+                    >
+                      Select {shop.name}
+                    </button>
+                  </div>
+                ))}
+
                 {quotes.map((q) => {
-                  const missingNames = q.missing_skus
-                    .map((s) => variants.find((v) => v.sku === s)?.name_en ?? `#${s}`)
-                    .join(', ')
+                  const missingNames = q.missing_skus.map(variantLabel).join(', ')
                   return (
                     <button
                       type="button"
@@ -661,8 +1245,8 @@ export function BuyerDashboard({
                               : 'Shared slot closed or full'
                             : `${(q.distance_meters / 1000).toFixed(1)} km · ${
                                 mode === 'pool'
-                                  ? `${q.window_label}${q.slot_date ? ` (${q.slot_date})` : ''} · ${formatPaise(q.fee_paise)} fee`
-                                  : 'Pickup'
+                                  ? `${q.window_label}${q.slot_date ? ` (${formatIstDate(q.slot_date)} IST)` : ''} · ${formatPaise(q.fee_paise)} fee`
+                                  : 'Pickup · ₹0 fee'
                               }`}
                         </small>
                       </div>
@@ -697,7 +1281,8 @@ export function BuyerDashboard({
                     </label>
                     <p className="total">
                       Items {formatPaise(selected.subtotal_paise)} +{' '}
-                      {mode === 'pool' ? 'delivery' : 'pickup'} {formatPaise(selected.fee_paise)}
+                      {mode === 'pool' ? 'delivery' : 'pickup'} {formatPaise(selected.fee_paise)} ={' '}
+                      <strong>{formatPaise(selected.total_paise)}</strong>
                     </p>
                     <button
                       type="button"
@@ -712,7 +1297,7 @@ export function BuyerDashboard({
                           : `Request order · ${formatPaise(selected.total_paise)}`}{' '}
                       <ArrowRight size={17} />
                     </button>
-                    <small>Server-verified price &amp; slot · No payment processed in Phase 3</small>
+                    <small>Server-verified price &amp; IST slot · No payment processed</small>
                   </>
                 ) : (
                   !quoting &&

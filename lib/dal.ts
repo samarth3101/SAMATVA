@@ -3,7 +3,10 @@ import 'server-only'
 import type { SupabaseClient, User } from '@supabase/supabase-js'
 import { createServerSupabase } from './supabase/server'
 import type {
+  ActivityItemDTO,
+  AvailabilityEnquiryDTO,
   BuyerOrderDTO,
+  CatalogCategoryDTO,
   CatalogVariantDTO,
   DeliverySlotDTO,
   DocumentDraftDTO,
@@ -11,22 +14,28 @@ import type {
   InventoryMovementDTO,
   LinkedCounterpartyDTO,
   MembershipRole,
+  OrgCapability,
   OrgLinkDTO,
+  ProcurementRequestDTO,
   PublicOfferDTO,
   ReceiptDraftDTO,
+  ServiceEnquiryDTO,
+  ServiceListingDTO,
   ShopOrderDTO,
   ShopWorkspacePayload,
   StockRowDTO,
   SupplierClaimDTO,
   SupplierInvoiceSummaryDTO,
+  SupplierQuoteDTO,
   SupplierWorkspacePayload,
+  UnitConversionDTO,
   WorkspaceDTO,
 } from './types'
 
 export type AuthContext = {
   supabase: SupabaseClient
   user: User
-  profile: { display_name: string; preferred_language: string }
+  profile: { display_name: string; preferred_language: string; last_workspace_id: string | null }
   workspaces: WorkspaceDTO[]
   shopWorkspaces: WorkspaceDTO[]
   supplierWorkspaces: WorkspaceDTO[]
@@ -70,14 +79,22 @@ export async function getAuthContext(): Promise<
 
   if (!user) return { state: 'unauthenticated' }
 
-  const [{ data: profileRow }, { data: workspaceRows, error: wsError }] = await Promise.all([
+  const [{ data: profileRow }, wsV2Res] = await Promise.all([
     supabase
       .from('profiles')
-      .select('display_name, preferred_language')
+      .select('display_name, preferred_language, last_workspace_id')
       .eq('id', user.id)
       .maybeSingle(),
-    supabase.rpc('get_my_workspaces'),
+    supabase.rpc('get_my_workspaces_v2'),
   ])
+
+  let workspaceRows = wsV2Res.data as WorkspaceDTO[] | null
+  let wsError = wsV2Res.error
+  if (wsError && wsError.message?.toLowerCase().includes('get_my_workspaces_v2')) {
+    const legacy = await supabase.rpc('get_my_workspaces')
+    workspaceRows = legacy.data as WorkspaceDTO[] | null
+    wsError = legacy.error
+  }
 
   if (wsError) {
     return {
@@ -86,13 +103,18 @@ export async function getAuthContext(): Promise<
     }
   }
 
-  const workspaces = ((workspaceRows as WorkspaceDTO[] | null) ?? []).map((w) => ({
+  const workspaces = (workspaceRows ?? []).map((w) => ({
     organization_id: w.organization_id,
     kind: w.kind,
     slug: w.slug,
     name: w.name,
     locality: w.locality,
     role: w.role,
+    capabilities: (Array.isArray(w.capabilities) && w.capabilities.length
+      ? w.capabilities
+      : w.kind === 'shop'
+        ? ['sell_retail', 'procure', 'buy']
+        : ['sell_wholesale', 'buy']) as OrgCapability[],
   }))
 
   return {
@@ -104,10 +126,17 @@ export async function getAuthContext(): Promise<
         display_name:
           profileRow?.display_name ?? user.email?.split('@')[0] ?? 'Neighbour',
         preferred_language: profileRow?.preferred_language ?? 'en-IN',
+        last_workspace_id: (profileRow?.last_workspace_id as string | null) ?? null,
       },
       workspaces,
-      shopWorkspaces: workspaces.filter((w) => w.kind === 'shop'),
-      supplierWorkspaces: workspaces.filter((w) => w.kind === 'supplier'),
+      shopWorkspaces: workspaces.filter(
+        (w) =>
+          w.kind === 'shop' ||
+          Boolean(w.capabilities?.some((c) => ['sell_retail', 'procure', 'service_provider'].includes(c))),
+      ),
+      supplierWorkspaces: workspaces.filter(
+        (w) => w.kind === 'supplier' || Boolean(w.capabilities?.includes('sell_wholesale')),
+      ),
     },
   }
 }
@@ -115,10 +144,451 @@ export async function getAuthContext(): Promise<
 export async function getCatalogVariants(supabase: SupabaseClient): Promise<CatalogVariantDTO[]> {
   const { data, error } = await supabase
     .from('catalog_variants')
-    .select('sku, code, name_en, unit_label, name_mr, name_hi, sort_order')
+    .select(
+      'sku, code, name_en, unit_label, name_mr, name_hi, sort_order, product_id, item_kind, pack_spec, attributes, aliases, catalog_products(category_id, catalog_categories(slug))',
+    )
+    .eq('is_published', true)
+    .eq('visibility', 'public')
     .order('sort_order', { ascending: true })
-  if (error) throw new Error(error.message)
-  return (data ?? []) as CatalogVariantDTO[]
+  if (error) {
+    const legacy = await supabase
+      .from('catalog_variants')
+      .select('sku, code, name_en, unit_label, name_mr, name_hi, sort_order')
+      .order('sort_order', { ascending: true })
+    if (legacy.error) throw new Error(legacy.error.message)
+    return (legacy.data ?? []) as CatalogVariantDTO[]
+  }
+  return ((data ?? []) as Array<Record<string, unknown>>).map((row) => {
+    const prod = row.catalog_products as { catalog_categories?: { slug?: string } | null } | null
+    return {
+      sku: Number(row.sku),
+      code: String(row.code),
+      name_en: String(row.name_en),
+      unit_label: String(row.unit_label),
+      name_mr: String(row.name_mr ?? ''),
+      name_hi: String(row.name_hi ?? ''),
+      sort_order: Number(row.sort_order ?? 0),
+      product_id: (row.product_id as string | null) ?? null,
+      category_slug: prod?.catalog_categories?.slug ?? 'grocery',
+      item_kind: (row.item_kind as 'product' | 'service' | undefined) ?? 'product',
+      pack_spec: String(row.pack_spec ?? row.unit_label ?? ''),
+      attributes: (row.attributes as Record<string, unknown> | null) ?? {},
+      aliases: Array.isArray(row.aliases) ? (row.aliases as string[]) : [],
+    }
+  })
+}
+
+export async function getExploreCatalog(supabase: SupabaseClient): Promise<{
+  categories: CatalogCategoryDTO[]
+  variants: CatalogVariantDTO[]
+  conversions: UnitConversionDTO[]
+  offers: PublicOfferDTO[]
+  services: ServiceListingDTO[]
+  shops: { shop_org_id: string; shop_name: string; locality: string; delivery_window_label: string }[]
+}> {
+  const [catRes, variants, convRes, offersRes, svcRes] = await Promise.all([
+    supabase
+      .from('catalog_categories')
+      .select('id, slug, name_en, name_mr, name_hi, item_kind, sort_order')
+      .order('sort_order', { ascending: true }),
+    getCatalogVariants(supabase),
+    supabase
+      .from('unit_conversions')
+      .select('id, from_variant_sku, to_variant_sku, multiplier, label'),
+    supabase
+      .from('shop_availability_projection')
+      .select(
+        'shop_org_id, sku, shop_name, locality, distance_meters, delivery_window_label, accepting_orders, retail_price_paise, active, is_available, availability_band, last_confirmed_at, version',
+      )
+      .order('distance_meters', { ascending: true })
+      .order('sku', { ascending: true }),
+    supabase
+      .from('service_listings')
+      .select(
+        'id, provider_org_id, variant_sku, title, description, scope_text, service_area, timing_label, indicative_price_paise, quote_required, active',
+      )
+      .eq('active', true)
+      .order('created_at', { ascending: true }),
+  ])
+
+  const svcRows = (svcRes.data ?? []) as Array<Record<string, unknown>>
+  const providerIds = Array.from(new Set(svcRows.map((s) => String(s.provider_org_id))))
+  const providerNames = new Map<string, string>()
+  if (providerIds.length) {
+    const { data: orgs } = await supabase
+      .from('organizations')
+      .select('id, name')
+      .in('id', providerIds)
+    for (const o of orgs ?? []) providerNames.set(String(o.id), String(o.name))
+  }
+
+  const offers = (offersRes.data ?? []) as PublicOfferDTO[]
+  const shopMap = new Map<
+    string,
+    { shop_org_id: string; shop_name: string; locality: string; delivery_window_label: string }
+  >()
+  for (const o of offers) {
+    if (!shopMap.has(o.shop_org_id)) {
+      shopMap.set(o.shop_org_id, {
+        shop_org_id: o.shop_org_id,
+        shop_name: o.shop_name,
+        locality: o.locality,
+        delivery_window_label: o.delivery_window_label,
+      })
+    }
+  }
+
+  return {
+    categories: (catRes.data ?? []) as CatalogCategoryDTO[],
+    variants,
+    conversions: ((convRes.data ?? []) as Array<Record<string, unknown>>).map((c) => ({
+      id: String(c.id),
+      from_variant_sku: Number(c.from_variant_sku),
+      to_variant_sku: Number(c.to_variant_sku),
+      multiplier: Number(c.multiplier),
+      label: String(c.label),
+    })),
+    offers,
+    services: svcRows.map((s) => ({
+      id: String(s.id),
+      provider_org_id: String(s.provider_org_id),
+      provider_name: providerNames.get(String(s.provider_org_id)) ?? 'Service provider',
+      variant_sku: Number(s.variant_sku),
+      title: String(s.title),
+      description: String(s.description ?? ''),
+      scope_text: String(s.scope_text ?? ''),
+      service_area: String(s.service_area ?? ''),
+      timing_label: String(s.timing_label ?? 'By appointment'),
+      indicative_price_paise:
+        s.indicative_price_paise === null ? null : Number(s.indicative_price_paise),
+      quote_required: Boolean(s.quote_required),
+      active: Boolean(s.active),
+    })),
+    shops: Array.from(shopMap.values()),
+  }
+}
+
+export async function getAvailabilityEnquiries(
+  supabase: SupabaseClient,
+  variants?: CatalogVariantDTO[],
+): Promise<AvailabilityEnquiryDTO[]> {
+  const [{ data, error }, vList] = await Promise.all([
+    supabase
+      .from('availability_enquiries')
+      .select(
+        'id, enquiry_number, buyer_user_id, shop_org_id, sku, requested_qty, requested_date, pickup_location, fulfilment_mode, buyer_note, status, retail_offer_unit_paise, retail_offer_total_paise, retail_offer_window, retail_offer_expires_at, linked_order_id, version, created_at, updated_at',
+      )
+      .order('created_at', { ascending: false })
+      .limit(60),
+    variants ? Promise.resolve(variants) : getCatalogVariants(supabase),
+  ])
+  if (error) return []
+
+  const rows = (data ?? []) as Array<Record<string, unknown>>
+  const shopIds = Array.from(new Set(rows.map((r) => String(r.shop_org_id))))
+  const shopNames = new Map<string, string>()
+  if (shopIds.length) {
+    const { data: orgs } = await supabase
+      .from('shop_availability_projection')
+      .select('shop_org_id, shop_name')
+      .in('shop_org_id', shopIds)
+    for (const o of orgs ?? []) shopNames.set(String(o.shop_org_id), String(o.shop_name))
+  }
+  const vMap = new Map(vList.map((v) => [v.sku, v]))
+
+  return rows.map((r) => {
+    const v = vMap.get(Number(r.sku))
+    return {
+      id: String(r.id),
+      enquiry_number: Number(r.enquiry_number),
+      buyer_user_id: String(r.buyer_user_id),
+      shop_org_id: String(r.shop_org_id),
+      shop_name: shopNames.get(String(r.shop_org_id)) ?? 'Local business',
+      sku: Number(r.sku),
+      pack_name: v?.name_en ?? `SKU ${String(r.sku)}`,
+      unit_label: v?.unit_label ?? 'unit',
+      requested_qty: Number(r.requested_qty),
+      requested_date: String(r.requested_date),
+      pickup_location: String(r.pickup_location),
+      fulfilment_mode: (r.fulfilment_mode as 'pickup' | 'pool') ?? 'pickup',
+      buyer_note: String(r.buyer_note ?? ''),
+      status: String(r.status),
+      retail_offer_unit_paise:
+        r.retail_offer_unit_paise === null ? null : Number(r.retail_offer_unit_paise),
+      retail_offer_total_paise:
+        r.retail_offer_total_paise === null ? null : Number(r.retail_offer_total_paise),
+      retail_offer_window: (r.retail_offer_window as string | null) ?? null,
+      retail_offer_expires_at: (r.retail_offer_expires_at as string | null) ?? null,
+      linked_order_id: (r.linked_order_id as string | null) ?? null,
+      version: Number(r.version),
+      created_at: String(r.created_at),
+      updated_at: String(r.updated_at),
+    }
+  })
+}
+
+export async function getProcurementBundle(
+  supabase: SupabaseClient,
+  variants?: CatalogVariantDTO[],
+): Promise<{
+  requests: ProcurementRequestDTO[]
+  quotes: SupplierQuoteDTO[]
+  wholesaleOffers: {
+    id: string
+    supplier_org_id: string
+    supplier_name: string
+    sku: number
+    carton_size: number
+    unit_price_paise: number
+    delivery_fee_paise: number
+    delivery_window_label: string
+    moq_cartons: number
+  }[]
+}> {
+  const [reqRes, quoteRes, linkRes, woRes, vList] = await Promise.all([
+    supabase
+      .from('procurement_requests')
+      .select(
+        'id, request_number, retailer_org_id, supplier_org_id, sku, carton_size, requested_qty, due_date, note, status, linked_po_id, linked_invoice_id, version, created_at, updated_at',
+      )
+      .order('created_at', { ascending: false })
+      .limit(60),
+    supabase
+      .from('supplier_quotes')
+      .select(
+        'id, procurement_request_id, retailer_org_id, supplier_org_id, sku, cartons, units_per_carton, total_units, unit_price_paise, delivery_fee_paise, delivered_total_paise, arrival_window, expires_at, note, status, version, created_at',
+      )
+      .order('created_at', { ascending: false })
+      .limit(80),
+    supabase
+      .from('enquiry_procurement_links')
+      .select('enquiry_id, procurement_request_id'),
+    supabase
+      .from('wholesale_offers')
+      .select(
+        'id, supplier_org_id, sku, carton_size, unit_price_paise, delivery_fee_paise, delivery_window_label, moq_cartons',
+      )
+      .eq('active', true),
+    variants ? Promise.resolve(variants) : getCatalogVariants(supabase),
+  ])
+
+  const reqRows = (reqRes.data ?? []) as Array<Record<string, unknown>>
+  const quoteRows = (quoteRes.data ?? []) as Array<Record<string, unknown>>
+  const woRows = (woRes.data ?? []) as Array<Record<string, unknown>>
+
+  const orgIds = Array.from(
+    new Set([
+      ...reqRows.map((r) => String(r.retailer_org_id)),
+      ...reqRows.map((r) => String(r.supplier_org_id)),
+      ...quoteRows.map((q) => String(q.supplier_org_id)),
+      ...woRows.map((w) => String(w.supplier_org_id)),
+    ]),
+  )
+  const orgNames = new Map<string, string>()
+  if (orgIds.length) {
+    const { data: orgs } = await supabase
+      .from('organizations')
+      .select('id, name')
+      .in('id', orgIds)
+    for (const o of orgs ?? []) orgNames.set(String(o.id), String(o.name))
+  }
+
+  const linkMap = new Map<string, string>()
+  for (const l of (linkRes.data ?? []) as Array<{ enquiry_id: string; procurement_request_id: string }>) {
+    linkMap.set(l.procurement_request_id, l.enquiry_id)
+  }
+  const vMap = new Map(vList.map((v) => [v.sku, v]))
+
+  return {
+    requests: reqRows.map((r) => {
+      const v = vMap.get(Number(r.sku))
+      return {
+        id: String(r.id),
+        request_number: Number(r.request_number),
+        retailer_org_id: String(r.retailer_org_id),
+        retailer_name: orgNames.get(String(r.retailer_org_id)) ?? 'Retailer',
+        supplier_org_id: String(r.supplier_org_id),
+        supplier_name: orgNames.get(String(r.supplier_org_id)) ?? 'Supplier',
+        sku: Number(r.sku),
+        pack_name: v?.name_en ?? `SKU ${String(r.sku)}`,
+        unit_label: v?.unit_label ?? 'unit',
+        carton_size: Number(r.carton_size),
+        requested_qty: Number(r.requested_qty),
+        due_date: String(r.due_date),
+        note: String(r.note ?? ''),
+        status: String(r.status),
+        linked_po_id: (r.linked_po_id as string | null) ?? null,
+        linked_invoice_id: (r.linked_invoice_id as string | null) ?? null,
+        version: Number(r.version),
+        created_at: String(r.created_at),
+        updated_at: String(r.updated_at),
+        linked_enquiry_id: linkMap.get(String(r.id)) ?? null,
+      }
+    }),
+    quotes: quoteRows.map((q) => ({
+      id: String(q.id),
+      procurement_request_id: String(q.procurement_request_id),
+      retailer_org_id: String(q.retailer_org_id),
+      supplier_org_id: String(q.supplier_org_id),
+      supplier_name: orgNames.get(String(q.supplier_org_id)) ?? 'Supplier',
+      sku: Number(q.sku),
+      cartons: Number(q.cartons),
+      units_per_carton: Number(q.units_per_carton),
+      total_units: Number(q.total_units),
+      unit_price_paise: Number(q.unit_price_paise),
+      delivery_fee_paise: Number(q.delivery_fee_paise),
+      delivered_total_paise: Number(q.delivered_total_paise),
+      arrival_window: String(q.arrival_window),
+      expires_at: String(q.expires_at),
+      note: String(q.note ?? ''),
+      status: String(q.status),
+      version: Number(q.version),
+      created_at: String(q.created_at),
+    })),
+    wholesaleOffers: woRows.map((w) => ({
+      id: String(w.id),
+      supplier_org_id: String(w.supplier_org_id),
+      supplier_name: orgNames.get(String(w.supplier_org_id)) ?? 'Supplier',
+      sku: Number(w.sku),
+      carton_size: Number(w.carton_size),
+      unit_price_paise: Number(w.unit_price_paise),
+      delivery_fee_paise: Number(w.delivery_fee_paise),
+      delivery_window_label: String(w.delivery_window_label),
+      moq_cartons: Number(w.moq_cartons),
+    })),
+  }
+}
+
+export async function getServiceEnquiries(supabase: SupabaseClient): Promise<ServiceEnquiryDTO[]> {
+  const { data, error } = await supabase
+    .from('service_enquiries')
+    .select(
+      'id, enquiry_number, buyer_user_id, provider_org_id, service_listing_id, requested_date, service_area, scope_note, quoted_price_paise, proposed_slot_label, quote_expires_at, provider_note, status, version, created_at, updated_at, service_listings(title)',
+    )
+    .order('created_at', { ascending: false })
+    .limit(60)
+  if (error) return []
+
+  const rows = (data ?? []) as Array<Record<string, unknown>>
+  const providerIds = Array.from(new Set(rows.map((r) => String(r.provider_org_id))))
+  const providerNames = new Map<string, string>()
+  if (providerIds.length) {
+    const { data: orgs } = await supabase
+      .from('organizations')
+      .select('id, name')
+      .in('id', providerIds)
+    for (const o of orgs ?? []) providerNames.set(String(o.id), String(o.name))
+  }
+
+  return rows.map((r) => {
+    const svc = r.service_listings as { title?: string } | null
+    return {
+      id: String(r.id),
+      enquiry_number: Number(r.enquiry_number),
+      buyer_user_id: String(r.buyer_user_id),
+      provider_org_id: String(r.provider_org_id),
+      provider_name: providerNames.get(String(r.provider_org_id)) ?? 'Service provider',
+      service_listing_id: String(r.service_listing_id),
+      service_title: svc?.title ?? 'Service enquiry',
+      requested_date: String(r.requested_date),
+      service_area: String(r.service_area),
+      scope_note: String(r.scope_note ?? ''),
+      quoted_price_paise: r.quoted_price_paise === null ? null : Number(r.quoted_price_paise),
+      proposed_slot_label: (r.proposed_slot_label as string | null) ?? null,
+      quote_expires_at: (r.quote_expires_at as string | null) ?? null,
+      provider_note: String(r.provider_note ?? ''),
+      status: String(r.status),
+      version: Number(r.version),
+      created_at: String(r.created_at),
+      updated_at: String(r.updated_at),
+    }
+  })
+}
+
+export async function getUnifiedActivity(ctx: AuthContext): Promise<ActivityItemDTO[]> {
+  const [orders, enquiries, proc, svcEnqs] = await Promise.all([
+    getBuyerOrders(ctx.supabase, ctx.user.id).catch(() => [] as BuyerOrderDTO[]),
+    getAvailabilityEnquiries(ctx.supabase).catch(() => [] as AvailabilityEnquiryDTO[]),
+    getProcurementBundle(ctx.supabase).catch(() => ({ requests: [], quotes: [], wholesaleOffers: [] })),
+    getServiceEnquiries(ctx.supabase).catch(() => [] as ServiceEnquiryDTO[]),
+  ])
+
+  const items: ActivityItemDTO[] = []
+
+  for (const o of orders) {
+    items.push({
+      id: `order-${o.id}`,
+      kind: 'order',
+      title: `Order #${o.order_number} · ${o.shop_name}`,
+      subtitle: `${o.lines.length} item${o.lines.length === 1 ? '' : 's'} · ₹${(o.total_paise / 100).toFixed(0)}`,
+      status: o.status,
+      ownerLabel: o.status === 'Requested' ? o.shop_name : 'You',
+      href: '/market',
+      timestamp: o.updated_at || o.created_at,
+      urgent: o.status === 'NeedsConfirmation' || o.status === 'Ready',
+    })
+  }
+
+  for (const e of enquiries) {
+    const isBuyer = e.buyer_user_id === ctx.user.id
+    items.push({
+      id: `enq-${e.id}`,
+      kind: 'availability_enquiry',
+      title: `Enquiry #${e.enquiry_number} · ${e.requested_qty} × ${e.pack_name}`,
+      subtitle: `${e.shop_name ?? 'Shop'} · ${e.pickup_location}`,
+      status: e.status,
+      ownerLabel:
+        e.status === 'offered'
+          ? isBuyer
+            ? 'Your approval needed'
+            : 'Awaiting buyer'
+          : e.shop_name ?? 'Business',
+      href: '/procurement',
+      timestamp: e.updated_at || e.created_at,
+      urgent: (e.status === 'offered' && isBuyer) || (e.status === 'open' && !isBuyer),
+    })
+  }
+
+  for (const r of proc.requests) {
+    items.push({
+      id: `proc-${r.id}`,
+      kind: 'procurement_request',
+      title: `Restock #${r.request_number} · ${r.requested_qty} × ${r.pack_name}`,
+      subtitle: `${r.retailer_name ?? 'Shop'} → ${r.supplier_name ?? 'Supplier'}`,
+      status: r.status,
+      ownerLabel:
+        r.status === 'sent'
+          ? r.supplier_name ?? 'Supplier'
+          : r.status === 'quoted'
+            ? r.retailer_name ?? 'Retailer'
+            : r.retailer_name ?? 'Business',
+      href: '/procurement',
+      timestamp: r.updated_at || r.created_at,
+      urgent: r.status === 'sent' || r.status === 'quoted' || r.status === 'po_created',
+    })
+  }
+
+  for (const s of svcEnqs) {
+    const isBuyer = s.buyer_user_id === ctx.user.id
+    items.push({
+      id: `svc-${s.id}`,
+      kind: 'service_enquiry',
+      title: `Service #${s.enquiry_number} · ${s.service_title}`,
+      subtitle: `${s.provider_name ?? 'Provider'} · ${s.service_area}`,
+      status: s.status,
+      ownerLabel:
+        s.status === 'quoted'
+          ? isBuyer
+            ? 'Your approval needed'
+            : 'Awaiting buyer'
+          : s.provider_name ?? 'Provider',
+      href: '/procurement#services',
+      timestamp: s.updated_at || s.created_at,
+      urgent: (s.status === 'quoted' && isBuyer) || (s.status === 'open' && !isBuyer),
+    })
+  }
+
+  return items.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
 }
 
 export async function getBuyerCatalog(supabase: SupabaseClient): Promise<{
@@ -425,13 +895,13 @@ export async function getShopWorkspaceData(
     supabase.rpc('get_org_links', { p_org_id: shopOrgId }),
     supabase
       .from('supplier_documents')
-      .select('id, doc_kind, language, source_origin, review_status, extracted_draft, created_at')
+      .select('id, supplier_org_id, doc_kind, language, source_origin, origin_label, original_filename, storage_path, review_status, extracted_draft, created_at')
       .eq('shop_org_id', shopOrgId)
       .order('created_at', { ascending: false })
       .limit(20),
     supabase
       .from('receipt_drafts')
-      .select('id, supplier_org_id, supplier_name, po_number, invoice_number, order_total_paise, invoice_total_paise, order_lines, invoice_lines, counts, document_ids, revision, status, updated_at')
+      .select('id, supplier_org_id, supplier_name, po_number, invoice_number, order_total_paise, invoice_total_paise, order_lines, invoice_lines, counts, document_ids, order_document_id, invoice_document_id, order_page_origin, invoice_page_origin, order_page_status, invoice_page_status, revision, status, updated_at')
       .eq('shop_org_id', shopOrgId)
       .eq('status', 'draft')
       .order('updated_at', { ascending: false })

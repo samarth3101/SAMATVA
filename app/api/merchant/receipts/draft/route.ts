@@ -41,6 +41,12 @@ export async function POST(req: Request) {
       p_invoice_lines: d.invoiceLines,
       p_counts: d.counts,
       p_document_ids: d.documentIds,
+      p_order_page_origin: d.orderPageOrigin,
+      p_invoice_page_origin: d.invoicePageOrigin,
+      p_order_page_status: d.orderPageStatus,
+      p_invoice_page_status: d.invoicePageStatus,
+      p_order_document_id: d.orderDocumentId ?? null,
+      p_invoice_document_id: d.invoiceDocumentId ?? null,
     })
     if (error) {
       const mapped = extractPgError(error)
