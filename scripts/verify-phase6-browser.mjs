@@ -1,3 +1,4 @@
+import { profileControl } from './profile-controls.mjs'
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readdirSync } from 'node:fs'
 import os from 'node:os'
@@ -115,7 +116,7 @@ try {
 
   // Language switches EN -> MR -> HI on /home
   await mob.goto(`${BASE_URL}/home`, { waitUntil: 'networkidle' })
-  await mob.getByLabel('Language').selectOption('mr-IN')
+  await (await profileControl(mob, 'Language')).selectOption('mr-IN')
   await mob.getByText('तुम्हाला काय हवे आहे?').first().waitFor({ timeout: 6_000 })
   await checkNoOverflow(mob, 'home-390-mr')
   await mob.screenshot({ path: path.join(SHOT_DIR, 'home-mr-390.png'), fullPage: false })
@@ -141,15 +142,18 @@ try {
   await mob.getByRole('button', { name: /थांबा|Stop/i }).click()
   console.log('PASS · Check 02 & 03: Marathi school project split, scoped edit 30->24, binding removed, safe readback')
 
-  await mob.getByLabel('Language').selectOption('hi-IN')
+  await Promise.all([
+    mob.waitForResponse((r) => r.url().includes('/api/workspaces/preference') && r.request().postDataJSON()?.language === 'hi-IN' && r.status() === 200),
+    (await profileControl(mob, 'Language')).selectOption('hi-IN'),
+  ])
   await mob.getByText('आपको क्या चाहिए?').first().waitFor({ timeout: 6_000 })
   await checkNoOverflow(mob, 'home-390-hi')
   await mob.screenshot({ path: path.join(SHOT_DIR, 'home-hi-390.png'), fullPage: false })
   await Promise.all([
-    mob.waitForResponse((r) => r.url().includes('/api/workspaces/preference') && r.status() === 200),
-    mob.getByLabel('Language').selectOption('en-IN'),
+    mob.waitForResponse((r) => r.url().includes('/api/workspaces/preference') && r.request().postDataJSON()?.language === 'en-IN' && r.status() === 200),
+    (await profileControl(mob, 'Language')).selectOption('en-IN'),
   ])
-  await mob.getByText('What do you need?').first().waitFor({ timeout: 6_000 })
+  await mob.getByText('What do you need today?').first().waitFor({ timeout: 6_000 })
   await mob.setViewportSize({ width: 430, height: 932 })
   await checkNoOverflow(mob, 'home-430-en')
   await mobCtx.close()
@@ -304,12 +308,12 @@ try {
   const hyb = await hybCtx.newPage()
   guard(hyb, 'hybrid-build')
   await login(hyb, 'buildsupply@samatva.local', '/home')
-  const hybOptions = await hyb.locator('.sam-ws-pill option').allTextContents()
+  const hybOptions = await (await profileControl(hyb, 'Switch workspace and role')).locator('option').allTextContents()
   assert.ok(hybOptions.some((t) => /Selling/i.test(t)), 'Hybrid org must expose Selling mode')
   assert.ok(hybOptions.some((t) => /Supplying/i.test(t)), 'Hybrid org must expose Supplying mode')
-  await hyb.locator('.sam-ws-pill').selectOption({ index: 1 })
+  await (await profileControl(hyb, 'Switch workspace and role')).selectOption({ index: 1 })
   await hyb.waitForURL(/\/merchant\?org=/, { timeout: 10_000 })
-  await hyb.locator('.sam-ws-pill').selectOption({ index: 2 })
+  await (await profileControl(hyb, 'Switch workspace and role')).selectOption({ index: 2 })
   await hyb.waitForURL(/\/supplier\?org=/, { timeout: 10_000 })
   console.log('PASS · Check 10: Hybrid workspace exposes Selling & Supplying separately with visible identity')
 

@@ -1,5 +1,9 @@
 // Shared environment & formatting helpers. Never import secrets into client components.
 
+/**
+ * Global kill switch wins over EVERY other environment flag or key.
+ * Default is strictly disabled unless operator explicitly activates a trial manifest.
+ */
 export function isSarvamDisabled(): boolean {
   return process.env.SAMATVA_DISABLE_SARVAM === '1'
 }
@@ -9,15 +13,31 @@ export function isSarvamDisabled(): boolean {
  * Clients can NEVER raise or override this budget.
  */
 export function isSarvamTrialMode(): boolean {
-  return process.env.SAMATVA_TRIAL_SINGLE_ATTEMPT === '1'
+  return (
+    process.env.SAMATVA_TRIAL_SINGLE_ATTEMPT === '1' ||
+    process.env.SAMATVA_TRIAL_ACTIVATED === '1'
+  )
 }
 
 export function getInterpretMaxAttempts(): 1 | 2 {
   return isSarvamTrialMode() ? 1 : 2
 }
 
+/**
+ * A bare SARVAM_API_KEY can NEVER activate outbound provider calls.
+ * Requires kill switch off, explicit operator activation, a manifest ID, AND a key.
+ */
 export function isSarvamEnabled(): boolean {
-  return !isSarvamDisabled() && Boolean(process.env.SARVAM_API_KEY?.trim())
+  return (
+    !isSarvamDisabled() &&
+    process.env.SAMATVA_TRIAL_ACTIVATED === '1' &&
+    Boolean(process.env.SARVAM_TRIAL_MANIFEST_ID?.trim()) &&
+    Boolean(process.env.SARVAM_API_KEY?.trim())
+  )
+}
+
+export function isAnonymousProviderBlocked(): boolean {
+  return isSarvamDisabled() || isSarvamTrialMode() || !isSarvamEnabled()
 }
 
 export function getSupabasePublicConfig(): { url: string; anonKey: string } | null {
@@ -81,7 +101,7 @@ export function getCanonicalLoopbackRedirect(requestUrl: string, hostHeader: str
   return null
 }
 
-export function safeInternalPath(raw: unknown, fallback = '/market'): string {
+export function safeInternalPath(raw: unknown, fallback = '/home'): string {
   if (typeof raw !== 'string') return fallback
   const value = raw.trim()
   if (!value.startsWith('/') || value.startsWith('//') || value.startsWith('/\\')) return fallback

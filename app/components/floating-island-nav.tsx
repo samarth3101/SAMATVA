@@ -1,9 +1,11 @@
 'use client'
 
-import { useEffect, useId, useRef, useState } from 'react'
-import Link from 'next/link'
-import { Clock, Compass, Home, MessageSquarePlus, ScanLine, X } from 'lucide-react'
+import { useLayoutEffect, useId, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import { useModalFocus } from './use-modal-focus'
+import Link, { useLinkStatus } from 'next/link'
+import { Activity, Compass, Home, ScanLine, X } from 'lucide-react'
 import { t, type UiLang } from '../../lib/i18n'
+import { SamatvaBrandMark } from './design-primitives'
 import { RequestComposer } from './request-composer'
 
 export type NavSection =
@@ -18,103 +20,175 @@ export type NavSection =
   | 'account'
   | 'onboarding'
 
+// Link status is scoped to each Next.js link, including slow and superseded transitions.
+function TabLabel({ index, label, onPending }: {
+  index: number
+  label: string
+  onPending: Dispatch<SetStateAction<number | null>>
+}) {
+  const { pending } = useLinkStatus()
+  useLayoutEffect(() => {
+    if (!pending) return
+    onPending(index)
+    return () => onPending(current => current === index ? null : current)
+  }, [pending, index, onPending])
+  return <span>{label}</span>
+}
+
+function SamLabel({ label, language }: { label: string; language: UiLang }) {
+  return (
+    <span className="sam-ask-label" aria-hidden="true">
+      {language === 'en-IN'
+        ? Array.from(label, (letter, index) => (
+            <span className="sam-ask-letter" key={index} style={{ animationDelay: `${index * 105}ms` }}>{letter}</span>
+          ))
+        : label}
+    </span>
+  )
+}
+
+// Measure the actual grid tracks, including the narrow mobile layouts. Animate
+// from the current on-screen position even if another tab interrupts a glide.
+function useIslandMotion(selected: number, language: UiLang) {
+  const island = useRef<HTMLDivElement>(null)
+  const previous = useRef<{ width: number; icons: number[] } | null>(null)
+  useLayoutEffect(() => {
+    const root = island.current
+    const lens = root?.querySelector<HTMLElement>('.sam-lens')
+    if (!root || !lens) return
+    const tabs = Array.from(root.querySelectorAll<HTMLElement>('.sam-tab'))
+    const target = tabs[selected]
+    const motion = matchMedia('(prefers-reduced-motion: reduce)')
+    const sync = (animate: boolean) => {
+      const bounds = root.getBoundingClientRect()
+      if (!bounds.width) return
+      const prior = previous.current
+      const glide = animate && prior?.width === bounds.width && !motion.matches
+      const from = lens.getBoundingClientRect()
+      const to = target.getBoundingClientRect()
+      const left = to.left - bounds.left
+      const options = { duration: 310, easing: 'cubic-bezier(.22,.9,.28,1)' }
+      lens.getAnimations().forEach(animation => animation.cancel())
+      lens.style.transform = `translateX(${left}px)`
+      lens.style.width = `${to.width}px`
+      if (glide && Math.abs(from.left - to.left) > 0.1) {
+        lens.animate([
+          { transform: `translateX(${from.left - bounds.left}px)`, width: `${from.width}px` },
+          { transform: lens.style.transform, width: lens.style.width },
+        ], options)
+      }
+      const icons = tabs.map((tab, i) => {
+        const icon = tab.querySelector('svg')
+        if (!icon) return 0
+        const transform = getComputedStyle(icon).transform
+        const offset = transform === 'none' ? 0 : new DOMMatrix(transform).m41
+        icon.getAnimations().forEach(animation => animation.cancel())
+        const x = icon.getBoundingClientRect().left - bounds.left
+        if (glide && prior) {
+          const delta = prior.icons[i] + offset - x
+          if (Math.abs(delta) > 0.1) {
+            icon.animate([{ transform: `translateX(${delta}px)` }, { transform: 'translateX(0)' }], options)
+          }
+        }
+        return x
+      })
+      previous.current = { width: bounds.width, icons }
+    }
+    sync(true)
+    // Ignore the observer's initial delivery so it doesn't cancel the entrance motion.
+    const resize = new ResizeObserver(() => {
+      if (previous.current?.width !== root.getBoundingClientRect().width) sync(false)
+    })
+    const reset = () => sync(false)
+    resize.observe(root)
+    motion.addEventListener('change', reset)
+    return () => {
+      resize.disconnect()
+      motion.removeEventListener('change', reset)
+    }
+  }, [selected, language])
+  return island
+}
+
 export function FloatingIslandNav({
   active,
   language = 'en-IN',
   activeWorkspaceId = null,
   actingMode = 'personal',
+  userId,
 }: {
   active: NavSection
   language?: UiLang
   activeWorkspaceId?: string | null
   actingMode?: string
+  userId?: string
 }) {
   const titleId = useId()
-  const [open, setOpen] = useState(false)
+  const [pending, setPending] = useState<number | null>(null)
+  const scope = JSON.stringify([active, userId, activeWorkspaceId, actingMode])
+  const [openFor, setOpenFor] = useState<string | null>(null)
+  const open = openFor === scope
+  const close = () => setOpenFor(null)
+  useLayoutEffect(() => {
+    if (openFor && !open) setOpenFor(null)
+  }, [openFor, open])
   const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const modal = useModalFocus(open, triggerRef)
+  const current = active === 'explore' || active === 'market' ? 1
+    : active === 'activity' || active === 'procurement' ? 3 : active === 'scan' ? 4 : 0
+  const selected = open ? 2 : pending ?? current
+  const island = useIslandMotion(selected, language)
 
-  useEffect(() => {
-    if (typeof document !== 'undefined') {
-      document.body.dataset.modalOpen = open ? 'true' : 'false'
-    }
-    if (!open) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setOpen(false)
-        triggerRef.current?.focus()
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => {
-      window.removeEventListener('keydown', onKey)
-      if (typeof document !== 'undefined') document.body.dataset.modalOpen = 'false'
-    }
-  }, [open])
-
-  const isHome = active === 'home'
-  const isExplore = active === 'explore' || active === 'market'
-  const isActivity = active === 'activity' || active === 'procurement'
-  const isScan = active === 'scan'
-
+  const tabs = [
+    {href:'/home', label:t(language, 'nav_home'), icon:Home},
+    {href:'/explore', label:t(language, 'nav_explore'), icon:Compass},
+    {href:'', label:t(language, 'nav_ask'), icon:null},
+    {href:'/activity', label:t(language, 'nav_activity'), icon:Activity},
+    {href:'/scan', label:t(language, 'nav_scan'), icon:ScanLine},
+  ]
   return (
-    <>
-      <nav
-        className="sam-island-wrap"
-        aria-label="Mobile navigation"
-        aria-hidden={open || undefined}
-      >
-        <div className="sam-island">
-          <Link href="/home" className="sam-island-item" aria-current={isHome ? 'page' : undefined}>
-            <Home size={20} strokeWidth={1.9} />
-            <span>{t(language, 'nav_home')}</span>
-          </Link>
-
-          <Link href="/explore" className="sam-island-item" aria-current={isExplore ? 'page' : undefined}>
-            <Compass size={20} strokeWidth={1.9} />
-            <span>{t(language, 'nav_explore')}</span>
-          </Link>
-
-          <button
-            ref={triggerRef}
-            type="button"
-            className="sam-island-voice"
-            aria-label={t(language, 'nav_ask')}
-            onClick={() => setOpen(true)}
-          >
-            <MessageSquarePlus size={22} strokeWidth={2} />
-          </button>
-
-          <Link href="/activity" className="sam-island-item" aria-current={isActivity ? 'page' : undefined}>
-            <Clock size={20} strokeWidth={1.9} />
-            <span>{t(language, 'nav_activity')}</span>
-          </Link>
-
-          <Link href="/scan" className="sam-island-item" aria-current={isScan ? 'page' : undefined}>
-            <ScanLine size={20} strokeWidth={1.9} />
-            <span>{t(language, 'nav_scan')}</span>
-          </Link>
+    <div ref={modal} className="sam-island-layer"
+      role={open ? 'dialog' : undefined}
+      aria-modal={open || undefined}
+      aria-labelledby={open ? titleId : undefined}
+      onKeyDown={event => {
+        if (open && event.key === 'Escape' && !event.defaultPrevented) {
+          event.preventDefault()
+          close()
+        }
+      }}
+    >
+      <nav className="sam-island-wrap" aria-label="Primary navigation">
+        <div className="sam-island contour" ref={island} data-selected={selected}>
+          <span className="sam-lens" aria-hidden="true" />
+          {tabs.map(({href, label, icon: Icon}, index) => Icon ? (
+            <Link key={href} href={href} onNavigate={close} className="sam-tab sam-island-item"
+              data-selected={index === selected} aria-label={label} title={label}
+              aria-current={href === '/' + active ? 'page' : undefined}>
+              <Icon size={21} strokeWidth={1.7} aria-hidden="true" />
+              <TabLabel index={index} label={label} onPending={setPending} />
+            </Link>
+          ) : (
+            <button key="ask" ref={triggerRef} type="button" className="sam-tab sam-island-voice"
+              data-selected={open} aria-label={label} title={label} aria-expanded={open}
+              aria-haspopup="dialog" onClick={() => setOpenFor(open ? null : scope)}>
+              <SamatvaBrandMark variant="indigo" size={27} />
+              <SamLabel language={language} label={label} />
+            </button>
+          ))}
         </div>
       </nav>
 
       {open && (
-        <div
-          className="sam-sheet-backdrop"
-          role="presentation"
-          onClick={() => {
-            setOpen(false)
-            triggerRef.current?.focus()
-          }}
-        >
+        <div className="sam-sheet-backdrop modal-plane ask-plane" onClick={close}>
           <section
             className="sam-sheet"
-            role="dialog"
-            aria-modal="true"
             aria-labelledby={titleId}
-            style={{ maxHeight: '88dvh', overflowY: 'auto' }}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="sam-sheet-head">
-              <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <SamatvaBrandMark variant="indigo" size={26} />
                 <h2 id={titleId} style={{ margin: 0 }}>
                   {t(language, 'nav_ask')}
                 </h2>
@@ -123,27 +197,26 @@ export function FloatingIslandNav({
                 type="button"
                 className="sam-icon-btn"
                 aria-label="Close request sheet"
-                onClick={() => {
-                  setOpen(false)
-                  triggerRef.current?.focus()
-                }}
+                onClick={close}
               >
-                <X size={20} />
+                <X size={20} aria-hidden="true" />
               </button>
             </div>
 
             <RequestComposer
+              userId={userId}
               language={language}
               activeWorkspaceId={activeWorkspaceId}
               actingMode={actingMode}
               isPersonal={!activeWorkspaceId || actingMode === 'personal'}
+              showExamples
               autoFocus
               compact
-              onClose={() => setOpen(false)}
+              onClose={close}
             />
           </section>
         </div>
       )}
-    </>
+    </div>
   )
 }

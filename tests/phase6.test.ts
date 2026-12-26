@@ -256,15 +256,39 @@ test('Phase 6 · All 6B intents: meal exclusions, Hindi cement, 25 kg basmati pa
   })
   assert.equal(inv.intent, 'invoice_balance')
 
-  const quote = parseSupplierQuoteDraftText('Quote ₹30 each, two packs of six, ₹50 delivery')
-  assert.deepEqual(quote, {
+  const ambigQuote = parseSupplierQuoteDraftText('Quote ₹30 each, two packs of six, ₹50 delivery')
+  assert.equal(ambigQuote?.priceBasis, 'ambiguous')
+  assert.equal(ambigQuote?.unitRatePaise, null)
+  assert.equal(ambigQuote?.enteredRatePaise, 3000)
+
+  const unitQuote = parseSupplierQuoteDraftText('Quote ₹30 per unit, two packs of six, ₹50 delivery')
+  assert.deepEqual(unitQuote, {
     cartons: 2,
     unitsPerCarton: 6,
     totalUnits: 12,
+    priceBasis: 'per_unit',
+    enteredRatePaise: 3000,
     unitRatePaise: 3000,
+    packRatePaise: null,
+    rateDivisionRemainderPaise: 0,
     deliveryFeePaise: 5000,
     goodsSubtotalPaise: 36000,
     deliveredTotalPaise: 41000,
+  })
+
+  const packQuote = parseSupplierQuoteDraftText('Quote ₹30 per pack, two packs of six, ₹50 delivery')
+  assert.deepEqual(packQuote, {
+    cartons: 2,
+    unitsPerCarton: 6,
+    totalUnits: 12,
+    priceBasis: 'per_pack',
+    enteredRatePaise: 3000,
+    unitRatePaise: 500,
+    packRatePaise: 3000,
+    rateDivisionRemainderPaise: 0,
+    deliveryFeePaise: 5000,
+    goodsSubtotalPaise: 6000,
+    deliveredTotalPaise: 11000,
   })
 })
 

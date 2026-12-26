@@ -14,6 +14,7 @@ import {
   Wrench,
 } from 'lucide-react'
 import { ConnectedShell } from './connected-shell'
+import { DuskHero } from './design-primitives'
 import { usePrivateRealtimeSync } from '../../lib/supabase/realtime'
 import { formatRupees, friendlyStatusLabel, normalizeLang, t, type UiLang } from '../../lib/i18n'
 import type { SupplierQuoteDraftPreview } from '../../lib/request-draft'
@@ -62,6 +63,7 @@ export function ProcurementConsole({
   preferenceVersion,
   focusId,
   initialQuoteDraft,
+  quoteDraftNotice,
   initialEnquiries,
   initialRequests,
   initialQuotes,
@@ -80,6 +82,7 @@ export function ProcurementConsole({
   preferenceVersion?: number
   focusId?: string
   initialQuoteDraft?: SupplierQuoteDraftPreview | null
+  quoteDraftNotice?: string | null
   initialEnquiries: AvailabilityEnquiryDTO[]
   initialRequests: ProcurementRequestDTO[]
   initialQuotes: SupplierQuoteDTO[]
@@ -102,7 +105,9 @@ export function ProcurementConsole({
   const [poLinesByPoId, setPoLinesByPoId] = useState(initialPoLinesByPoId)
 
   const [busyKey, setBusyKey] = useState<string | null>(null)
-  const [notice, setNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
+  const [notice, setNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(
+    quoteDraftNotice ? { kind: 'err', text: quoteDraftNotice } : null,
+  )
   const reqSeqRef = useRef(0)
 
   // Membership- & capability-based role sets (supports hybrid businesses holding BOTH roles!)
@@ -130,16 +135,29 @@ export function ProcurementConsole({
   const [retailWindow, setRetailWindow] = useState<Record<string, string>>({})
   const [retailExpiry, setRetailExpiry] = useState<Record<string, string>>({})
   const [quoteCartons, setQuoteCartons] = useState<Record<string, string>>(() =>
-    focusId && initialQuoteDraft ? { [focusId]: String(initialQuoteDraft.cartons) } : {},
+    focusId && initialQuoteDraft && initialQuoteDraft.priceBasis !== 'ambiguous'
+      ? { [focusId]: String(initialQuoteDraft.cartons) }
+      : {},
   )
   const [quotePerCarton, setQuotePerCarton] = useState<Record<string, string>>(() =>
-    focusId && initialQuoteDraft ? { [focusId]: String(initialQuoteDraft.unitsPerCarton) } : {},
+    focusId && initialQuoteDraft && initialQuoteDraft.priceBasis !== 'ambiguous'
+      ? { [focusId]: String(initialQuoteDraft.unitsPerCarton) }
+      : {},
+  )
+  const [quoteRateBasis, setQuoteRateBasis] = useState<Record<string, 'per_unit' | 'per_pack'>>(() =>
+    focusId && initialQuoteDraft && initialQuoteDraft.priceBasis !== 'ambiguous'
+      ? { [focusId]: initialQuoteDraft.priceBasis === 'per_pack' ? 'per_pack' : 'per_unit' }
+      : {},
   )
   const [quoteUnitRs, setQuoteUnitRs] = useState<Record<string, string>>(() =>
-    focusId && initialQuoteDraft ? { [focusId]: String(initialQuoteDraft.unitRatePaise / 100) } : {},
+    focusId && initialQuoteDraft && initialQuoteDraft.priceBasis !== 'ambiguous'
+      ? { [focusId]: String((initialQuoteDraft.enteredRatePaise ?? initialQuoteDraft.unitRatePaise ?? 0) / 100) }
+      : {},
   )
   const [quoteFeeRs, setQuoteFeeRs] = useState<Record<string, string>>(() =>
-    focusId && initialQuoteDraft ? { [focusId]: String(initialQuoteDraft.deliveryFeePaise / 100) } : {},
+    focusId && initialQuoteDraft && initialQuoteDraft.priceBasis !== 'ambiguous'
+      ? { [focusId]: String(initialQuoteDraft.deliveryFeePaise / 100) }
+      : {},
   )
   const [quoteWindow, setQuoteWindow] = useState<Record<string, string>>({})
   const [quoteExpiry, setQuoteExpiry] = useState<Record<string, string>>({})
@@ -187,6 +205,16 @@ export function ProcurementConsole({
 
   const syncStatus = usePrivateRealtimeSync(realtimeSpecs, refreshState, true)
   const isOffline = syncStatus === 'offline' || syncStatus === 'unavailable'
+
+  useEffect(() => {
+    if (focusId || actingMode !== 'service_provider' || location.hash !== '#services') return
+    const frame = requestAnimationFrame(() => {
+      const desk = document.getElementById('services')
+      desk?.focus({ preventScroll: true })
+      desk?.scrollIntoView({ block: 'start' })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [actingMode, activeWorkspaceId, focusId])
 
   // Scroll smoothly to deep-linked record (?focus=<id>) without approving anything
   useEffect(() => {
@@ -296,39 +324,50 @@ export function ProcurementConsole({
         syncStatus={syncStatus}
         onLanguageChange={setLang}
       />
-      <main className="container sam-page">
+      <main className="p6-home-main">
         {isOffline && (
           <div className="sam-alert err" role="alert">
             {t(lang, 'sync_stale_notice')} Last checked: {formatIstDateTime(lastVerifiedAt)}.
           </div>
         )}
-        <div className="sam-card-head">
-          <div>
-            <span className="sam-eyebrow">CONNECTED B2C + B2B TRADE DESK</span>
-            <h1 style={{ fontFamily: 'var(--sam-font-display)', fontSize: 'var(--sam-text-3xl)', color: 'var(--sam-forest)' }}>
-              Enquiries, procurement &amp; services
-            </h1>
-            <p>
-              Customer enquiries support shop pickup only and never convert silently to delivery.
-              Wholesale quotes, costs and supplier links stay private between retailer and distributor.
-            </p>
+        <DuskHero
+          tone={
+            actingMode === 'service_provider'
+              ? 'service'
+              : activeWorkspaceId && actingMode !== 'personal'
+                ? 'retail'
+                : 'personal'
+          }
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap' }}>
+            <div style={{ display: 'grid', gap: 6 }}>
+              <span className="sam-dusk-hero-meta">
+                CONNECTED B2C + B2B TRADE DESK
+              </span>
+              <h1>Enquiries, procurement &amp; services</h1>
+              <p style={{ margin: 0, color: 'rgb(255 255 255 / 88%)', maxWidth: '58ch', fontSize: 15 }}>
+                Customer enquiries support shop pickup only and never convert silently to delivery.
+                Wholesale quotes, costs and supplier links stay private between retailer and distributor.
+              </p>
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button type="button" className="sam-btn-light" style={{ minHeight: 42, fontSize: 13.5 }} onClick={() => void refreshState()}>
+                <RefreshCw size={15} aria-hidden="true" /> Refresh
+              </button>
+              <Link href="/explore" className="sam-btn-ghost-light" style={{ minHeight: 42, fontSize: 13.5 }}>
+                New enquiry
+              </Link>
+              <button
+                type="button"
+                className="sam-btn-ghost-light"
+                style={{ minHeight: 42, fontSize: 13.5 }}
+                onClick={() => void previewTranslation('12 notebooks short for Saturday pickup', 'mr-IN')}
+              >
+                <Languages size={15} aria-hidden="true" /> Preview Marathi note
+              </button>
+            </div>
           </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button type="button" className="sam-btn-secondary" onClick={() => void refreshState()}>
-              <RefreshCw size={15} /> Refresh
-            </button>
-            <Link href="/explore" className="sam-btn-secondary">
-              New enquiry
-            </Link>
-            <button
-              type="button"
-              className="sam-btn-secondary"
-              onClick={() => void previewTranslation('12 notebooks short for Saturday pickup', 'mr-IN')}
-            >
-              <Languages size={15} /> Preview Marathi note
-            </button>
-          </div>
-        </div>
+        </DuskHero>
 
         {notice && (
           <div className={`sam-alert ${notice.kind}`} role="status" aria-live="polite">
@@ -725,6 +764,7 @@ export function ProcurementConsole({
 
                   const qCartRaw = quoteCartons[r.id] ?? ''
                   const qPerRaw = quotePerCarton[r.id] ?? (r.carton_size > 1 ? String(r.carton_size) : '')
+                  const qBasis = quoteRateBasis[r.id] ?? 'per_unit'
                   const qRateRaw = quoteUnitRs[r.id] ?? ''
                   const qFeeRaw = quoteFeeRs[r.id] ?? ''
                   const qWinRaw = quoteWindow[r.id] ?? ''
@@ -732,9 +772,26 @@ export function ProcurementConsole({
 
                   const qCartN = parsePositiveInt(qCartRaw)
                   const qPerN = parsePositiveInt(qPerRaw)
-                  const qRateP = parseRupeesStrict(qRateRaw, false)
+                  const qRateEnteredP = parseRupeesStrict(qRateRaw, false)
                   const qFeeP = parseRupeesStrict(qFeeRaw, true)
-                  const qSubtotalP = qCartN && qPerN && qRateP ? qCartN * qPerN * qRateP : null
+                  const qPackRemainder =
+                    qBasis === 'per_pack' && qRateEnteredP !== null && qPerN !== null
+                      ? qRateEnteredP % qPerN
+                      : 0
+                  const qEffectiveUnitP =
+                    qRateEnteredP === null || qPerN === null
+                      ? null
+                      : qBasis === 'per_pack'
+                        ? qPackRemainder === 0
+                          ? qRateEnteredP / qPerN
+                          : null
+                        : qRateEnteredP
+                  const qSubtotalP =
+                    qCartN && qPerN && qRateEnteredP !== null
+                      ? qBasis === 'per_pack'
+                        ? qCartN * qRateEnteredP
+                        : qCartN * qPerN * qRateEnteredP
+                      : null
                   const qTotalP = qSubtotalP !== null && qFeeP !== null ? qSubtotalP + qFeeP : null
 
                   const invNumRaw = recvInvoice[r.id] ?? ''
@@ -816,12 +873,28 @@ export function ProcurementConsole({
                             />
                           </label>
                           <label className="sam-field">
-                            Wholesale unit rate (₹)
+                            Rate basis
+                            <select
+                              aria-label="Rate basis"
+                              value={qBasis}
+                              onChange={(e) =>
+                                setQuoteRateBasis((m) => ({
+                                  ...m,
+                                  [r.id]: e.target.value === 'per_pack' ? 'per_pack' : 'per_unit',
+                                }))
+                              }
+                            >
+                              <option value="per_unit">Per unit</option>
+                              <option value="per_pack">Per pack / carton</option>
+                            </select>
+                          </label>
+                          <label className="sam-field">
+                            {qBasis === 'per_pack' ? 'Wholesale pack rate (₹)' : 'Wholesale unit rate (₹)'}
                             <input
                               type="number"
                               min="0.01"
                               step="0.01"
-                              placeholder="e.g. 30"
+                              placeholder={qBasis === 'per_pack' ? 'e.g. 30 per pack' : 'e.g. 30 per unit'}
                               value={qRateRaw}
                               onChange={(e) => setQuoteUnitRs((m) => ({ ...m, [r.id]: e.target.value }))}
                             />
@@ -857,20 +930,23 @@ export function ProcurementConsole({
                             <button
                               type="button"
                               className="sam-btn-primary"
-                              disabled={busyKey === `qsub-${r.id}`}
+                              disabled={busyKey === `qsub-${r.id}` || qPackRemainder !== 0}
                               onClick={() => {
                                 const expIso = toIsoExpiry(qExpRaw)
                                 if (
                                   !qCartN ||
                                   !qPerN ||
-                                  qRateP === null ||
+                                  qEffectiveUnitP === null ||
                                   qFeeP === null ||
                                   !qWinRaw.trim() ||
                                   !expIso
                                 ) {
                                   setNotice({
                                     kind: 'err',
-                                    text: 'Enter explicit packs, units/pack, unit rate, delivery fee (0 if free), arrival window and quote expiry.',
+                                    text:
+                                      qPackRemainder !== 0
+                                        ? 'Pack rate does not divide evenly into whole paise per unit. Adjust pack rate or switch to per-unit pricing without rounding.'
+                                        : 'Enter explicit packs, units/pack, rate, delivery fee (0 if free), arrival window and quote expiry.',
                                   })
                                   return
                                 }
@@ -882,11 +958,11 @@ export function ProcurementConsole({
                                     procurementRequestId: r.id,
                                     cartons: qCartN,
                                     unitsPerCarton: qPerN,
-                                    unitPricePaise: qRateP,
+                                    unitPricePaise: qEffectiveUnitP,
                                     deliveryFeePaise: qFeeP,
                                     arrivalWindow: qWinRaw.trim(),
                                     expiresAt: expIso,
-                                    note: 'Wholesale quotation',
+                                    note: qBasis === 'per_pack' ? `Wholesale quotation (${formatINR(qRateEnteredP)}/pack)` : 'Wholesale quotation',
                                   },
                                   'Wholesale quote submitted to retailer.',
                                 )
@@ -894,8 +970,16 @@ export function ProcurementConsole({
                             >
                               Submit quote{qTotalP !== null ? ` (${formatINR(qTotalP)} delivered)` : ''}
                             </button>
-                            {qSubtotalP !== null && qFeeP !== null && (
+                            {qPackRemainder !== 0 && (
+                              <small style={{ color: 'var(--sam-err)' }}>
+                                {formatINR(qRateEnteredP)} per pack of {qPerN} does not divide evenly into whole paise per unit — no silent rounding performed.
+                              </small>
+                            )}
+                            {qSubtotalP !== null && qFeeP !== null && qPackRemainder === 0 && (
                               <small>
+                                {qBasis === 'per_pack' && qEffectiveUnitP !== null
+                                  ? `${qCartN} packs × ${formatINR(qRateEnteredP)}/pack (= ${formatINR(qEffectiveUnitP)}/unit) · `
+                                  : ''}
                                 Goods {formatINR(qSubtotalP)} + Delivery {formatINR(qFeeP)} ={' '}
                                 <strong>{formatINR(qTotalP)}</strong>
                               </small>
@@ -1090,7 +1174,7 @@ export function ProcurementConsole({
         )}
 
         {/* SECTION 3: Adjacent Service Enquiries */}
-        <section className="sam-card" id="services">
+        <section className="sam-card" id="services" tabIndex={-1}>
           <div className="sam-card-head">
             <div>
               <span className="sam-eyebrow">APPOINTMENT &amp; QUOTE SERVICES</span>

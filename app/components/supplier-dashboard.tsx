@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, RefreshCw, Truck } from 'lucide-react'
 import { ConnectedShell } from './connected-shell'
+import { DuskHero } from './design-primitives'
 import { usePrivateRealtimeSync } from '../../lib/supabase/realtime'
 import { formatPaise } from '../../lib/config'
-import { pack } from '../../lib/delivery'
+import { receiptCatalogue } from '../../lib/receipt-display'
 import type { SupplierClaimDTO, SupplierWorkspacePayload, WorkspaceDTO } from '../../lib/types'
 
 function makeKey(prefix: string) {
@@ -30,6 +31,7 @@ export function SupplierDashboard({
   initialData: SupplierWorkspacePayload
 }) {
   const [data, setData] = useState(initialData)
+  const catalogue = useMemo(() => receiptCatalogue(data.variants), [data.variants])
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
 
@@ -99,22 +101,24 @@ export function SupplierDashboard({
         displayName={displayName}
         syncStatus={syncStatus}
       />
-      <main className="container">
-        <div className="conn-header-band">
-          <div>
-            <div className="eyebrow">
-              SUPPLIER WORKSPACE · {data.workspace.role.toUpperCase()}
+      <main className="p6-home-main">
+        <DuskHero tone="retail">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap' }}>
+            <div style={{ display: 'grid', gap: 6 }}>
+              <span className="sam-dusk-hero-meta">
+                SUPPLIER WORKSPACE · {data.workspace.role.toUpperCase()}
+              </span>
+              <h1>{data.workspace.name}</h1>
+              <p style={{ margin: 0, color: 'rgb(255 255 255 / 88%)', maxWidth: '58ch', fontSize: 15 }}>
+                Explicitly shared purchase orders, invoices and discrepancy claims only. Buyer PII,
+                retail prices and shop stock remain private.
+              </p>
             </div>
-            <h1>{data.workspace.name}</h1>
-            <p>
-              Explicitly shared purchase orders, invoices and discrepancy claims only. Buyer PII,
-              retail prices and shop stock remain private.
-            </p>
+            <button type="button" className="sam-btn-light" onClick={() => void refresh()}>
+              <RefreshCw size={15} aria-hidden="true" /> Refresh
+            </button>
           </div>
-          <button type="button" className="outline" onClick={() => void refresh()}>
-            <RefreshCw size={15} /> Refresh
-          </button>
-        </div>
+        </DuskHero>
 
         <div className="conn-kpi-row">
           <div className="conn-kpi">
@@ -175,6 +179,7 @@ export function SupplierDashboard({
                     >
                       <SupplierClaimCard
                         claim={claim}
+                      packLabel={catalogue.label(claim.sku)}
                         refresh={refresh}
                         setError={setError}
                         setNotice={setNotice}
@@ -293,11 +298,13 @@ export function SupplierDashboard({
 }
 
 function SupplierClaimCard({
+  packLabel,
   claim,
   refresh,
   setError,
   setNotice,
 }: {
+  packLabel: string
   claim: SupplierClaimDTO
   refresh: () => Promise<void>
   setError: (s: string) => void
@@ -359,7 +366,7 @@ function SupplierClaimCard({
             {claim.shop_name ?? 'Linked shop'} · {claim.po_number} → {claim.invoice_number}
           </b>
           <small>
-            {pack(claim.sku)} · Billed {claim.billed_qty}, Received {claim.received_qty ?? '—'},{' '}
+            {packLabel} · Billed {claim.billed_qty}, Received {claim.received_qty ?? '—'},{' '}
             Outstanding: <strong>{claim.outstanding_qty}</strong>
           </small>
         </div>

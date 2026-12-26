@@ -1,7 +1,8 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { ArrowRight, LogOut, ShieldCheck } from 'lucide-react'
+import { ArrowRight, Globe, LockKeyhole, LogOut, ShieldCheck } from 'lucide-react'
 import { getAuthContext } from '../../lib/dal'
+import { langShortLabel, normalizeLang } from '../../lib/i18n'
 import { signOutAction, signOutAllAction } from '../actions/auth'
 import { ConnectedShell } from '../components/connected-shell'
 import { ServiceUnavailable } from '../components/service-unavailable'
@@ -14,32 +15,36 @@ export default async function AccountPage() {
   if (auth.state === 'unauthenticated') redirect('/login?next=/account')
 
   const { user, profile, workspaces } = auth.ctx
+  const lang = normalizeLang(profile.preferred_language)
 
   return (
     <>
       <ConnectedShell
         active="account"
+        userId={user.id}
         workspaces={workspaces}
         preferredLanguage={profile.preferred_language}
         preferenceVersion={profile.preference_version}
         displayName={profile.display_name}
       />
-      <main className="container sam-page" style={{ maxWidth: 840 }}>
-        <div className="sam-card-head">
+      <main className="p6-home-main" style={{ maxWidth: 920 }}>
+        <div className="sam-card-head" style={{ alignItems: 'flex-end' }}>
           <div>
-            <span className="sam-eyebrow">ACCOUNT &amp; ACCESS</span>
-            <h1 style={{ fontFamily: 'var(--sam-font-display)', fontSize: 'var(--sam-text-3xl)', color: 'var(--sam-forest)' }}>
+            <span className="sam-eyebrow" style={{ color: 'var(--sam-indigo)' }}>One identity</span>
+            <h1 className="p6-home-title" style={{ marginTop: 4 }}>
               {profile.display_name}
             </h1>
-            <p>
+            <p style={{ margin: '4px 0 0', fontSize: 14.5, color: 'var(--sam-ink-secondary)' }}>
               {user.email} ·{' '}
-              {user.email_confirmed_at ? 'Email verified' : 'Email verification pending'}
+              <span className="sam-status-pill" data-tone={user.email_confirmed_at ? 'leaf' : 'clay'}>
+                {user.email_confirmed_at ? 'Email verified' : 'Verification pending'}
+              </span>
             </p>
           </div>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             <form action={signOutAction} style={{ width: 'auto', margin: 0, padding: 0, background: 'none', boxShadow: 'none' }}>
-              <button type="submit" className="sam-btn-secondary">
-                <LogOut size={15} /> Sign out
+              <button type="submit" className="sam-pill-outline">
+                <LogOut size={15} aria-hidden="true" /> Sign out
               </button>
             </form>
             <form action={signOutAllAction} style={{ width: 'auto', margin: 0, padding: 0, background: 'none', boxShadow: 'none' }}>
@@ -52,37 +57,38 @@ export default async function AccountPage() {
 
         <section className="sam-card">
           <div className="sam-card-head">
-            <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <ShieldCheck size={20} /> Verified memberships &amp; capabilities
+            <h2 style={{ display: 'flex', alignItems: 'center', gap: 8, margin: 0 }}>
+              <ShieldCheck size={20} color="var(--sam-indigo)" aria-hidden="true" /> Verified memberships &amp; workspaces
             </h2>
-            <Link href="/onboarding" className="sam-btn-secondary">
-              Create new business
+            <Link href="/onboarding" className="sam-pill-dark" style={{ minHeight: 42, fontSize: 13.5 }}>
+              Create business
             </Link>
           </div>
-          <p style={{ fontSize: 14 }}>
-            Your business permissions and capabilities are loaded directly from Postgres
-            memberships, never from browser storage or editable signup metadata.
+          <p style={{ fontSize: 14, margin: 0, color: 'var(--sam-ink-secondary)' }}>
+            Permissions and capabilities load directly from Postgres memberships, never from browser storage or editable signup metadata.
           </p>
           <div>
             <div className="sam-row">
               <div>
-                <b style={{ display: 'block', color: 'var(--sam-forest)' }}>Personal workspace</b>
-                <small>Private shopping, enquiries &amp; service bookings · always separated from business funds</small>
+                <b style={{ display: 'block', color: 'var(--sam-ink)' }}>Personal workspace</b>
+                <small style={{ color: 'var(--sam-ink-muted)' }}>
+                  Private shopping, enquiries &amp; service bookings · always separated from business funds
+                </small>
               </div>
-              <div style={{ display: 'flex', gap: 10 }}>
+              <div style={{ display: 'flex', gap: 12 }}>
                 <Link href="/home" className="conn-link">
-                  Home <ArrowRight size={14} />
+                  Home <ArrowRight size={14} aria-hidden="true" />
                 </Link>
                 <Link href="/market" className="conn-link">
-                  Market <ArrowRight size={14} />
+                  Grocery basket <ArrowRight size={14} aria-hidden="true" />
                 </Link>
               </div>
             </div>
             {workspaces.map((w) => (
               <div key={w.organization_id} className="sam-row">
                 <div>
-                  <b style={{ display: 'block', color: 'var(--sam-forest)' }}>{w.name}</b>
-                  <small>
+                  <b style={{ display: 'block', color: 'var(--sam-ink)' }}>{w.name}</b>
+                  <small style={{ color: 'var(--sam-ink-muted)' }}>
                     {w.kind === 'shop' ? 'Business' : 'Supplier / wholesaler'} · {w.locality} · role:{' '}
                     <strong>{w.role}</strong> · capabilities:{' '}
                     {(w.capabilities ?? [w.kind === 'shop' ? 'sell_retail' : 'sell_wholesale'])
@@ -98,23 +104,32 @@ export default async function AccountPage() {
                   }
                   className="conn-link"
                 >
-                  Open workspace <ArrowRight size={14} />
+                  Open workspace <ArrowRight size={14} aria-hidden="true" />
                 </Link>
               </div>
             ))}
           </div>
         </section>
 
-        <section className="sam-card">
-          <h2>Separate offline sample mode</h2>
-          <p style={{ fontSize: 14 }}>
-            The offline localStorage demo remains completely separate and never imports stock into
-            Postgres.
-          </p>
-          <Link href="/" className="conn-link">
-            Open separate sample mode <ArrowRight size={14} />
-          </Link>
-        </section>
+        <div className="sam-grid-2">
+          <section className="sam-card">
+            <h2 style={{ display: 'flex', alignItems: 'center', gap: 8, margin: 0 }}>
+              <Globe size={19} color="var(--sam-indigo)" aria-hidden="true" /> Language
+            </h2>
+            <p style={{ margin: 0, fontSize: 14, color: 'var(--sam-ink-secondary)' }}>
+              Active language: <strong>{langShortLabel(lang)}</strong>. Switch EN / हिं / मर in the top bar anytime; your choice persists with your workspace context.
+            </p>
+          </section>
+
+          <section className="sam-card">
+            <h2 style={{ display: 'flex', alignItems: 'center', gap: 8, margin: 0 }}>
+              <LockKeyhole size={19} color="var(--sam-indigo)" aria-hidden="true" /> Your data, your call
+            </h2>
+            <p style={{ margin: 0, fontSize: 14, color: 'var(--sam-ink-secondary)' }}>
+              Microphone recording only begins after you tap Speak and grant browser permission. Clips stay local for preview until you explicitly choose Use recording.
+            </p>
+          </section>
+        </div>
       </main>
     </>
   )

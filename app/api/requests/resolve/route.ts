@@ -5,7 +5,9 @@ import {
   getProcurementBundle,
   getUnifiedActivity,
 } from '../../../../lib/dal'
-import { getInterpretMaxAttempts, isSarvamDisabled } from '../../../../lib/config'
+import { isSarvamDisabled, isSarvamEnabled } from '../../../../lib/config'
+import { sha256Hex } from '../../../../lib/provider-executor'
+import { formatMicroInr, getSlotPlan } from '../../../../lib/provider-manifest'
 import { guardMutationRequest, HttpError, jsonNoStore, readJsonBody } from '../../../../lib/http'
 import { buildStageAccounting } from '../../../../lib/provider-usage'
 import { sortActivityTasks } from '../../../../lib/activity-priority'
@@ -25,6 +27,7 @@ export const dynamic = 'force-dynamic'
 const resolveBodySchema = z.object({
   text: z.string().trim().max(650).optional().default(''),
   lookupSkus: z.array(z.number().int().min(0).max(999_999)).max(20).optional(),
+  lookupQtyBySku: z.record(z.string(), z.number().int().min(1).max(9999)).optional(),
   source: z.enum(['typed', 'transcript', 'reviewed_document']).optional().default('typed'),
   language: z.enum(['en-IN', 'hi-IN', 'mr-IN']).optional().default('en-IN'),
   activeWorkspaceId: uuidSchema.nullable().optional(),
@@ -46,6 +49,7 @@ type ShopOptOut = {
   retailPricePaise: number
   availabilityBand: string
   windowLabel: string
+  canSupplyQty: boolean | null
 }
 
 /**
@@ -95,27 +99,63 @@ export async function POST(req: Request) {
     }
 
     const catalog = await getExploreCatalog(auth.ctx.supabase)
-    const buildOffersMap = (skus: number[]) => {
+    const buildOffersMap = async (skus: number[], qtyBySku: Record<number, number> = {}) => {
+      const uniqueSkus = Array.from(new Set(skus))
       const out: Record<number, ShopOptOut[]> = {}
-      for (const sku of Array.from(new Set(skus))) {
-        out[sku] = catalog.offers
-          .filter((o) => o.sku === sku && o.active)
-          .map((o) => ({
+      const probeItems: Array<{ shop_org_id: string; sku: number; qty: number }> = []
+      for (const sku of uniqueSkus) {
+        const activeOffers = catalog.offers.filter((o) => o.sku === sku && o.active)
+        const reqQty = qtyBySku[sku] ?? 0
+        out[sku] = activeOffers.map((o) => {
+          if (reqQty > 0) {
+            probeItems.push({ shop_org_id: o.shop_org_id, sku, qty: reqQty })
+          }
+          return {
             shopOrgId: o.shop_org_id,
             shopName: o.shop_name,
             locality: o.locality,
             retailPricePaise: o.retail_price_paise,
             availabilityBand: o.availability_band,
             windowLabel: o.delivery_window_label,
-          }))
+            canSupplyQty: null,
+          }
+        })
+      }
+      if (probeItems.length > 0) {
+        try {
+          const { data: checks } = await auth.ctx.supabase.rpc('check_offer_can_supply_qty', {
+            p_items: probeItems,
+          })
+          if (Array.isArray(checks)) {
+            const byKey = new Map<string, boolean>()
+            for (const c of checks as Array<{ shop_org_id: string; sku: number; can_supply: boolean }>) {
+              byKey.set(`${c.shop_org_id}:${c.sku}`, Boolean(c.can_supply))
+            }
+            for (const sku of uniqueSkus) {
+              out[sku] = out[sku].map((opt) => ({
+                ...opt,
+                canSupplyQty: byKey.has(`${opt.shopOrgId}:${sku}`) ? byKey.get(`${opt.shopOrgId}:${sku}`)! : null,
+              }))
+            }
+          }
+        } catch {
+          // Safe fallback: leave canSupplyQty null so UI asks instead of overstating supply!
+        }
       }
       return out
     }
 
-    // Fast direct SKU lookup (fixes 25 kg basmati confirmation dropping shop offers!)
+    // Fast direct SKU lookup (quantity-aware without exposing exact private stock balances!)
     if (d.lookupSkus && d.lookupSkus.length > 0 && !d.text.trim()) {
+      const qtyMap: Record<number, number> = {}
+      if (d.lookupQtyBySku) {
+        for (const [k, v] of Object.entries(d.lookupQtyBySku)) {
+          const n = Number(k)
+          if (Number.isInteger(n) && n >= 0) qtyMap[n] = v
+        }
+      }
       return jsonNoStore({
-        shopOptionsBySku: buildOffersMap(d.lookupSkus),
+        shopOptionsBySku: await buildOffersMap(d.lookupSkus, qtyMap),
         lookupFailed: false,
       })
     }
@@ -271,10 +311,15 @@ export async function POST(req: Request) {
       }))
     }
 
-    const goodsSkus = draft.lines
-      .filter((l): l is Extract<typeof l, { kind: 'goods' }> => l.kind === 'goods' && l.sku !== null)
-      .map((l) => l.sku!)
-    const shopOptionsBySku = buildOffersMap(goodsSkus)
+    const goodsLinesWithSku = draft.lines.filter(
+      (l): l is Extract<typeof l, { kind: 'goods' }> => l.kind === 'goods' && l.sku !== null,
+    )
+    const goodsSkus = goodsLinesWithSku.map((l) => l.sku!)
+    const qtyBySku: Record<number, number> = {}
+    for (const l of goodsLinesWithSku) {
+      if (l.count && l.count > 0) qtyBySku[l.sku!] = l.count
+    }
+    const shopOptionsBySku = await buildOffersMap(goodsSkus, qtyBySku)
 
     let persistedId: string | null = null
     let persistedRevision: number | null = null
@@ -329,9 +374,13 @@ export async function POST(req: Request) {
     }
 
     const disabled = isSarvamDisabled()
-    const maxAttempts = getInterpretMaxAttempts()
-    // Phase 6 resolver runs deterministically/simulated until live multi-intent resolver wiring is authorized.
+    const liveActivated = isSarvamEnabled()
+    const slotB1 = getSlotPlan('B1')
+    const unresolvedForOptionalAssist =
+      draft.intent === 'commerce_request' && (draft.lines.length === 0 || draft.questions.length > 0)
+    // Phase 7 resolver always runs local deterministic rules first; live 105B requires explicit slot B1 activation.
     const providerMode = 'simulated' as const
+    const providerProvenance = draft.intent === 'show_tasks' || draft.intent === 'invoice_balance' ? 'local_rules' : 'simulated_result'
 
     return jsonNoStore({
       draft,
@@ -342,11 +391,27 @@ export async function POST(req: Request) {
       persistedId,
       persistedRevision,
       providerMode,
+      providerProvenance,
+      unresolvedForOptionalAssist,
+      inputFingerprint: sha256Hex(d.text).slice(0, 16),
+      dryRunPlan: {
+        liveActivated,
+        optionalAssistAvailable: liveActivated,
+        slotCode: slotB1?.slotCode ?? 'B1',
+        estimate: slotB1 ? formatMicroInr(slotB1.estimatedMicroInr) : null,
+        reserve: slotB1 ? formatMicroInr(slotB1.reserveMicroInr) : null,
+      },
       providerAccounting: buildStageAccounting(
         'interpret',
-        disabled || !process.env.SARVAM_API_KEY?.trim() ? 'simulated' : providerMode,
-        maxAttempts,
+        disabled || !liveActivated ? 'simulated' : providerMode,
+        1,
         0,
+        {
+          resultLabel: providerProvenance,
+          slotCode: 'B1',
+          model: 'sarvam-105b',
+          estimatedMicroInr: slotB1?.estimatedMicroInr,
+        },
       ),
     })
   } catch (e) {

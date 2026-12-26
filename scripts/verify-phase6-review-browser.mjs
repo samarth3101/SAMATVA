@@ -1,3 +1,4 @@
+import { profileControl } from './profile-controls.mjs'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync } from 'node:fs'
@@ -76,7 +77,7 @@ try {
       value: {
         cancel() { window.__speech.cancels += 1 },
         speak(u) { window.__speech.spoken.push(String(u?.text ?? '')) },
-        getVoices() { return [] },
+        getVoices() { return [{ name: 'Synthetic Local EN', lang: 'en-IN', localService: true }] },
       },
     })
     Object.defineProperty(window, 'SpeechSynthesisUtterance', {
@@ -165,11 +166,21 @@ try {
   // Immediately follow with correction -> MUST NOT return 409 STALE_VERSION!
   await page.locator('.p6-correction-form input[type="text"]').fill('Change notebooks to 24')
   const [corrRes] = await Promise.all([
-    page.waitForResponse((r) => r.url().includes('/api/requests/resolve')),
+    page.waitForResponse(
+      (r) =>
+        r.url().includes('/api/requests/resolve') &&
+        r.request().method() === 'POST' &&
+        (r.request().postData() || '').includes('Change notebooks to 24'),
+    ),
     page.getByRole('button', { name: /^Update$/i }).click(),
   ])
   assert.equal(corrRes.status(), 200, `Correction after local edit failed with ${corrRes.status()}`)
-  assert.equal(await page.locator('[data-draft-line^="goods-"] .p6-qty-input').inputValue(), '24')
+  const corrJson = await corrRes.json()
+  assert.equal(corrJson?.draft?.lines?.find((l) => l.kind === 'goods')?.count, 24, `Server returned wrong qty: ${JSON.stringify(corrJson?.draft?.lines)}`)
+  await page.waitForFunction(
+    () => document.querySelector('[data-draft-line^="goods-"] .p6-qty-input')?.value === '24',
+    { timeout: 5_000 },
+  )
 
   const savedDraftUrl = page.url()
   const draftUuid = new URL(savedDraftUrl).searchParams.get('draft')
@@ -252,7 +263,7 @@ try {
   console.log('PASS · Finding 3: SKU 0 paneer 201, basmati confirmation kept Sahyadri Kitchen offer, immediate speech cancel & 28 readback')
 
   // ── Finding 4: Separate Marathi corrections ("वह्या २४ करा" then "बाइंडिंग नको") ──
-  await page.getByLabel('Language').selectOption('mr-IN')
+  await (await profileControl(page, 'Language')).selectOption('mr-IN')
   await page.getByText('तुम्हाला काय हवे आहे?').first().waitFor({ timeout: 6_000 })
   await page.fill('#p6-home-input', 'मला शनिवारी ३० ए५ वह्या हव्या आहेत आणि दोन प्रोजेक्ट्सचं स्पायरल बाइंडिंग करून घ्यायचं आहे.')
   await page.getByRole('button', { name: 'तपासा', exact: true }).click()
@@ -270,8 +281,8 @@ try {
   await page.getByText(/बाइंडिंग विनंती काढली/).waitFor({ timeout: 8_000 })
   assert.equal(await page.locator('[data-draft-line^="service-"]').count(), 0)
   assert.equal(await page.locator('[data-draft-line^="goods-"] .p6-qty-input').inputValue(), '24')
-  await page.getByLabel('Language').selectOption('en-IN')
-  await page.getByText('What do you need?').first().waitFor({ timeout: 6_000 })
+  await (await profileControl(page, 'Language')).selectOption('en-IN')
+  await page.getByText('What do you need today?').first().waitFor({ timeout: 6_000 })
   console.log('PASS · Finding 4: Separate Marathi corrections preserved binding (24+2) then removed binding (24 only)')
 
   // ── Finding 5: Personal task scoping + monotonic reversed preference ordering! ──
@@ -296,11 +307,11 @@ try {
     }
     return route.continue()
   })
-  await page.getByLabel('Language').selectOption('hi-IN')
+  await (await profileControl(page, 'Language')).selectOption('hi-IN')
   await page.waitForTimeout(150)
   const [newerLangRes] = await Promise.all([
     page.waitForResponse((r) => r.url().includes('/api/workspaces/preference') && r.request().postDataJSON()?.language === 'en-IN'),
-    page.getByLabel('Language').selectOption('en-IN'),
+    (await profileControl(page, 'Language')).selectOption('en-IN'),
   ])
   assert.equal(newerLangRes.status(), 200)
   if (releaseDelayed) {
@@ -313,20 +324,20 @@ try {
   }
   await page.unroute('**/api/workspaces/preference')
   await page.reload({ waitUntil: 'networkidle' })
-  assert.equal(await page.getByLabel('Language').inputValue(), 'en-IN', 'Reload must stay on latest en-IN after delayed hi-IN')
+  assert.equal(await (await profileControl(page, 'Language')).inputValue(), 'en-IN', 'Reload must stay on latest en-IN after delayed hi-IN')
 
   // Post-reload preference change MUST persist (proves prefSeqRef seeded from profiles.preference_version!)
   const [postReloadMr] = await Promise.all([
     page.waitForResponse((r) => r.url().includes('/api/workspaces/preference') && r.status() === 200),
-    page.getByLabel('Language').selectOption('mr-IN'),
+    (await profileControl(page, 'Language')).selectOption('mr-IN'),
   ])
   const postReloadJson = await postReloadMr.json()
   assert.equal(postReloadJson.staleIgnored, false, 'First preference click after reload must NOT be ignored as stale')
   await page.reload({ waitUntil: 'networkidle' })
-  assert.equal(await page.getByLabel('Language').inputValue(), 'mr-IN', 'Post-reload preference change must persist')
+  assert.equal(await (await profileControl(page, 'Language')).inputValue(), 'mr-IN', 'Post-reload preference change must persist')
   await Promise.all([
     page.waitForResponse((r) => r.url().includes('/api/workspaces/preference') && r.status() === 200),
-    page.getByLabel('Language').selectOption('en-IN'),
+    (await profileControl(page, 'Language')).selectOption('en-IN'),
   ])
 
   // Direct API proof of monotonic preference ordering (clientSeq 500 commits, stale clientSeq 499 returns staleIgnored: true)
@@ -349,15 +360,20 @@ try {
   // Capture crisp 320px English header screenshot + verify zero overflow & clean right-edge spacing
   await page.setViewportSize({ width: 320, height: 740 })
   await page.goto(`${BASE_URL}/home`, { waitUntil: 'networkidle' })
+  await profileControl(page, 'Language')
   const hdrMetrics = await page.evaluate(() => {
     const overflow = document.documentElement.scrollWidth > window.innerWidth + 1
     const ws = document.querySelector('.p6-select-pill')?.getBoundingClientRect()
     const lg = document.querySelector('.p6-lang-pill')?.getBoundingClientRect()
-    return { overflow, wsRight: ws?.right ?? 0, lgLeft: lg?.left ?? 0, lgRight: lg?.right ?? 0 }
+    const avatar = document.querySelector('.sam-header-avatar').getBoundingClientRect()
+    return { overflow, avatarRight: avatar.right, wsRight: ws.right, lgRight: lg.right,
+      visible: ws.width > 0 && lg.width > 0 && ws.left >= 0 && lg.left >= 0 && ws.bottom <= lg.top }
   })
   assert.equal(hdrMetrics.overflow, false, `320px horizontal overflow: ${JSON.stringify(hdrMetrics)}`)
   assert.ok(hdrMetrics.lgRight <= 320, `320px language selector clipped right edge: ${JSON.stringify(hdrMetrics)}`)
-  assert.ok(hdrMetrics.wsRight <= hdrMetrics.lgLeft + 1, `320px workspace pill overlaps language pill: ${JSON.stringify(hdrMetrics)}`)
+  assert.ok(hdrMetrics.visible && hdrMetrics.wsRight <= 320 && hdrMetrics.avatarRight <= 320,
+    `320px profile controls clipped or overlapping: ${JSON.stringify(hdrMetrics)}`)
+  await page.keyboard.press('Escape')
   await page.screenshot({ path: path.join(SHOT_DIR, 'home-320.png'), fullPage: false })
   console.log(`PASS · Finding 6: 320px header clean (wsRight=${Math.round(hdrMetrics.wsRight)}, lgRight=${Math.round(hdrMetrics.lgRight)} <= 320)`)
 

@@ -1,3 +1,4 @@
+import { profileControl } from './profile-controls.mjs'
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readdirSync } from 'node:fs'
 import os from 'node:os'
@@ -111,8 +112,8 @@ try {
   await checkNoOverflow(kPage, 'home-1440')
   await kPage.screenshot({ path: path.join(SHOT_DIR, 'home-1440.png'), fullPage: false })
 
-  // Workspace switcher ALWAYS visible
-  const swCount = await kPage.locator('.sam-ws-pill option').count()
+  // Workspace switcher reachable via profile
+  const swCount = await (await profileControl(kPage, 'Switch workspace and role')).locator('option').count()
   assert.ok(swCount >= 2, 'Workspace switcher must show Personal + business workspaces')
 
   await kPage.goto(`${BASE_URL}/explore`, { waitUntil: 'networkidle' })

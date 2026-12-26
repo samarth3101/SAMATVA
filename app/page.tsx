@@ -1,6 +1,16 @@
-import Market from './market'
-import { isSarvamEnabled } from '../lib/config'
+import { WelcomeLanding } from './components/welcome-landing'
+import { getAuthContext } from '../lib/dal'
+
 export const dynamic = 'force-dynamic'
-export default function Page() {
-  return <Market enabled={isSarvamEnabled()} />
+
+export default async function Page() {
+  let isSignedIn = false
+  try {
+    const auth = await getAuthContext()
+    isSignedIn = auth.state === 'authenticated'
+  } catch {
+    isSignedIn = false
+  }
+
+  return <WelcomeLanding isSignedIn={isSignedIn} />
 }

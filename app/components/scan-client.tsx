@@ -2,10 +2,11 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { ArrowRight, FileText, PackageCheck, Receipt, ShieldCheck } from 'lucide-react'
+import { ArrowRight, ShieldCheck } from 'lucide-react'
 import { normalizeLang, t, type UiLang } from '../../lib/i18n'
 import type { ActingMode, WorkspaceDTO } from '../../lib/types'
 import { ConnectedShell } from './connected-shell'
+import { DuskHero, PastelActionCard } from './design-primitives'
 
 export function ScanClient({
   displayName,
@@ -46,18 +47,21 @@ export function ScanClient({
         displayName={displayName}
         onLanguageChange={setLang}
       />
-      <main className="p6-home-main" style={{ maxWidth: 860 }}>
-        <div style={{ display: 'grid', gap: 6 }}>
-          <h1 className="p6-home-title">{t(lang, 'scan_title')}</h1>
-          <p style={{ margin: 0, color: 'var(--sam-ink-secondary)' }}>
+      <main className="p6-home-main" style={{ maxWidth: 1020 }}>
+        <DuskHero tone={hasShop ? 'retail' : 'personal'}>
+          <span className="sam-dusk-hero-meta">
+            {hasShop ? 'Private business documents' : 'Scan or type'}
+          </span>
+          <h1 data-lang={lang}>{t(lang, 'scan_title')}</h1>
+          <p style={{ margin: 0, color: 'rgb(255 255 255 / 88%)', fontSize: 16, maxWidth: '52ch' }}>
             {t(lang, 'scan_subtitle')}
           </p>
-        </div>
+        </DuskHero>
 
         {hasShop ? (
-          <section className="sam-card" style={{ gap: 'var(--sam-space-4)' }}>
+          <section className="sam-card" style={{ gap: 'var(--sam-space-4)', borderRadius: 24 }}>
             {shopOrgs.length > 1 && (
-              <label className="sam-field">
+              <label className="sam-field" style={{ maxWidth: 360 }}>
                 Business workspace
                 <select value={chosenOrgId} onChange={(e) => setChosenOrgId(e.target.value)}>
                   {shopOrgs.map((w) => (
@@ -69,55 +73,41 @@ export function ScanClient({
               </label>
             )}
 
-            <div className="sam-grid-3">
-              <Link
+            <div className="sam-action-grid">
+              <PastelActionCard
                 href={`/merchant?org=${encodeURIComponent(chosenOrgId)}&tab=1&sheet=order`}
-                className="p6-task-card"
-                style={{ textDecoration: 'none' }}
-              >
-                <FileText size={22} color="var(--sam-forest)" aria-hidden />
-                <strong style={{ color: 'var(--sam-forest)' }}>{t(lang, 'scan_po')}</strong>
-                <small style={{ color: 'var(--sam-ink-muted)' }}>
-                  Upload a photo or saved file before confirming quantities.
-                </small>
-              </Link>
-
-              <Link
+                tone="indigo"
+                art="books"
+                title={t(lang, 'scan_po')}
+                subtitle="Upload a photo or saved file before confirming quantities."
+              />
+              <PastelActionCard
                 href={`/merchant?org=${encodeURIComponent(chosenOrgId)}&tab=1&sheet=invoice`}
-                className="p6-task-card"
-                style={{ textDecoration: 'none' }}
-              >
-                <Receipt size={22} color="var(--sam-forest)" aria-hidden />
-                <strong style={{ color: 'var(--sam-forest)' }}>{t(lang, 'scan_invoice')}</strong>
-                <small style={{ color: 'var(--sam-ink-muted)' }}>
-                  Compare supplier billed packs against your order and physical count.
-                </small>
-              </Link>
-
-              <Link
+                tone="clay"
+                art="binders"
+                title={t(lang, 'scan_invoice')}
+                subtitle="Compare billed packs against your order and physical count."
+              />
+              <PastelActionCard
                 href={`/merchant?org=${encodeURIComponent(chosenOrgId)}&tab=1`}
-                className="p6-task-card"
-                style={{ textDecoration: 'none' }}
-              >
-                <PackageCheck size={22} color="var(--sam-forest)" aria-hidden />
-                <strong style={{ color: 'var(--sam-forest)' }}>{t(lang, 'scan_delivery')}</strong>
-                <small style={{ color: 'var(--sam-ink-muted)' }}>
-                  Resume a draft or enter counted units. Scans never change stock automatically.
-                </small>
-              </Link>
+                tone="leaf"
+                art="van"
+                title={t(lang, 'scan_delivery')}
+                subtitle="Resume a draft or enter counted units. Scans never change stock automatically."
+              />
             </div>
 
-            <div className="sam-context-strip">
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <ShieldCheck size={16} aria-hidden />
-                Files stay private to your business draft. Ask before selecting any supplier.
+            <div className="sam-context-strip" style={{ background: 'var(--sam-surface-muted)' }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                <ShieldCheck size={16} color="var(--sam-leaf)" style={{ flexShrink: 0 }} aria-hidden="true" />
+                Single-page limit (≤ 12 rows; longer bills switch to manual entry, never truncated). Files stay private to your business draft — confirm supplier and origin manually.
               </span>
               <span className="p6-sim-pill">{t(lang, 'sim_badge')}</span>
             </div>
           </section>
         ) : (
-          <section className="sam-card" style={{ gap: 'var(--sam-space-3)' }}>
-            <strong style={{ color: 'var(--sam-forest)', fontSize: 17 }}>
+          <section className="sam-card" style={{ gap: 'var(--sam-space-3)', borderRadius: 24 }}>
+            <strong style={{ color: 'var(--sam-ink)', fontSize: 18 }}>
               Personal shopping lists
             </strong>
             <p style={{ margin: 0, fontSize: 14.5, color: 'var(--sam-ink-secondary)' }}>
@@ -125,7 +115,7 @@ export function ScanClient({
             </p>
             <div className="p6-route-links">
               <Link href="/home" className="p6-primary-btn">
-                Type your request <ArrowRight size={15} aria-hidden />
+                Type your request <ArrowRight size={15} aria-hidden="true" />
               </Link>
               <Link href="/onboarding" className="p6-secondary-btn">
                 {t(lang, 'btn_run_business')}

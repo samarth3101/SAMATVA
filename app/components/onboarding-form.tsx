@@ -69,13 +69,13 @@ export function OnboardingForm({ emailVerified }: { emailVerified: boolean }) {
   }
 
   return (
-    <section className="auth-card" style={{ width: 'min(560px, 100%)' }}>
+    <section className="auth-card sam-fade-in" style={{ width: 'min(540px, 100%)' }}>
       <div>
-        <div className="eyebrow">UNIVERSAL BUSINESS ONBOARDING</div>
-        <h1>Create workspace</h1>
+        <div className="eyebrow">BUSINESS SETUP</div>
+        <h1>Start a business</h1>
         <p>
           One identity can run multiple businesses and combine buying, selling, procuring,
-          distributing and service capabilities without locking you into a single role.
+          distributing and service capabilities.
         </p>
       </div>
       {!emailVerified && (
@@ -113,22 +113,22 @@ export function OnboardingForm({ emailVerified }: { emailVerified: boolean }) {
           />
         </label>
         <fieldset style={{ border: 0, padding: 0, margin: 0, display: 'grid', gap: 8 }}>
-          <legend style={{ fontWeight: 700, fontSize: 13, marginBottom: 6 }}>
-            What will this workspace do?
+          <legend style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 6, color: 'var(--sam-ink)' }}>
+            How do you work?
           </legend>
           <div className="sam-checkbox-grid">
             {CAPABILITY_OPTIONS.map((opt) => (
-              <label key={opt.id} className="sam-checkbox-card">
+              <label key={opt.id} className="sam-checkbox-card" style={{ borderRadius: 16 }}>
                 <input
                   type="checkbox"
                   checked={capabilities.includes(opt.id)}
                   onChange={() => toggleCap(opt.id)}
                 />
                 <span>
-                  <strong style={{ display: 'block', fontSize: 14, color: 'var(--sam-forest)' }}>
+                  <strong style={{ display: 'block', fontSize: 14, color: 'var(--sam-ink)' }}>
                     {opt.label}
                   </strong>
-                  <small>{opt.desc}</small>
+                  <small style={{ color: 'var(--sam-ink-muted)' }}>{opt.desc}</small>
                 </span>
               </label>
             ))}
@@ -145,7 +145,7 @@ export function OnboardingForm({ emailVerified }: { emailVerified: boolean }) {
             />
           </label>
         )}
-        <button type="submit" className="sam-btn-primary" disabled={busy || !emailVerified}>
+        <button type="submit" className="sam-pill-dark" style={{ width: '100%' }} disabled={busy || !emailVerified}>
           {busy ? 'Creating workspace…' : 'Create verified workspace'}
         </button>
       </form>

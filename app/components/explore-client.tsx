@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
@@ -11,8 +11,8 @@ import {
   Sparkles,
   Wrench,
 } from 'lucide-react'
-import { businessDateIso } from '../../lib/timezone'
 import Produce from '../produce'
+import { AroundYouMapCard, DuskHero } from './design-primitives'
 import type {
   CatalogCategoryDTO,
   CatalogVariantDTO,
@@ -87,6 +87,44 @@ export function ExploreClient({
   const [catSlug, setCatSlug] = useState<string>('all')
   const [pinnedSku, setPinnedSku] = useState(initialSku)
   const [query, setQuery] = useState(initialQuery)
+  // App Router uses pushState, which can leave the browser's :target unchanged.
+  // Resolve only visible directory records and focus after the chosen tab mounts.
+  const [selection, setSelection] = useState<{ id: string } | null>(null)
+  function selectListing(hash: string) {
+    const id = hash.slice(1)
+    if (!/^(shop|service)-[0-9a-f-]{36}$/i.test(id)) {
+      setSelection(null)
+      return
+    }
+    setTab(id.startsWith('shop-') ? 'businesses' : 'services')
+    setQuery('')
+    setSelection({ id })
+  }
+  function visitDirectoryListing(href: string) {
+    const destination = new URL(href, location.origin)
+    if (destination.href !== location.href) window.history.pushState(null, '', destination.href)
+    selectListing(destination.hash)
+  }
+  useEffect(() => {
+    const restore = () => {
+      if (window.location.pathname !== '/explore') return
+      selectListing(window.location.hash)
+    }
+    restore()
+    window.addEventListener('popstate', restore)
+    return () => window.removeEventListener('popstate', restore)
+  }, [])
+  useEffect(() => {
+    if (!selection) return
+    const frame = requestAnimationFrame(() => {
+      const row = document.getElementById(selection.id)
+      if (!row?.classList.contains('directory-target')) return
+      row.focus({ preventScroll: true })
+      row.scrollIntoView({ block: 'center' })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [selection])
+
   const [aliasHint, setAliasHint] = useState('')
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -141,7 +179,7 @@ export function ExploreClient({
       // ignore
     }
   }
-  const friendlyNetError = (err: unknown, fallback: string) =>
+  const friendlyNetError = (err: unknown) =>
     err instanceof Error && err.message && !/failed to fetch|load failed|networkerror/i.test(err.message)
       ? err.message
       : 'Connection lost before confirmation. Retry safely — duplicates are prevented.'
@@ -306,7 +344,7 @@ export function ExploreClient({
     } catch (err) {
       setFeedback({
         kind: 'err',
-        text: friendlyNetError(err, 'Enquiry failed.'),
+        text: friendlyNetError(err),
       })
     } finally {
       setBusyId(null)
@@ -351,7 +389,7 @@ export function ExploreClient({
     } catch (err) {
       setFeedback({
         kind: 'err',
-        text: friendlyNetError(err, 'Service enquiry failed.'),
+        text: friendlyNetError(err),
       })
     } finally {
       setBusyId(null)
@@ -456,38 +494,63 @@ export function ExploreClient({
   }
 
   return (
-    <main className="container sam-page">
-      <div className="sam-card-head">
-        <div>
-          <span className="sam-eyebrow">LOCAL CATALOGUE</span>
-          <h1 style={{ fontFamily: 'var(--sam-font-display)', fontSize: 'var(--sam-text-3xl)', color: 'var(--sam-forest)' }}>
-            Explore products, services &amp; businesses
-          </h1>
-          <p>
-            Browse local shops across grocery, stationery, construction, restaurant supplies and
-            quote-based services.
-          </p>
-        </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          {manageShopWorkspaces.length > 0 && (
-            <button
-              type="button"
-              className="sam-btn-secondary"
-              onClick={() => setShowCreateVariant((v) => !v)}
-            >
-              <PackagePlus size={16} /> Publish variant
-            </button>
-          )}
-          {serviceCapWorkspaces.length > 0 && (
-            <button
-              type="button"
-              className="sam-btn-secondary"
-              onClick={() => setShowCreateService((v) => !v)}
-            >
-              <Wrench size={16} /> Publish service
-            </button>
-          )}
-        </div>
+    <main className="p6-home-main">
+      <div className={shops.length > 0 || services.length > 0 ? 'sam-explore-top' : undefined}>
+        <DuskHero tone="personal">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap' }}>
+            <div style={{ display: 'grid', gap: 6 }}>
+              <span className="sam-dusk-hero-meta">LOCAL CATALOGUE</span>
+              <h1>Explore products, services &amp; businesses</h1>
+              <p style={{ margin: 0, color: 'rgb(255 255 255 / 88%)', maxWidth: '58ch', fontSize: 15 }}>
+                Browse local shops across grocery, stationery, construction, restaurant supplies and quote-based services.
+              </p>
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {manageShopWorkspaces.length > 0 && (
+                <button
+                  type="button"
+                  className="sam-btn-light"
+                  style={{ minHeight: 42, fontSize: 13.5 }}
+                  onClick={() => setShowCreateVariant((v) => !v)}
+                >
+                  <PackagePlus size={16} aria-hidden="true" /> Publish variant
+                </button>
+              )}
+              {serviceCapWorkspaces.length > 0 && (
+                <button
+                  type="button"
+                  className="sam-btn-ghost-light"
+                  style={{ minHeight: 42, fontSize: 13.5 }}
+                  onClick={() => setShowCreateService((v) => !v)}
+                >
+                  <Wrench size={16} aria-hidden="true" /> Publish service
+                </button>
+              )}
+            </div>
+          </div>
+        </DuskHero>
+
+        {(shops.length > 0 || services.length > 0) && (
+          <AroundYouMapCard
+            onSelect={visitDirectoryListing}
+            items={[
+              ...shops.slice(0, 2).map((s) => ({
+                id: `exp-shop-${s.shop_org_id}`,
+                label: s.shop_name,
+                subtitle: `${s.locality} · ${s.delivery_window_label}`,
+                href: `/explore?tab=businesses#shop-${s.shop_org_id}`,
+                art: 'shop' as const,
+              })),
+              ...services.slice(0, 1).map((sv) => ({
+                id: `exp-svc-${sv.id}`,
+                label: sv.provider_name || sv.title,
+                subtitle: `${sv.title} · ${sv.service_area}`,
+                href: `/explore?tab=services#service-${sv.id}`,
+                art: 'bind' as const,
+              })),
+            ].slice(0, 3)}
+          />
+        )}
       </div>
 
       {feedback && (
@@ -708,7 +771,7 @@ export function ExploreClient({
               </button>
             </div>
           </label>
-          <div className="sam-quick-chips" role="tablist" aria-label="Explore sections">
+          <div id="explore-results" className="sam-quick-chips" role="tablist" aria-label="Explore sections">
             <button
               type="button"
               role="tab"
@@ -875,7 +938,7 @@ export function ExploreClient({
             <div className="sam-empty">No matching services yet.</div>
           ) : (
             filteredServices.map((s) => (
-              <article key={s.id} className="sam-card">
+              <article key={s.id} id={`service-${s.id}`} data-picked={selection?.id === `service-${s.id}`} className="sam-card directory-target" tabIndex={-1}>
                 <div className="sam-card-head">
                   <div>
                     <span className="sam-badge info">Service · Zero stock entries</span>
@@ -910,7 +973,7 @@ export function ExploreClient({
       {tab === 'businesses' && (
         <div className="sam-grid-3">
           {shops.map((s) => (
-            <article key={s.shop_org_id} className="sam-card">
+            <article key={s.shop_org_id} id={`shop-${s.shop_org_id}`} data-picked={selection?.id === `shop-${s.shop_org_id}`} className="sam-card directory-target" tabIndex={-1}>
               <Building2 size={20} color="var(--sam-forest)" />
               <h3>{s.shop_name}</h3>
               <p>{s.locality}</p>

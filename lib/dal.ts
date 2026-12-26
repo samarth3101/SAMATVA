@@ -57,8 +57,7 @@ export async function getAuthContext(): Promise<
   if (!supabase) {
     return {
       state: 'unavailable',
-      reason:
-        'Connected Supabase services are not configured. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY.',
+      reason: 'This installation needs to be connected to its database before you can sign in.',
     }
   }
 
@@ -71,7 +70,7 @@ export async function getAuthContext(): Promise<
       if (msg.includes('fetch failed') || msg.includes('econnrefused') || msg.includes('network')) {
         return {
           state: 'unavailable',
-          reason: 'Cannot reach the authentication service. Start local Supabase and try again.',
+          reason: 'We can’t reach the sign-in service right now. Please try again in a moment.',
         }
       }
       return { state: 'unauthenticated' }
@@ -80,7 +79,7 @@ export async function getAuthContext(): Promise<
   } catch {
     return {
       state: 'unavailable',
-      reason: 'Cannot reach the authentication service. Start local Supabase and try again.',
+      reason: 'We can’t reach the sign-in service right now. Please try again in a moment.',
     }
   }
 
@@ -123,7 +122,7 @@ export async function getAuthContext(): Promise<
   if (wsError) {
     return {
       state: 'unavailable',
-      reason: 'Database query failed: ' + wsError.message,
+      reason: 'We couldn’t load your workspaces. Please try again in a moment.',
     }
   }
 
@@ -241,10 +240,13 @@ export async function getExploreCatalog(supabase: SupabaseClient): Promise<{
   const providerIds = Array.from(new Set(svcRows.map((s) => String(s.provider_org_id))))
   const providerNames = new Map<string, string>()
   if (providerIds.length) {
-    const { data: orgs } = await supabase
-      .from('organizations')
-      .select('id, name')
-      .in('id', providerIds)
+    const [{ data: orgs }, { data: pubNames }] = await Promise.all([
+      supabase.from('organizations').select('id, name').in('id', providerIds),
+      supabase.rpc('list_public_service_providers', { p_org_ids: providerIds }),
+    ])
+    for (const p of (pubNames as Array<{ provider_org_id: string; display_name: string }> | null) ?? []) {
+      providerNames.set(String(p.provider_org_id), String(p.display_name))
+    }
     for (const o of orgs ?? []) providerNames.set(String(o.id), String(o.name))
   }
 
@@ -499,10 +501,13 @@ export async function getServiceEnquiries(supabase: SupabaseClient): Promise<Ser
   const providerIds = Array.from(new Set(rows.map((r) => String(r.provider_org_id))))
   const providerNames = new Map<string, string>()
   if (providerIds.length) {
-    const { data: orgs } = await supabase
-      .from('organizations')
-      .select('id, name')
-      .in('id', providerIds)
+    const [{ data: orgs }, { data: pubNames }] = await Promise.all([
+      supabase.from('organizations').select('id, name').in('id', providerIds),
+      supabase.rpc('list_public_service_providers', { p_org_ids: providerIds }),
+    ])
+    for (const p of (pubNames as Array<{ provider_org_id: string; display_name: string }> | null) ?? []) {
+      providerNames.set(String(p.provider_org_id), String(p.display_name))
+    }
     for (const o of orgs ?? []) providerNames.set(String(o.id), String(o.name))
   }
 

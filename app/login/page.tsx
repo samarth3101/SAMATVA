@@ -1,8 +1,9 @@
-import Link from 'next/link'
 import { redirect } from 'next/navigation'
+import { evaluatorPreviewEnabled } from '../../lib/evaluator-preview'
 import { getAuthContext } from '../../lib/dal'
 import { safeInternalPath } from '../../lib/config'
 import { SignInForm } from '../components/auth-forms'
+import { SamatvaLogo } from '../components/design-primitives'
 import { ServiceUnavailable } from '../components/service-unavailable'
 
 export const dynamic = 'force-dynamic'
@@ -25,13 +26,8 @@ export default async function LoginPage({
   if (auth.state === 'unavailable') {
     return (
       <>
-        <header>
-          <div className="container bar conn-bar">
-            <Link href="/" className="logo" style={{ textDecoration: 'none', color: 'inherit' }}>
-              <img src="/icon.svg" alt="" width="34" height="34" />
-              SAMATVA
-            </Link>
-          </div>
+        <header className="sam-auth-header">
+          <SamatvaLogo href="/" variant="indigo" size={32} />
         </header>
         <ServiceUnavailable reason={auth.reason} />
       </>
@@ -39,7 +35,7 @@ export default async function LoginPage({
   }
 
   if (auth.state === 'authenticated') {
-    redirect(safeInternalPath(params.next, '/market'))
+    redirect(safeInternalPath(params.next))
   }
 
   const banner = params.signed_out
@@ -50,17 +46,19 @@ export default async function LoginPage({
 
   return (
     <>
-      <header>
-        <div className="container bar conn-bar">
-          <Link href="/" className="logo" style={{ textDecoration: 'none', color: 'inherit' }}>
-            <img src="/icon.svg" alt="" width="34" height="34" />
-            SAMATVA
-          </Link>
-          <span className="conn-pill">Connected mode</span>
-        </div>
+      <header className="sam-auth-header">
+        <SamatvaLogo href="/" variant="indigo" size={32} />
       </header>
-      <main className="container auth-wrap">
-        <SignInForm next={params.next} banner={banner} />
+      <main className="sam-auth-layout" data-split="true">
+        <SignInForm next={params.next} banner={banner} evaluatorEnabled={evaluatorPreviewEnabled()} />
+        <aside className="sam-auth-aside" aria-hidden="true">
+          <img src="/design/pune.png" alt="" width={2172} height={724} />
+          <div className="sam-auth-aside-scrim" />
+          <div className="sam-auth-aside-copy">
+            <h2>One identity across every workspace.</h2>
+            <p>Shop for yourself, run a business or supply one. Switch between them with a single account.</p>
+          </div>
+        </aside>
       </main>
     </>
   )

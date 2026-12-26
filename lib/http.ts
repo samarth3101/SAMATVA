@@ -1,5 +1,5 @@
-import { extractClientKey, isSameOriginRequest } from './config'
-import { checkRateLimit } from './rate-limit'
+import { extractClientKey, isSameOriginRequest } from './config.ts'
+import { checkRateLimit } from './rate-limit.ts'
 
 export function jsonNoStore(data: unknown, status = 200, extraHeaders?: HeadersInit): Response {
   return Response.json(data, {

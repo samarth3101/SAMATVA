@@ -47,7 +47,10 @@ async function registerAndConfirm(page, name, email, pw) {
   await page.getByText(/Check the local Mailpit inbox/i).waitFor({ timeout: 10_000 })
   const url = await waitForConfirm(email)
   await page.goto(url, { waitUntil: 'networkidle' })
-  await page.getByText(new RegExp(`Signed in as ${name}`, 'i')).waitFor({ timeout: 10_000 })
+  assert.equal(new URL(page.url()).pathname, '/home')
+  await page.locator('.sam-action-grid').waitFor({ timeout: 10_000 })
+  assert.equal(await page.locator('.sam-header-avatar').getAttribute('title'), name)
+  assert.equal(await page.locator('.sam-action-grid a').count(), 6)
 }
 
 async function main() {

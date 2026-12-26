@@ -8,6 +8,7 @@ import { friendlyStatusLabel, normalizeLang, t, type UiLang } from '../../lib/i1
 import { formatIstDateTime } from '../../lib/timezone'
 import type { ActingMode, ActivityBucket, ActivityItemDTO, WorkspaceDTO } from '../../lib/types'
 import { ConnectedShell } from './connected-shell'
+import { DuskHero } from './design-primitives'
 
 export function ActivityClient({
   displayName,
@@ -67,24 +68,29 @@ export function ActivityClient({
         displayName={displayName}
         onLanguageChange={setLang}
       />
-      <main className="p6-home-main" style={{ maxWidth: 940 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12, flexWrap: 'wrap' }}>
-          <h1 className="p6-home-title">{t(lang, 'activity_title')}</h1>
-          <select
-            className="p6-select-pill"
-            aria-label="Filter by workspace"
-            value={wsFilter}
-            onChange={(e) => setWsFilter(e.target.value)}
-          >
-            <option value="all">{t(lang, 'activity_all_workspaces')}</option>
-            <option value="personal">{t(lang, 'personal')}</option>
-            {workspaces.map((w) => (
-              <option key={w.organization_id} value={w.organization_id}>
-                {w.name}
-              </option>
-            ))}
-          </select>
-        </div>
+      <main className="p6-home-main" style={{ maxWidth: 1020 }}>
+        <DuskHero tone="personal">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap' }}>
+            <div style={{ display: 'grid', gap: 6 }}>
+              <span className="sam-dusk-hero-meta">{t(lang, 'nav_activity')}</span>
+              <h1 data-lang={lang}>{t(lang, 'activity_title')}</h1>
+            </div>
+            <select
+              className="sam-ws-trigger"
+              aria-label="Filter by workspace"
+              value={wsFilter}
+              onChange={(e) => setWsFilter(e.target.value)}
+            >
+              <option value="all">{t(lang, 'activity_all_workspaces')}</option>
+              <option value="personal">{t(lang, 'personal')}</option>
+              {workspaces.map((w) => (
+                <option key={w.organization_id} value={w.organization_id}>
+                  {w.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </DuskHero>
 
         <div className="p6-example-chips" role="tablist" aria-label="Task buckets">
           <button
@@ -120,12 +126,12 @@ export function ActivityClient({
         </div>
 
         {filtered.length === 0 ? (
-          <section className="sam-empty">
-            {bucket === 'needs_you' ? <CheckCircle2 size={26} color="var(--sam-ok)" /> : <Clock size={26} />}
-            <strong style={{ color: 'var(--sam-forest)', fontSize: 17 }}>
+          <section className="sam-empty" style={{ background: 'var(--sam-surface)' }}>
+            {bucket === 'needs_you' ? <CheckCircle2 size={28} color="var(--sam-leaf)" aria-hidden="true" /> : <Clock size={28} color="var(--sam-indigo)" aria-hidden="true" />}
+            <strong style={{ color: 'var(--sam-ink)', fontSize: 18 }}>
               {t(lang, 'caught_up')}
             </strong>
-            <p style={{ margin: 0 }}>{t(lang, 'caught_up_sub')}</p>
+            <p style={{ margin: 0, color: 'var(--sam-ink-secondary)' }}>{t(lang, 'caught_up_sub')}</p>
             <div className="p6-route-links">
               <Link href="/home" className="p6-primary-btn">
                 {t(lang, 'nav_ask')}
@@ -139,22 +145,23 @@ export function ActivityClient({
           <section className="p6-task-list">
             {filtered.map((item) => (
               <article key={item.id} className="p6-task-row">
-                <div style={{ display: 'grid', gap: 3, minWidth: 0 }}>
+                <div style={{ display: 'grid', gap: 4, minWidth: 0, flex: '1 1 240px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <strong style={{ color: 'var(--sam-forest)', fontSize: 15.5 }}>{item.title}</strong>
+                    <strong style={{ color: 'var(--sam-ink)', fontSize: 16 }}>{item.title}</strong>
                     <span
-                      className={`sam-badge ${
+                      className="sam-status-pill"
+                      data-tone={
                         item.priorityRank === 1
-                          ? 'warn'
+                          ? 'clay'
                           : bucket === 'completed'
-                            ? 'ok'
-                            : ''
-                      }`}
+                            ? 'leaf'
+                            : 'indigo'
+                      }
                     >
                       {friendlyStatusLabel(item.status, lang)}
                     </span>
                   </div>
-                  <span style={{ fontSize: 13.5, color: 'var(--sam-ink-secondary)' }}>
+                  <span style={{ fontSize: 14, color: 'var(--sam-ink-secondary)' }}>
                     {item.reason || item.subtitle}
                   </span>
                   <small style={{ color: 'var(--sam-ink-muted)' }}>
@@ -165,7 +172,7 @@ export function ActivityClient({
                   href={item.href}
                   className={bucket === 'needs_you' ? 'p6-primary-btn' : 'p6-secondary-btn'}
                 >
-                  {item.primaryActionLabel ?? 'Open'} <ArrowRight size={14} aria-hidden />
+                  {item.primaryActionLabel ?? 'Open'} <ArrowRight size={14} aria-hidden="true" />
                 </Link>
               </article>
             ))}

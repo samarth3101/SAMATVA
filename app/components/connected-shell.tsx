@@ -1,14 +1,12 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { deskModes, businessDesk } from '../../lib/workspace-nav'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
+  Bell,
   Building2,
-  ChevronDown,
-  Clock,
-  Compass,
-  Home,
   Package,
   ScanLine,
   ShoppingBasket,
@@ -16,18 +14,25 @@ import {
   Truck,
   User,
 } from 'lucide-react'
-import '../phase6.css'
 import { modeDisplayLabel, normalizeLang, t, type UiLang } from '../../lib/i18n'
 import type { ActingMode, WorkspaceDTO } from '../../lib/types'
 import type { SyncStatus } from '../../lib/supabase/realtime'
+import { SamatvaLogo } from './design-primitives'
+import { useIslandHost } from './island-host'
 import { FloatingIslandNav, type NavSection } from './floating-island-nav'
 
 // Shared across SPA route transitions so an in-flight preference write on one route
 // keeps strictly monotonic ordering against a subsequent choice on the next route.
-// Keyed by userId (or displayName fallback) so accounts never share sequence state.
 const prefSeqByUser = new Map<string, number>()
 const latestSeqByUser = new Map<string, number>()
 const inflightLangByUser = new Map<string, { seq: number; lang: UiLang }>()
+
+function initialsFromName(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return 'U'
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return `${parts[0][0] ?? ''}${parts[parts.length - 1][0] ?? ''}`.toUpperCase()
+}
 
 export function ConnectedShell({
   active,
@@ -63,7 +68,9 @@ export function ConnectedShell({
     return serverLang
   })
   const [menuOpen, setMenuOpen] = useState(false)
+  const [scrolled, setScrolled] = useState(false)
   const [prefError, setPrefError] = useState<string | null>(null)
+  const profileRef = useRef<HTMLButtonElement | null>(null)
   const menuRef = useRef<HTMLDivElement | null>(null)
   const mountedRef = useRef(true)
   const lastSavedRef = useRef<{ orgId: string | null; mode: ActingMode; lang: UiLang; seq: number } | null>(null)
@@ -73,6 +80,13 @@ export function ConnectedShell({
     return () => {
       mountedRef.current = false
     }
+  }, [])
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 6)
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
   }, [])
 
   useEffect(() => {
@@ -95,24 +109,26 @@ export function ConnectedShell({
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false)
     }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMenuOpen(false)
+      if (e.key === 'Escape') {
+        setMenuOpen(false)
+        profileRef.current?.focus({ preventScroll: true })
+      }
     }
-    document.addEventListener('mousedown', onDocClick)
+    const onFocus = (event: FocusEvent) => {
+      if (!menuRef.current?.contains(event.target as Node)) setMenuOpen(false)
+    }
+    document.addEventListener('focusin', onFocus)
+    document.addEventListener('pointerdown', onDocClick)
     document.addEventListener('keydown', onKey)
     return () => {
-      document.removeEventListener('mousedown', onDocClick)
+      document.removeEventListener('focusin', onFocus)
+      document.removeEventListener('pointerdown', onDocClick)
       document.removeEventListener('keydown', onKey)
     }
   }, [menuOpen])
 
-  const hasShop = workspaces.some(
-    (w) =>
-      w.kind === 'shop' ||
-      Boolean(w.capabilities?.some((c) => ['sell_retail', 'procure', 'service_provider'].includes(c))),
-  )
-  const hasSupplier = workspaces.some(
-    (w) => w.kind === 'supplier' || Boolean(w.capabilities?.includes('sell_wholesale')),
-  )
+  const hasShop = workspaces.some(w => deskModes(w).includes('sell_retail'))
+  const hasSupplier = workspaces.some(w => deskModes(w).includes('sell_wholesale'))
 
   const syncLabel =
     syncStatus === 'live'
@@ -123,22 +139,32 @@ export function ConnectedShell({
           ? t(lang, 'offline_status')
           : ''
 
-  const resolvedMode: ActingMode =
-    actingMode ??
-    (activeWorkspaceId
-      ? active === 'supplier'
-        ? 'sell_wholesale'
-        : active === 'merchant'
-          ? 'sell_retail'
-          : workspaces.find((w) => w.organization_id === activeWorkspaceId)?.kind === 'supplier'
-            ? 'sell_wholesale'
-            : 'sell_retail'
-      : 'personal')
+  const selectedWorkspace = workspaces.find(w => w.organization_id === activeWorkspaceId)
+  const availableModes = selectedWorkspace ? deskModes(selectedWorkspace) : []
+  const intendedMode = actingMode ?? (active === 'supplier' ? 'sell_wholesale' : 'sell_retail')
+  const resolvedMode = availableModes.includes(intendedMode) ? intendedMode : availableModes[0] ?? 'personal'
 
-  const selectValue = activeWorkspaceId ? `${resolvedMode}:${activeWorkspaceId}` : 'personal'
+  const setIsland = useIslandHost()
+  useLayoutEffect(() => {
+    const island = (
+      <FloatingIslandNav
+        active={active}
+        userId={userId}
+        language={lang}
+        activeWorkspaceId={activeWorkspaceId ?? null}
+        actingMode={resolvedMode}
+      />
+    )
+    setIsland(island)
+    // A leaving page cannot clear the island already supplied by a newer page.
+    return () => setIsland(current => current === island ? null : current)
+  }, [setIsland, active, userId, lang, activeWorkspaceId, resolvedMode])
+
+  const selectValue = activeWorkspaceId && resolvedMode !== 'personal' ? `${resolvedMode}:${activeWorkspaceId}` : 'personal'
+  const initials = initialsFromName(displayName)
 
   // Strictly monotonic clientSeq anchored at max(in-memory SPA seq, profiles.preference_version).
-  // Stale responses (`staleIgnored: true`) are ALWAYS dropped — never promoted into retries!
+  // Stale responses (`staleIgnored: true`) are ALWAYS dropped — never promoted into retries.
   function saveContext(
     orgId: string | null,
     nextMode: ActingMode,
@@ -178,7 +204,6 @@ export function ConnectedShell({
           prefSeqByUser.set(userKey, data.preferenceVersion)
         }
         if (data.staleIgnored) {
-          // Never promote a stale/superseded choice into a new write!
           if (inflightLangByUser.get(userKey)?.seq === seq) inflightLangByUser.delete(userKey)
           return
         }
@@ -194,6 +219,8 @@ export function ConnectedShell({
   }
 
   function handleWorkspaceSwitch(value: string) {
+    setMenuOpen(false)
+    profileRef.current?.focus({ preventScroll: true })
     if (value === 'personal') {
       saveContext(null, 'personal', lang, () => router.refresh())
       router.push('/home')
@@ -203,151 +230,118 @@ export function ConnectedShell({
     const target = workspaces.find((w) => w.organization_id === rawOrgId)
     if (!target) return
     const nextMode = rawMode as ActingMode
+    if (!deskModes(target).includes(nextMode)) return
     saveContext(target.organization_id, nextMode, lang, () => router.refresh())
-    if (nextMode === 'sell_wholesale') {
-      router.push(`/supplier?org=${encodeURIComponent(target.organization_id)}`)
-    } else if (nextMode === 'sell_retail' || nextMode === 'procure') {
-      router.push(`/merchant?org=${encodeURIComponent(target.organization_id)}`)
-    } else {
-      router.push(`/procurement?org=${encodeURIComponent(target.organization_id)}&mode=${nextMode}`)
-    }
+    router.push(businessDesk(target, nextMode))
   }
 
   function handleLanguageSwitch(nextLang: UiLang) {
+    setMenuOpen(false)
+    profileRef.current?.focus({ preventScroll: true })
     setLang(nextLang)
     onLanguageChange?.(nextLang)
     saveContext(activeWorkspaceId ?? null, resolvedMode, nextLang, () => router.refresh())
   }
 
-  const isSecondaryActive = ['market', 'merchant', 'supplier', 'scan', 'onboarding'].includes(active)
-
   return (
     <>
-      <header className="p6-header">
-        <div className="p6-bar">
-          <Link href="/home" className="p6-brand">
-            <img src="/icon.svg" alt="" width="30" height="30" />
-            <span>SAMATVA</span>
-          </Link>
-
-          <nav className="p6-nav" aria-label="Workspace navigation">
-            <Link href="/home" aria-current={active === 'home' ? 'page' : undefined}>
-              <Home size={15} /> {t(lang, 'nav_home')}
-            </Link>
-            <Link href="/explore" aria-current={active === 'explore' ? 'page' : undefined}>
-              <Compass size={15} /> {t(lang, 'nav_explore')}
-            </Link>
-            <Link href="/procurement" aria-current={active === 'procurement' ? 'page' : undefined}>
-              <Package size={15} /> {t(lang, 'nav_trade')}
-            </Link>
-            <Link href="/activity" aria-current={active === 'activity' ? 'page' : undefined}>
-              <Clock size={15} /> {t(lang, 'nav_activity')}
-            </Link>
-
-            <div className="p6-menu-wrap" ref={menuRef}>
-              <button
-                type="button"
-                className="p6-nav-menu-btn"
-                data-active={isSecondaryActive}
-                aria-expanded={menuOpen}
-                aria-haspopup="menu"
-                onClick={() => setMenuOpen((v) => !v)}
-              >
-                {t(lang, 'nav_workspace')} <ChevronDown size={14} />
-              </button>
-              {menuOpen && (
-                <div className="p6-popover" role="menu">
-                  <Link href="/market" role="menuitem" onClick={() => setMenuOpen(false)}>
-                    <ShoppingBasket size={16} /> {t(lang, 'nav_market')}
+      <header className="sam-app-header" data-scrolled={scrolled ? 'true' : 'false'}>
+        <div className="sam-app-bar">
+          <SamatvaLogo href="/home" variant="indigo" size={34} />
+          <div className="sam-profile" ref={menuRef}>
+            <button
+              type="button"
+              ref={profileRef}
+              className="sam-header-circle sam-header-avatar"
+              aria-label={`${t(lang, 'nav_account')} (${displayName})`}
+              title={displayName}
+              aria-controls={menuOpen ? 'sam-profile-panel' : undefined}
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen(open => !open)}
+            >
+              {initials}
+            </button>
+            {syncStatus === 'live' && (
+              <span className="sam-profile-live" role="status" title="Live sync">
+                <span>Live sync</span>
+              </span>
+            )}
+            {menuOpen && (
+              <div id="sam-profile-panel" className="sam-more-popover">
+                <Link href="/account" className="sam-profile-identity" onClick={() => setMenuOpen(false)}>
+                  <User size={18} aria-hidden="true" />
+                  <span><strong>{displayName}</strong><small>{t(lang, 'nav_account')}</small></span>
+                </Link>
+                <div className="sam-profile-settings">
+                  <label>
+                    {lang === 'mr-IN' ? 'कार्यक्षेत्र' : lang === 'hi-IN' ? 'कार्यक्षेत्र' : 'Workspace'}
+                    <select
+                      className="sam-ws-trigger p6-select-pill sam-ws-pill"
+                      data-personal={!activeWorkspaceId || resolvedMode === 'personal' ? 'true' : 'false'}
+                      aria-label="Switch workspace and role"
+                      value={selectValue}
+                      onChange={(e) => handleWorkspaceSwitch(e.target.value)}
+                    >
+                      <option value="personal">{t(lang, 'personal')}</option>
+                      {workspaces.flatMap(w => deskModes(w).map(mode => (
+                        <option key={`${mode}:${w.organization_id}`} value={`${mode}:${w.organization_id}`}>
+                          {w.name} · {modeDisplayLabel(mode, lang)}
+                        </option>
+                      )))}
+                    </select>
+                  </label>
+                  <label>
+                    {lang === 'en-IN' ? 'Language' : 'भाषा'}
+                    <select
+                      className="sam-lang-select p6-lang-pill"
+                      aria-label="Language"
+                      value={lang}
+                      onChange={(e) => handleLanguageSwitch(normalizeLang(e.target.value))}
+                    >
+                      <option value="en-IN">English</option>
+                      <option value="hi-IN">हिन्दी</option>
+                      <option value="mr-IN">मराठी</option>
+                    </select>
+                  </label>
+                </div>
+                <nav aria-label="Desks and shortcuts">
+                  <Link href="/activity" aria-current={active === 'activity' ? 'page' : undefined} onClick={() => setMenuOpen(false)}>
+                    <Bell size={16} aria-hidden="true" /> {t(lang, 'nav_activity')}
+                  </Link>
+                  <Link href="/procurement" aria-current={active === 'procurement' ? 'page' : undefined} onClick={() => setMenuOpen(false)}>
+                    <Package size={16} aria-hidden="true" /> {t(lang, 'nav_trade')}
+                  </Link>
+                  <Link href="/market" aria-current={active === 'market' ? 'page' : undefined} onClick={() => setMenuOpen(false)}>
+                    <ShoppingBasket size={16} aria-hidden="true" /> {t(lang, 'nav_market')}
                   </Link>
                   {hasShop && (
-                    <Link href="/merchant" role="menuitem" onClick={() => setMenuOpen(false)}>
-                      <Store size={16} /> {t(lang, 'nav_merchant')}
+                    <Link href="/merchant" aria-current={active === 'merchant' ? 'page' : undefined} onClick={() => setMenuOpen(false)}>
+                      <Store size={16} aria-hidden="true" /> {t(lang, 'nav_merchant')}
                     </Link>
                   )}
                   {hasSupplier && (
-                    <Link href="/supplier" role="menuitem" onClick={() => setMenuOpen(false)}>
-                      <Truck size={16} /> {t(lang, 'nav_supplier')}
+                    <Link href="/supplier" aria-current={active === 'supplier' ? 'page' : undefined} onClick={() => setMenuOpen(false)}>
+                      <Truck size={16} aria-hidden="true" /> {t(lang, 'nav_supplier')}
                     </Link>
                   )}
-                  <Link href="/scan" role="menuitem" onClick={() => setMenuOpen(false)}>
-                    <ScanLine size={16} /> {t(lang, 'nav_scan')}
+                  <Link href="/scan" aria-current={active === 'scan' ? 'page' : undefined} onClick={() => setMenuOpen(false)}>
+                    <ScanLine size={16} aria-hidden="true" /> {t(lang, 'nav_scan')}
                   </Link>
-                  <Link href="/onboarding" role="menuitem" onClick={() => setMenuOpen(false)}>
-                    <Building2 size={16} /> {t(lang, 'btn_run_business')}
+                  <Link href="/onboarding" aria-current={active === 'onboarding' ? 'page' : undefined} onClick={() => setMenuOpen(false)}>
+                    <Building2 size={16} aria-hidden="true" /> Create workspace
                   </Link>
-                  <Link href="/account" role="menuitem" onClick={() => setMenuOpen(false)}>
-                    <User size={16} /> {t(lang, 'nav_account')}
-                  </Link>
-                </div>
-              )}
-            </div>
-
-            <Link href="/account" aria-current={active === 'account' ? 'page' : undefined}>
-              <User size={15} /> {t(lang, 'nav_account')}
-            </Link>
-          </nav>
-
-          <div className="p6-controls">
-            <select
-              className="p6-select-pill sam-ws-pill"
-              aria-label="Switch workspace and role"
-              value={selectValue}
-              onChange={(e) => handleWorkspaceSwitch(e.target.value)}
-            >
-              <option value="personal">
-                {t(lang, 'personal')} · {displayName}
-              </option>
-              {workspaces.flatMap((w) => {
-                const caps = new Set(w.capabilities ?? [])
-                const isShopRole =
-                  w.kind === 'shop' || caps.has('sell_retail') || caps.has('procure')
-                const isSupRole = w.kind === 'supplier' || caps.has('sell_wholesale')
-                const isSvcRole = caps.has('service_provider')
-                const opts = []
-                if (isShopRole) {
-                  opts.push(
-                    <option key={`sell_retail:${w.organization_id}`} value={`sell_retail:${w.organization_id}`}>
-                      {w.name} · {modeDisplayLabel('sell_retail', lang)}
-                    </option>,
-                  )
-                }
-                if (isSupRole) {
-                  opts.push(
-                    <option key={`sell_wholesale:${w.organization_id}`} value={`sell_wholesale:${w.organization_id}`}>
-                      {w.name} · {modeDisplayLabel('sell_wholesale', lang)}
-                    </option>,
-                  )
-                }
-                if (isSvcRole && !isShopRole) {
-                  opts.push(
-                    <option key={`service_provider:${w.organization_id}`} value={`service_provider:${w.organization_id}`}>
-                      {w.name} · {modeDisplayLabel('service_provider', lang)}
-                    </option>,
-                  )
-                }
-                return opts
-              })}
-            </select>
-
-            <select
-              className="p6-lang-pill"
-              aria-label="Language"
-              value={lang}
-              onChange={(e) => handleLanguageSwitch(normalizeLang(e.target.value))}
-            >
-              <option value="en-IN">EN</option>
-              <option value="hi-IN">हिं</option>
-              <option value="mr-IN">मर</option>
-            </select>
-
-            {syncLabel && (
-              <span className="p6-sync-dot" data-status={syncStatus} role="status" aria-live="polite">
-                {syncLabel}
-              </span>
+                </nav>
+              </div>
             )}
           </div>
         </div>
+
+        {syncLabel && syncStatus !== 'live' && (
+          <div className="p6-pref-err" role="status" aria-live="polite" style={{ background: syncStatus === 'reconnecting' ? 'var(--sam-peach)' : 'var(--sam-err-soft)', color: syncStatus === 'reconnecting' ? 'var(--sam-clay)' : 'var(--sam-err)' }}>
+            <span>{syncLabel}</span>
+          </div>
+        )}
+
         {prefError && (
           <div className="p6-pref-err" role="alert">
             <span>{prefError}</span>
@@ -363,12 +357,6 @@ export function ConnectedShell({
           </div>
         )}
       </header>
-      <FloatingIslandNav
-        active={active}
-        language={lang}
-        activeWorkspaceId={activeWorkspaceId ?? null}
-        actingMode={resolvedMode}
-      />
     </>
   )
 }

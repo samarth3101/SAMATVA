@@ -2,28 +2,37 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import { createClient as draftClient } from '../../lib/supabase/client'
+import { SamatvaBrandMark } from './design-primitives'
 import { useRouter } from 'next/navigation'
 import {
   ArrowRight,
   Camera,
+  History,
+  ScanLine,
+  FileText,
   CheckCircle2,
   Mic,
   MicOff,
   Package,
+  Play,
   Square,
   Trash2,
   Volume2,
   Wrench,
 } from 'lucide-react'
+import { MAX_AUDIO_DURATION_SECONDS } from '../../lib/audio-guard'
 import { MAX_CHECKOUT_QTY, MAX_ENQUIRY_QTY } from '../../lib/checkout-limits'
 import { formatIstCalendarDate } from '../../lib/date-resolve'
 import { formatRupees, t, type UiLang } from '../../lib/i18n'
 import {
+  applyQuotePriceBasis,
   buildDraftReadbackText,
   draftLinePayloadHash as stableLinePayloadHash,
   type DraftLine,
   type RequestDraft,
 } from '../../lib/request-draft'
+import { useConsentAudioRecorder } from './use-consent-audio-recorder'
 
 export type ShopOpt = {
   shopOrgId: string
@@ -32,6 +41,7 @@ export type ShopOpt = {
   retailPricePaise: number
   availabilityBand: string
   windowLabel: string
+  canSupplyQty?: boolean | null
 }
 
 type TaskSummary = {
@@ -50,7 +60,17 @@ type QuoteReqMatch = {
   href: string
 }
 
-type MicUiState = 'idle' | 'listening' | 'disabled' | 'denied' | 'unsupported' | 'error'
+type LineLookupEntry = {
+  scopeKey: string
+  draftId: string
+  lineId: string
+  sku: number
+  qty: number | null
+  seq: number
+  status: 'pending' | 'ready' | 'error'
+  shops: ShopOpt[]
+  error?: string
+}
 
 function makeClientKey(prefix: string): string {
   const rand =
@@ -153,20 +173,57 @@ export function RequestComposer({
   onClose?: () => void
 }) {
   const router = useRouter()
+  const initialScopeKey = `${activeWorkspaceId ?? 'personal'}::${actingMode}`
+  const [recent, setRecent] = useState<{ scope: string; id: string } | null>(null)
+  const recentScope = userId + ':' + initialScopeKey
+  useEffect(() => {
+    if (!compact || !userId) return
+    const controller = new AbortController()
+    const query = draftClient().from('request_drafts').select('id')
+      .eq('user_id', userId).eq('acting_mode', actingMode)
+    const scoped = activeWorkspaceId
+      ? query.eq('workspace_org_id', activeWorkspaceId)
+      : query.is('workspace_org_id', null)
+    void scoped.order('updated_at', { ascending: false }).limit(1)
+      .abortSignal(controller.signal).maybeSingle().then(({ data }: { data: { id: string } | null }) => {
+        if (!controller.signal.aborted) setRecent(data ? { scope: recentScope, id: data.id } : null)
+      })
+    return () => controller.abort()
+  }, [compact, userId, activeWorkspaceId, actingMode, recentScope])
+  const initialDraftId = initialDraft && /^[0-9a-f-]{36}$/i.test(initialDraft.id) ? initialDraft.id : initialDraft?.id ?? 'local'
   const [text, setText] = useState(initialText || initialDraft?.originalText || '')
   const [correction, setCorrection] = useState('')
   const [draft, setDraft] = useState<RequestDraft | null>(initialDraft)
   const [readbackText, setReadbackText] = useState('')
-  const [shopOpts, setShopOpts] = useState<Record<number, ShopOpt[]>>(initialShopOptionsBySku)
-  const [shopLookupErr, setShopLookupErr] = useState<Record<number, string>>({})
+  const [lookupByLine, setLookupByLine] = useState<Record<string, LineLookupEntry>>(() => {
+    const seeded: Record<string, LineLookupEntry> = {}
+    if (initialDraft) {
+      for (const l of initialDraft.lines) {
+        if (l.kind === 'goods' && l.sku !== null) {
+          const raw = initialShopOptionsBySku[l.sku] ?? []
+          seeded[l.lineId] = {
+            scopeKey: initialScopeKey,
+            draftId: initialDraftId,
+            lineId: l.lineId,
+            sku: l.sku,
+            qty: l.count ?? null,
+            seq: 0,
+            status: 'ready',
+            // SSR options do not carry quantity-aware stock probes; stay neutral until checked!
+            shops: raw.map((o) => ({ ...o, canSupplyQty: o.canSupplyQty === true ? null : o.canSupplyQty ?? null })),
+          }
+        }
+      }
+    }
+    return seeded
+  })
   const [taskSummary, setTaskSummary] = useState<TaskSummary[]>([])
   const [quoteMatches, setQuoteMatches] = useState<QuoteReqMatch[]>([])
   const [includeAllWorkspaces, setIncludeAllWorkspaces] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [micState, setMicState] = useState<MicUiState>('idle')
-  const [micMessage, setMicMessage] = useState('')
   const [photoNote, setPhotoNote] = useState('')
   const [error, setError] = useState('')
+  const [optionalAssistNote, setOptionalAssistNote] = useState('')
   const [conflictMsg, setConflictMsg] = useState('')
   const [conflictState, setConflictState] = useState<{
     localDraft: RequestDraft
@@ -174,6 +231,7 @@ export function RequestComposer({
     serverRevision: number | null
   } | null>(null)
   const [saveNotice, setSaveNotice] = useState('')
+  const [editingRequest, setEditingRequest] = useState(false)
   const [showSimDetails, setShowSimDetails] = useState(false)
   const [speaking, setSpeaking] = useState(false)
   const [sentByLine, setSentByLine] = useState<Record<string, { ok: boolean; text: string }>>({})
@@ -226,11 +284,68 @@ export function RequestComposer({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialDraft?.id, userId])
 
-  // Stale-request & workspace-switch cancellation guards
+  // Stale-request, availability lookup & workspace-switch cancellation guards
   const seqRef = useRef(0)
+  const helpSeqRef = useRef(0)
+  const inputVersionRef = useRef(0)
+  const mountedRef = useRef(true)
   const abortRef = useRef<AbortController | null>(null)
-  const streamRef = useRef<MediaStream | null>(null)
-  const scopeKeyRef = useRef(`${activeWorkspaceId ?? 'personal'}::${actingMode}`)
+  const helpAbortRef = useRef<AbortController | null>(null)
+  const lookupSeqByLineRef = useRef<Record<string, number>>({})
+  const lookupAbortByLineRef = useRef<Record<string, AbortController>>({})
+  const draftRef = useRef<RequestDraft | null>(draft)
+  draftRef.current = draft
+  const scopeKeyRef = useRef(initialScopeKey)
+
+  const currentScopeKey = `${activeWorkspaceId ?? 'personal'}::${actingMode}::${language}`
+  const recorder = useConsentAudioRecorder({
+    scopeKey: currentScopeKey,
+    inputVersionRef,
+    deniedMessage: t(language, 'mic_denied_note'),
+    unsupportedMessage: t(language, 'mic_unsupported_note'),
+    onTranscript: (spokenText) => {
+      setText(spokenText)
+    },
+    onBeforeStart: () => {
+      cancelSpeechNow()
+    },
+  })
+
+  const [hasVerifiedLocalVoice, setHasVerifiedLocalVoice] = useState(false)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      helpAbortRef.current?.abort()
+      abortRef.current?.abort()
+      cancelAllLookups()
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
+      stopMediaAndSpeech()
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  function findVerifiedLocalVoice(targetLang: UiLang): SpeechSynthesisVoice | null {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null
+    const voices = window.speechSynthesis.getVoices?.() ?? []
+    const prefix = targetLang.split('-')[0].toLowerCase()
+    return (
+      voices.find((v) => v.localService === true && v.lang?.toLowerCase() === targetLang.toLowerCase()) ??
+      voices.find((v) => v.localService === true && v.lang?.toLowerCase().startsWith(prefix)) ??
+      null
+    )
+  }
+
+  useEffect(() => {
+    const syncVoice = () => setHasVerifiedLocalVoice(findVerifiedLocalVoice(language) !== null)
+    syncVoice()
+    const synth = typeof window !== 'undefined' && 'speechSynthesis' in window ? window.speechSynthesis : null
+    synth?.addEventListener?.('voiceschanged', syncVoice)
+    return () => {
+      synth?.removeEventListener?.('voiceschanged', syncVoice)
+    }
+  }, [language])
 
   function cancelSpeechNow() {
     setSpeaking(false)
@@ -239,11 +354,27 @@ export function RequestComposer({
     }
   }
 
-  function stopMediaAndSpeech() {
-    if (streamRef.current) {
-      for (const track of streamRef.current.getTracks()) track.stop()
-      streamRef.current = null
+  function cancelLineLookup(lineId: string) {
+    lookupSeqByLineRef.current[lineId] = (lookupSeqByLineRef.current[lineId] ?? 0) + 1
+    lookupAbortByLineRef.current[lineId]?.abort()
+    delete lookupAbortByLineRef.current[lineId]
+  }
+
+  function cancelAllLookups() {
+    for (const lineId of Object.keys(lookupAbortByLineRef.current)) {
+      lookupAbortByLineRef.current[lineId]?.abort()
     }
+    lookupAbortByLineRef.current = {}
+    for (const lineId of Object.keys(lookupSeqByLineRef.current)) {
+      lookupSeqByLineRef.current[lineId] = (lookupSeqByLineRef.current[lineId] ?? 0) + 1
+    }
+  }
+
+  function stopMediaAndSpeech() {
+    helpSeqRef.current += 1
+    helpAbortRef.current?.abort()
+    helpAbortRef.current = null
+    recorder.resetMic()
     cancelSpeechNow()
   }
 
@@ -267,19 +398,20 @@ export function RequestComposer({
       abortRef.current?.abort()
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
       stopMediaAndSpeech()
+      cancelAllLookups()
       serverIdRef.current = null
       serverRevRef.current = null
       idemByLineRef.current = {}
       setDraft(null)
       setReadbackText('')
-      setShopOpts({})
-      setShopLookupErr({})
+      setLookupByLine({})
       setTaskSummary([])
       setQuoteMatches([])
       setSentByLine({})
       setConflictMsg('')
       setConflictState(null)
       setError('')
+      setOptionalAssistNote('')
       syncOpaqueDraftUrl(null)
     }
   }, [activeWorkspaceId, actingMode])
@@ -387,8 +519,11 @@ export function RequestComposer({
     setSaveNotice('')
     cancelSpeechNow()
     setReadbackText('')
+    cancelAllLookups()
     for (const l of srv.lines) {
-      if (l.kind === 'goods' && l.sku !== null) void lookupOffersForSku(l.sku)
+      if (l.kind === 'goods' && l.sku !== null) {
+        void lookupOffersForLine(l.lineId, l.sku, l.count ?? null, srv.id)
+      }
     }
   }
 
@@ -445,39 +580,138 @@ export function RequestComposer({
     invalidateSummaryAndSent(editedLineId)
   }
 
-  async function lookupOffersForSku(sku: number) {
-    setShopLookupErr((prev) => {
-      const copy = { ...prev }
-      delete copy[sku]
-      return copy
+  async function lookupOffersForLine(
+    lineId: string,
+    sku: number,
+    qty: number | null,
+    explicitDraftId?: string,
+  ) {
+    const scopeKey = scopeKeyRef.current
+    const draftId = explicitDraftId ?? serverIdRef.current ?? draftRef.current?.id ?? 'local'
+    const seq = (lookupSeqByLineRef.current[lineId] ?? 0) + 1
+    lookupSeqByLineRef.current[lineId] = seq
+    lookupAbortByLineRef.current[lineId]?.abort()
+    const ctrl = new AbortController()
+    lookupAbortByLineRef.current[lineId] = ctrl
+
+    // Mark line PENDING immediately and clear every previous canSupplyQty so stale positive labels never linger!
+    setLookupByLine((prev) => {
+      const prior = prev[lineId]
+      const keepShops =
+        prior && prior.scopeKey === scopeKey && prior.draftId === draftId && prior.sku === sku
+          ? prior.shops.map((o) => ({ ...o, canSupplyQty: null }))
+          : []
+      return {
+        ...prev,
+        [lineId]: {
+          scopeKey,
+          draftId,
+          lineId,
+          sku,
+          qty,
+          seq,
+          status: 'pending',
+          shops: keepShops,
+        },
+      }
     })
+
+    const isStillCurrent = () => {
+      if (!mountedRef.current) return false
+      if (scopeKeyRef.current !== scopeKey) return false
+      if (lookupSeqByLineRef.current[lineId] !== seq) return false
+      const currentDraftId = serverIdRef.current ?? draftRef.current?.id ?? 'local'
+      if (currentDraftId !== draftId) return false
+      const activeLine = draftRef.current?.lines.find((l) => l.kind === 'goods' && l.lineId === lineId)
+      if (!activeLine || activeLine.kind !== 'goods') return false
+      if (activeLine.sku !== sku || (activeLine.count ?? null) !== qty) return false
+      return true
+    }
+
     try {
       const res = await fetch('/api/requests/resolve', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: ctrl.signal,
         body: JSON.stringify({
           lookupSkus: [sku],
+          lookupQtyBySku: qty && qty > 0 ? { [String(sku)]: qty } : undefined,
           language,
           activeWorkspaceId,
           actingMode,
         }),
       })
+      if (!isStillCurrent()) return
       if (!res.ok) {
-        setShopLookupErr((prev) => ({
-          ...prev,
-          [sku]: 'Could not load shop options right now. Tap Retry.',
-        }))
+        setLookupByLine((prev) => {
+          const prior = prev[lineId]
+          const keepShops =
+            prior && prior.scopeKey === scopeKey && prior.draftId === draftId && prior.sku === sku
+              ? prior.shops.map((o) => ({ ...o, canSupplyQty: null }))
+              : []
+          return {
+            ...prev,
+            [lineId]: {
+              scopeKey,
+              draftId,
+              lineId,
+              sku,
+              qty,
+              seq,
+              status: 'error',
+              shops: keepShops,
+              error: 'Could not load shop options right now. Tap Retry.',
+            },
+          }
+        })
         return
       }
       const data = await res.json()
-      if (data?.shopOptionsBySku) {
-        setShopOpts((prev) => ({ ...prev, ...data.shopOptionsBySku }))
-      }
-    } catch {
-      setShopLookupErr((prev) => ({
+      if (!isStillCurrent()) return
+      const nextShops = ((data?.shopOptionsBySku?.[sku] ?? data?.shopOptionsBySku?.[String(sku)] ?? []) as ShopOpt[]).map(
+        (o) => ({ ...o, canSupplyQty: typeof o.canSupplyQty === 'boolean' ? o.canSupplyQty : null }),
+      )
+      setLookupByLine((prev) => ({
         ...prev,
-        [sku]: 'Could not reach shops. Check your connection and retry.',
+        [lineId]: {
+          scopeKey,
+          draftId,
+          lineId,
+          sku,
+          qty,
+          seq,
+          status: 'ready',
+          shops: nextShops,
+        },
       }))
+    } catch (err) {
+      if ((err as Error)?.name === 'AbortError') return
+      if (!isStillCurrent()) return
+      setLookupByLine((prev) => {
+        const prior = prev[lineId]
+        const keepShops =
+          prior && prior.scopeKey === scopeKey && prior.draftId === draftId && prior.sku === sku
+            ? prior.shops.map((o) => ({ ...o, canSupplyQty: null }))
+            : []
+        return {
+          ...prev,
+          [lineId]: {
+            scopeKey,
+            draftId,
+            lineId,
+            sku,
+            qty,
+            seq,
+            status: 'error',
+            shops: keepShops,
+            error: 'Could not reach shops. Check your connection and retry.',
+          },
+        }
+      })
+    } finally {
+      if (lookupAbortByLineRef.current[lineId] === ctrl) {
+        delete lookupAbortByLineRef.current[lineId]
+      }
     }
   }
 
@@ -547,14 +781,36 @@ export function RequestComposer({
         return
       }
       const nextDraft = data.draft as RequestDraft
+      const resolvedDraftId = data.persistedId ?? nextDraft.id
       if (data.persistedId) {
         serverIdRef.current = data.persistedId
         serverRevRef.current = data.persistedRevision
         syncOpaqueDraftUrl(data.persistedId)
       }
+      cancelAllLookups()
+      const currentScope = scopeKeyRef.current
+      const rawBySku = (data.shopOptionsBySku ?? {}) as Record<number | string, ShopOpt[]>
+      const nextLookup: Record<string, LineLookupEntry> = {}
+      for (const l of nextDraft.lines) {
+        if (l.kind === 'goods' && l.sku !== null) {
+          const nextSeq = (lookupSeqByLineRef.current[l.lineId] ?? 0) + 1
+          lookupSeqByLineRef.current[l.lineId] = nextSeq
+          const opts = rawBySku[l.sku] ?? rawBySku[String(l.sku)] ?? []
+          nextLookup[l.lineId] = {
+            scopeKey: currentScope,
+            draftId: resolvedDraftId,
+            lineId: l.lineId,
+            sku: l.sku,
+            qty: l.count ?? null,
+            seq: nextSeq,
+            status: 'ready',
+            shops: opts.map((o) => ({ ...o, canSupplyQty: typeof o.canSupplyQty === 'boolean' ? o.canSupplyQty : null })),
+          }
+        }
+      }
       setDraft(nextDraft)
       setReadbackText(data.readbackText ?? '')
-      setShopOpts((prev) => ({ ...prev, ...(data.shopOptionsBySku ?? {}) }))
+      setLookupByLine(nextLookup)
       setTaskSummary(data.taskSummary ?? [])
       setQuoteMatches(data.matchingQuoteRequests ?? [])
       if (previous) {
@@ -593,6 +849,7 @@ export function RequestComposer({
   async function handleDiscard() {
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
     stopMediaAndSpeech()
+    cancelAllLookups()
     const idToDelete = serverIdRef.current
     if (draft) {
       for (const l of draft.lines) {
@@ -604,6 +861,7 @@ export function RequestComposer({
     idemByLineRef.current = {}
     setDraft(null)
     setReadbackText('')
+    setLookupByLine({})
     setTaskSummary([])
     setQuoteMatches([])
     setSentByLine({})
@@ -623,15 +881,71 @@ export function RequestComposer({
     }
   }
 
-  async function handleSpeakTap() {
-    if (micState === 'listening') {
-      stopMediaAndSpeech()
-      setMicState('idle')
-      setMicMessage('')
-      return
+  async function handleHelpInterpret() {
+    if (!draft) return
+    const mySeq = ++helpSeqRef.current
+    const startScope = scopeKeyRef.current
+    const startInputVersion = inputVersionRef.current
+    helpAbortRef.current?.abort()
+    const ctrl = new AbortController()
+    helpAbortRef.current = ctrl
+    setBusy(true)
+    try {
+      const res = await fetch('/api/buyer/assist', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: ctrl.signal,
+        body: JSON.stringify({
+          action: 'interpret',
+          optInAssist: true,
+          text: draft.originalText,
+          lang: language,
+          draftId: serverIdRef.current,
+          draftRevision: serverRevRef.current,
+        }),
+      })
+      const data = await res.json()
+      if (
+        !mountedRef.current ||
+        helpSeqRef.current !== mySeq ||
+        scopeKeyRef.current !== startScope ||
+        inputVersionRef.current !== startInputVersion
+      ) {
+        return
+      }
+      if (!res.ok) {
+        setOptionalAssistNote(
+          data.error ||
+            (language === 'mr-IN'
+              ? 'पर्यायी AI मदत ऑफलाइन मोडमध्ये बंद आहे — वरील प्रश्नाचे उत्तर द्या किंवा मजकूर थेट बदला.'
+              : language === 'hi-IN'
+                ? 'वैकल्पिक AI मदद ऑफ़लाइन मोड में बंद है — ऊपर के प्रश्न का उत्तर दें या सीधे बदलाव करें।'
+                : 'Optional AI help is turned off in offline mode — answer the prompt above or edit the text directly.'),
+        )
+        return
+      }
+      if (data.draft?.question) {
+        setOptionalAssistNote(String(data.draft.question))
+      }
+    } catch (err) {
+      if ((err as Error)?.name === 'AbortError') return
+      if (!mountedRef.current || helpSeqRef.current !== mySeq) return
+      setOptionalAssistNote('Could not reach optional interpretation help. Your draft remains editable.')
+    } finally {
+      if (mountedRef.current && helpSeqRef.current === mySeq) {
+        helpAbortRef.current = null
+        setBusy(false)
+      }
     }
-    setMicState('disabled')
-    setMicMessage(t(language, 'mic_disabled_note'))
+  }
+
+  function handleUseSampleTranscript() {
+    const sample = t(language, 'example_project')
+    recorder.resetMic()
+    setText(sample)
+    recorder.setMicState('idle')
+    recorder.setMicMessage('Sample transcript loaded (simulated, zero live calls). Edit if needed, then tap Review.')
+    void runResolve(sample, 'transcript', null)
   }
 
   function handlePhotoTap() {
@@ -655,6 +969,13 @@ export function RequestComposer({
   }
 
   function removeLine(lineId: string) {
+    cancelLineLookup(lineId)
+    setLookupByLine((prev) => {
+      if (!(lineId in prev)) return prev
+      const copy = { ...prev }
+      delete copy[lineId]
+      return copy
+    })
     applyLocalDraftUpdate(
       (prev) => ({
         ...prev,
@@ -700,6 +1021,17 @@ export function RequestComposer({
           }
           return l
         })
+      } else if (field === 'price_basis') {
+        if (!prev.quoteDraft) return prev
+        const basis = choice.value === 'basis:pack' ? 'per_pack' : 'per_unit'
+        const updatedQuote = applyQuotePriceBasis(prev.quoteDraft, basis)
+        return {
+          ...prev,
+          revision: prev.revision + 1,
+          quoteDraft: updatedQuote,
+          questions: prev.questions.filter((qItem) => qItem.field !== 'price_basis'),
+          changes: [`Confirmed price basis: ${choice.label}`],
+        }
       } else if (field === 'count' && choice.count !== undefined && choice.value.startsWith('count:')) {
         const [, targetId, rawCount] = choice.value.split(':')
         const n = Number(rawCount)
@@ -719,9 +1051,11 @@ export function RequestComposer({
       }
     }, lineId)
 
-    // Direct authoritative SKU lookup (never reparses display label — fixes 25 kg basmati!)
-    if ((field === 'variant' || field === 'pack') && choice.sku !== undefined) {
-      void lookupOffersForSku(choice.sku)
+    // Direct authoritative SKU lookup (line-scoped & quantity-aware without reparsing display label!)
+    if ((field === 'variant' || field === 'pack') && choice.sku !== undefined && lineId) {
+      const targetLine = draft?.lines.find((l) => l.kind === 'goods' && l.lineId === lineId)
+      const qVal = choice.count ?? (targetLine && targetLine.kind === 'goods' ? targetLine.count : null)
+      void lookupOffersForLine(lineId, choice.sku, qVal)
     }
   }
 
@@ -815,7 +1149,7 @@ export function RequestComposer({
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'Could not send enquiry.')
       const shopName =
-        (shopOpts[line.sku] ?? []).find((s) => s.shopOrgId === line.selectedShopOrgId)?.shopName ?? 'the shop'
+        (lookupByLine[line.lineId]?.shops ?? []).find((s) => s.shopOrgId === line.selectedShopOrgId)?.shopName ?? 'the shop'
       const okText = `Sent to ${shopName} for ${line.count} × ${line.label}. No order has been placed yet.`
       await persistOpState(line.lineId, { key: op.key, hash: op.hash, state: 'sent', text: okText })
       setSentByLine((prev) => ({
@@ -934,9 +1268,11 @@ export function RequestComposer({
         : buildDraftReadbackText(draft, [])
     setReadbackText(liveSummary)
     setSpeaking(true)
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    const localVoice = findVerifiedLocalVoice(language)
+    if (localVoice && typeof window !== 'undefined' && 'speechSynthesis' in window) {
       const utter = new SpeechSynthesisUtterance(liveSummary)
       utter.lang = language
+      utter.voice = localVoice
       utter.onend = () => setSpeaking(false)
       utter.onerror = () => setSpeaking(false)
       window.speechSynthesis.cancel()
@@ -944,17 +1280,46 @@ export function RequestComposer({
     }
   }
 
+  async function openPrefillInTrade(href: string) {
+    if (!draft || draft.quoteDraft?.priceBasis === 'ambiguous') return
+    if (saveTimerRef.current) {
+      clearTimeout(saveTimerRef.current)
+      saveTimerRef.current = null
+    }
+    const saved = await persistDraftOrdered(draft)
+    if (saved.status !== 'ok') return
+    onClose?.()
+    router.push(`${href}&draftQuote=${encodeURIComponent(saved.id)}`)
+  }
+
   const chooseShopLabel =
     language === 'mr-IN' ? 'दुकान निवडा' : language === 'hi-IN' ? 'दुकान चुनें' : t(language, 'btn_choose_shop')
   const viewExploreLabel =
     language === 'mr-IN' ? 'Explore मध्ये पहा' : language === 'hi-IN' ? 'Explore में देखें' : 'View in Explore'
   const canSupplyLabel =
-    language === 'mr-IN' ? 'आता उपलब्ध / संख्या तपासा' : language === 'hi-IN' ? 'अभी उपलब्ध / गिनती जाँचें' : 'Can supply now'
-  const askPickupLabel =
-    language === 'mr-IN' ? 'पिकअपबद्दल विचारा' : language === 'hi-IN' ? 'पिकअप के बारे में पूछें' : 'Ask about pickup'
+    language === 'mr-IN' ? 'आता उपलब्ध' : language === 'hi-IN' ? 'अभी उपलब्ध' : 'Can supply now'
+  const checkingAvailLabel =
+    language === 'mr-IN' ? 'उपलब्धता तपासत आहे…' : language === 'hi-IN' ? 'उपलब्धता जांच रहे हैं…' : 'Checking availability…'
+  const askForQtyLabel = (count: number | null) =>
+    language === 'mr-IN'
+      ? `${count ?? ''} युनिटबद्दल विचारा`
+      : language === 'hi-IN'
+        ? `${count ?? ''} यूनिट के बारे में पूछें`
+        : `Ask about ${count ?? ''} units`
 
+  function chooseExample(example: 'example_project' | 'example_meal') {
+    setText(t(language, example))
+    document.getElementById(compact ? 'p6-ask-input' : 'p6-home-input')?.focus()
+  }
+
+  const resting = (compact || !editingRequest) && !showSimDetails && !busy && !draft && !text && !photoNote &&
+    !error && !recorder.micMessage && recorder.micState === 'idle'
   return (
-    <div style={{ display: 'grid', gap: 'var(--sam-space-3)' }}>
+    <div
+        onBlur={event => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setEditingRequest(false)
+        }}
+        className="request-entry" data-resting={resting} data-guide={compact && resting} style={{ display: 'grid', gap: 'var(--sam-space-3)' }}>
       <form
         className="p6-composer-card"
         onSubmit={(e) => {
@@ -962,7 +1327,7 @@ export function RequestComposer({
           void runResolve(text, 'typed', null)
         }}
       >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+        <div style={{ display: resting ? 'none' : 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
           <label
             htmlFor={compact ? 'p6-ask-input' : 'p6-home-input'}
             style={{ fontSize: 13, fontWeight: 700, color: 'var(--sam-ink-secondary)' }}
@@ -985,14 +1350,22 @@ export function RequestComposer({
           </p>
         )}
 
+        {resting && <SamatvaBrandMark size={26} />}
         <textarea
+          onFocus={() => setEditingRequest(true)}
+          aria-label={t(language, 'home_prompt')}
           id={compact ? 'p6-ask-input' : 'p6-home-input'}
           className="p6-composer-input"
           rows={2}
           autoFocus={autoFocus}
-          placeholder={t(language, 'composer_placeholder')}
+          placeholder={resting
+            ? (language === 'hi-IN' ? 'अपनी भाषा में पूछें' : language === 'mr-IN' ? 'तुमच्या भाषेत विचारा' : 'Ask in your language')
+            : t(language, 'composer_placeholder')}
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => {
+            recorder.onInputEdited()
+            setText(e.target.value)
+          }}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) {
               e.preventDefault()
@@ -1006,21 +1379,67 @@ export function RequestComposer({
             <button type="button" className="p6-tool-btn" onClick={handlePhotoTap}>
               <Camera size={16} aria-hidden /> {t(language, 'btn_photo')}
             </button>
-            <button type="button" className="p6-tool-btn" onClick={() => void handleSpeakTap()}>
-              {micState === 'listening' ? <Square size={15} aria-hidden /> : <Mic size={16} aria-hidden />}
-              {micState === 'listening' ? t(language, 'btn_stop_audio') : t(language, 'btn_speak')}
+            <button
+              type="button"
+              className="p6-tool-btn"
+              aria-label={resting ? t(language, 'btn_speak') : undefined}
+              disabled={recorder.isBusy}
+              onClick={() => void recorder.toggleRecord()}
+            >
+              {recorder.isListening || recorder.isRequesting ? <Square size={15} aria-hidden /> : <Mic size={16} aria-hidden />}
+              <span>{recorder.isListening
+                ? t(language, 'btn_stop_audio')
+                : recorder.isRequesting
+                  ? 'Cancel'
+                  : t(language, 'btn_speak')}</span>
             </button>
           </div>
-          <button type="submit" className="p6-primary-btn" disabled={busy || !text.trim()}>
+          <button type="submit" className="p6-primary-btn" disabled={busy || recorder.isBusy || !text.trim()}>
             {busy ? '…' : t(language, 'btn_review')} <ArrowRight size={15} aria-hidden />
           </button>
         </div>
       </form>
 
-      {micMessage && (
-        <div className="p6-question-box" role="status" aria-live="polite" style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
-          <MicOff size={16} style={{ flexShrink: 0, marginTop: 2 }} aria-hidden />
-          <span>{micMessage}</span>
+      {recorder.micMessage && (
+        <div className="p6-question-box" role="status" aria-live="polite" style={{ display: 'grid', gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+            <MicOff size={16} style={{ flexShrink: 0, marginTop: 2 }} aria-hidden />
+            <span>{recorder.micMessage}</span>
+          </div>
+          {recorder.isRequesting && (
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button type="button" className="p6-tool-btn" onClick={recorder.cancelRecording}>
+                Cancel
+              </button>
+            </div>
+          )}
+          {recorder.isListening && (
+            <small className="p6-num">Elapsed: {recorder.recordSeconds}s / {MAX_AUDIO_DURATION_SECONDS}s</small>
+          )}
+          {recorder.micState === 'recorded' && recorder.recordedUrl && (
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="p6-tool-btn"
+                onClick={recorder.replayClip}
+              >
+                <Play size={14} aria-hidden /> Replay
+              </button>
+              <button type="button" className="p6-primary-btn" disabled={busy || recorder.isBusy} onClick={() => void recorder.useRecording()}>
+                Use recording
+              </button>
+              <button type="button" className="p6-tool-btn" onClick={recorder.discardClip}>
+                Discard clip
+              </button>
+            </div>
+          )}
+          {(recorder.micState === 'disabled' || recorder.micState === 'denied' || recorder.micState === 'unsupported' || recorder.micState === 'error') && (
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button type="button" className="p6-chip" onClick={handleUseSampleTranscript}>
+                Try sample transcript
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -1075,14 +1494,42 @@ export function RequestComposer({
         </div>
       )}
 
-      {showExamples && !draft && (
+      {compact && resting && (
+        <div className="ask-context">
+          <span>{language === 'mr-IN' ? 'उदाहरणे' : language === 'hi-IN' ? 'उदाहरण' : 'Try a request'}</span>
+          <button type="button" className="p6-sim-pill" onClick={() => setShowSimDetails(true)}>
+            {t(language, 'sim_badge')}
+          </button>
+        </div>
+      )}
+
+      {showExamples && !draft && (!resting || compact) && !text && !recorder.isListening && !recorder.isBusy && (
         <div className="p6-example-chips" aria-label="Example requests">
-          <button type="button" className="p6-chip" onClick={() => setText(t(language, 'example_project'))}>
+          <button type="button" className="p6-chip" onClick={() => chooseExample('example_project')}>
             {t(language, 'example_project')}
           </button>
-          <button type="button" className="p6-chip" onClick={() => setText(t(language, 'example_meal'))}>
+          <button type="button" className="p6-chip" onClick={() => chooseExample('example_meal')}>
             {t(language, 'example_meal')}
           </button>
+        </div>
+      )}
+
+      {compact && !draft && !text && !busy && !showSimDetails && recorder.micState === 'idle' && (
+        <div className="ask-tools">
+          {recent?.scope === recentScope && (
+            <a href={`/home?draft=${encodeURIComponent(recent.id)}`}>
+              <FileText size={20} aria-hidden />
+              {language === 'hi-IN' ? 'पिछला ड्राफ़्ट खोलें' : language === 'mr-IN' ? 'मागचा मसुदा उघडा' : 'Resume your latest draft'}
+            </a>
+          )}
+          <Link href="/scan" onClick={onClose}>
+            <ScanLine size={20} aria-hidden />
+            {language === 'hi-IN' ? 'दस्तावेज़ स्कैन करें' : language === 'mr-IN' ? 'कागदपत्र स्कॅन करा' : 'Scan a document'}
+          </Link>
+          <Link href="/activity" onClick={onClose}>
+            <History size={20} aria-hidden />
+            {language === 'hi-IN' ? 'हाल की गतिविधि देखें' : language === 'mr-IN' ? 'अलीकडील व्यवहार पाहा' : 'Review recent activity'}
+          </Link>
         </div>
       )}
 
@@ -1096,7 +1543,21 @@ export function RequestComposer({
               {(draft.lines.length > 0 || taskSummary.length > 0 || Boolean(draft.quoteDraft)) && (
                 <button type="button" className="p6-tool-btn" onClick={toggleReadSummary}>
                   {speaking ? <Square size={14} aria-hidden /> : <Volume2 size={15} aria-hidden />}
-                  {speaking ? t(language, 'btn_stop_audio') : t(language, 'btn_read_summary')}
+                  {speaking
+                    ? t(language, 'btn_stop_audio')
+                    : hasVerifiedLocalVoice
+                      ? `${t(language, 'btn_read_summary')} · Browser voice (local)`
+                      : t(language, 'btn_read_summary')}
+                </button>
+              )}
+              {(draft.lines.length === 0 || draft.questions.length > 0) && (
+                <button
+                  type="button"
+                  className="p6-tool-btn"
+                  disabled={busy}
+                  onClick={() => void handleHelpInterpret()}
+                >
+                  {language === 'mr-IN' ? 'मदतीसाठी विचारा' : language === 'hi-IN' ? 'समझने में मदद' : 'Help interpret'}
                 </button>
               )}
               <button type="button" className="p6-tool-btn" onClick={() => void handleDiscard()}>
@@ -1104,6 +1565,59 @@ export function RequestComposer({
               </button>
             </div>
           </div>
+
+          <div className="p6-diff-note" style={{ display: 'grid', gap: 2 }}>
+            <small>
+              <strong>
+                {language === 'mr-IN'
+                  ? `ऐकलेले (${draft.source === 'transcript' ? 'नमुना मसुदा' : draft.source}):`
+                  : language === 'hi-IN'
+                    ? `जो सुना (${draft.source === 'transcript' ? 'सैंपल टेक्स्ट' : draft.source}):`
+                    : `What was heard (${draft.source === 'transcript' ? 'sample transcript' : draft.source}):`}
+              </strong>{' '}
+              {draft.originalText}
+            </small>
+            <small>
+              <strong>
+                {language === 'mr-IN'
+                  ? 'SAMATVA ला समजलेले:'
+                  : language === 'hi-IN'
+                    ? 'SAMATVA ने क्या समझा:'
+                    : 'What SAMATVA understood:'}
+              </strong>{' '}
+              {draft.intent === 'supplier_quote_draft' && draft.quoteDraft
+                ? draft.quoteDraft.priceBasis === 'ambiguous'
+                  ? `${draft.quoteDraft.cartons} packs × ${draft.quoteDraft.unitsPerCarton} (${language === 'mr-IN' ? 'खाली प्रति नग किंवा प्रति पॅक निवडा' : language === 'hi-IN' ? 'नीचे प्रति इकाई या प्रति पैक चुनें' : 'confirm per unit or per pack below'})`
+                  : `${draft.quoteDraft.cartons} packs × ${draft.quoteDraft.unitsPerCarton} (${formatRupees(draft.quoteDraft.deliveredTotalPaise)} total)`
+                : draft.lines.length > 0
+                  ? draft.lines.map((l) => (l.kind === 'goods' ? `${l.count ?? '?'} × ${l.label}` : l.scopeText || l.title)).join('; ')
+                  : language === 'mr-IN'
+                    ? 'खाली स्पष्टीकरण आवश्यक'
+                    : language === 'hi-IN'
+                      ? 'नीचे स्पष्टीकरण आवश्यक'
+                      : 'Needs clarification below'}
+            </small>
+            <small>
+              <strong>
+                {language === 'mr-IN'
+                  ? 'पुष्टी केल्यावर काय होईल:'
+                  : language === 'hi-IN'
+                    ? 'पुष्टि करने पर क्या होगा:'
+                    : 'What will happen on confirmation:'}
+              </strong>{' '}
+              {language === 'mr-IN'
+                ? 'तुम्ही खालील स्वतंत्र पाठवा किंवा मंजूर करा बटण दाबेपर्यंत कोणतीही ऑर्डर, कोट किंवा बदल केला जात नाही.'
+                : language === 'hi-IN'
+                  ? 'जब तक आप नीचे अलग से भेजने या पुष्टि का बटन नहीं दबाते, कोई ऑर्डर, कोट या बदलाव नहीं होता।'
+                  : 'Nothing is ordered, quoted, or changed until you tap a specific send or confirm button below.'}
+            </small>
+          </div>
+
+          {optionalAssistNote && (
+            <div className="p6-question-box" role="status" aria-live="polite">
+              <span>{optionalAssistNote}</span>
+            </div>
+          )}
 
           {speaking && readbackText && (
             <div className="p6-diff-note" role="status" aria-live="polite">
@@ -1154,29 +1668,49 @@ export function RequestComposer({
             </div>
           )}
 
-          {/* Supplier quote preview intent with exact authorized request handoff */}
+          {/* Supplier quote preview intent with explicit price-basis guard & save flush */}
           {draft.intent === 'supplier_quote_draft' && draft.quoteDraft && (
             <div className="p6-line-card">
               <b style={{ color: 'var(--sam-forest)' }}>Draft wholesale quote</b>
-              <p className="p6-num" style={{ margin: 0, fontSize: 14 }}>
-                {draft.quoteDraft.cartons} packs × {draft.quoteDraft.unitsPerCarton} units ×{' '}
-                {formatRupees(draft.quoteDraft.unitRatePaise)} ={' '}
-                <strong>{formatRupees(draft.quoteDraft.goodsSubtotalPaise)}</strong> · Delivery{' '}
-                <strong>{formatRupees(draft.quoteDraft.deliveryFeePaise)}</strong> · Total{' '}
-                <strong>{formatRupees(draft.quoteDraft.deliveredTotalPaise)}</strong>
-              </p>
+              {draft.quoteDraft.priceBasis === 'ambiguous' ? (
+                <small style={{ color: 'var(--sam-warn)', fontWeight: 600 }}>
+                  Choose per unit ({formatRupees(draft.quoteDraft.totalUnits * draft.quoteDraft.enteredRatePaise + draft.quoteDraft.deliveryFeePaise)}) or per pack ({formatRupees(draft.quoteDraft.cartons * draft.quoteDraft.enteredRatePaise + draft.quoteDraft.deliveryFeePaise)}) below before unlocking Trade prefill.
+                </small>
+              ) : draft.quoteDraft.priceBasis === 'per_pack' ? (
+                <p className="p6-num" style={{ margin: 0, fontSize: 14 }}>
+                  {draft.quoteDraft.cartons} packs × {formatRupees(draft.quoteDraft.enteredRatePaise)}/pack
+                  {draft.quoteDraft.unitRatePaise !== null
+                    ? ` (${formatRupees(draft.quoteDraft.unitRatePaise)}/unit)`
+                    : ' (exact pack rate — does not divide evenly)'}{' '}
+                  = <strong>{formatRupees(draft.quoteDraft.goodsSubtotalPaise)}</strong> · Delivery{' '}
+                  <strong>{formatRupees(draft.quoteDraft.deliveryFeePaise)}</strong> · Total{' '}
+                  <strong>{formatRupees(draft.quoteDraft.deliveredTotalPaise)}</strong>
+                </p>
+              ) : (
+                <p className="p6-num" style={{ margin: 0, fontSize: 14 }}>
+                  {draft.quoteDraft.cartons} packs × {draft.quoteDraft.unitsPerCarton} units ×{' '}
+                  {formatRupees(draft.quoteDraft.unitRatePaise ?? draft.quoteDraft.enteredRatePaise)} ={' '}
+                  <strong>{formatRupees(draft.quoteDraft.goodsSubtotalPaise)}</strong> · Delivery{' '}
+                  <strong>{formatRupees(draft.quoteDraft.deliveryFeePaise)}</strong> · Total{' '}
+                  <strong>{formatRupees(draft.quoteDraft.deliveredTotalPaise)}</strong>
+                </p>
+              )}
               <small>Nothing has been sent. Choose the matching restock request to prefill these terms:</small>
-              {quoteMatches.length > 0 ? (
+              {draft.quoteDraft.priceBasis === 'ambiguous' ? (
+                <small style={{ color: 'var(--sam-ink-muted)' }}>
+                  Trade prefill is locked until you confirm the price basis.
+                </small>
+              ) : quoteMatches.length > 0 ? (
                 <div className="p6-route-links">
                   {quoteMatches.map((m) => (
-                    <Link
+                    <button
                       key={m.id}
-                      href={serverIdRef.current ? `${m.href}&draftQuote=${encodeURIComponent(serverIdRef.current)}` : m.href}
+                      type="button"
                       className="p6-primary-btn"
-                      onClick={() => onClose?.()}
+                      onClick={() => void openPrefillInTrade(m.href)}
                     >
                       Prefill {m.title} <ArrowRight size={14} />
-                    </Link>
+                    </button>
                   ))}
                 </div>
               ) : (
@@ -1250,8 +1784,27 @@ export function RequestComposer({
           {draft.lines.map((line) => {
             const lineResult = sentByLine[line.lineId]
             if (line.kind === 'goods') {
-              const shops = line.sku !== null ? shopOpts[line.sku] ?? [] : []
-              const lookupErr = line.sku !== null ? shopLookupErr[line.sku] : undefined
+              const currentScope = scopeKeyRef.current
+              const currentDraftId = serverIdRef.current ?? draft.id
+              const entry = lookupByLine[line.lineId]
+              const isFreshMatch = Boolean(
+                entry &&
+                  entry.scopeKey === currentScope &&
+                  entry.draftId === currentDraftId &&
+                  entry.lineId === line.lineId &&
+                  entry.sku === line.sku &&
+                  entry.qty === (line.count ?? null) &&
+                  (entry.seq === (lookupSeqByLineRef.current[line.lineId] ?? 0)),
+              )
+              const isSameSkuEntry = Boolean(
+                entry &&
+                  entry.scopeKey === currentScope &&
+                  entry.draftId === currentDraftId &&
+                  entry.sku === line.sku,
+              )
+              const shops = isSameSkuEntry ? entry.shops : []
+              const lookupErr = isFreshMatch && entry.status === 'error' ? entry.error : undefined
+              const isPendingLookup = isFreshMatch && entry.status === 'pending'
               const chosenShop = shops.find((s) => s.shopOrgId === line.selectedShopOrgId)
               const estPaise =
                 chosenShop && line.count ? chosenShop.retailPricePaise * line.count : null
@@ -1283,13 +1836,13 @@ export function RequestComposer({
                         type="button"
                         className="p6-qty-btn"
                         aria-label={`Decrease ${line.label} quantity`}
-                        onClick={() =>
-                          updateLine(line.lineId, (l) => {
-                            if (l.kind !== 'goods') return l
-                            const next = Math.max(1, (l.count ?? 1) - 1)
-                            return { ...l, count: next, overCheckoutLimit: next > MAX_CHECKOUT_QTY }
-                          })
-                        }
+                        onClick={() => {
+                          const next = Math.max(1, (line.count ?? 1) - 1)
+                          updateLine(line.lineId, (l) =>
+                            l.kind === 'goods' ? { ...l, count: next, overCheckoutLimit: next > MAX_CHECKOUT_QTY } : l,
+                          )
+                          if (line.sku !== null) void lookupOffersForLine(line.lineId, line.sku, next)
+                        }}
                       >
                         −
                       </button>
@@ -1304,23 +1857,22 @@ export function RequestComposer({
                           const n = Number(e.target.value)
                           if (!Number.isInteger(n) || n < 1 || n > MAX_ENQUIRY_QTY) return
                           updateLine(line.lineId, (l) =>
-                            l.kind === 'goods'
-                              ? { ...l, count: n, overCheckoutLimit: n > MAX_CHECKOUT_QTY }
-                              : l,
+                            l.kind === 'goods' ? { ...l, count: n, overCheckoutLimit: n > MAX_CHECKOUT_QTY } : l,
                           )
+                          if (line.sku !== null) void lookupOffersForLine(line.lineId, line.sku, n)
                         }}
                       />
                       <button
                         type="button"
                         className="p6-qty-btn"
                         aria-label={`Increase ${line.label} quantity`}
-                        onClick={() =>
-                          updateLine(line.lineId, (l) => {
-                            if (l.kind !== 'goods') return l
-                            const next = Math.min(MAX_ENQUIRY_QTY, (l.count ?? 0) + 1)
-                            return { ...l, count: next, overCheckoutLimit: next > MAX_CHECKOUT_QTY }
-                          })
-                        }
+                        onClick={() => {
+                          const next = Math.min(MAX_ENQUIRY_QTY, (line.count ?? 0) + 1)
+                          updateLine(line.lineId, (l) =>
+                            l.kind === 'goods' ? { ...l, count: next, overCheckoutLimit: next > MAX_CHECKOUT_QTY } : l,
+                          )
+                          if (line.sku !== null) void lookupOffersForLine(line.lineId, line.sku, next)
+                        }}
                       >
                         +
                       </button>
@@ -1335,13 +1887,17 @@ export function RequestComposer({
                   {line.sku !== null && lookupErr && (
                     <div className="sam-alert err" role="alert" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                       <span>{lookupErr}</span>
-                      <button type="button" className="p6-tool-btn" onClick={() => void lookupOffersForSku(line.sku!)}>
+                      <button
+                        type="button"
+                        className="p6-tool-btn"
+                        onClick={() => void lookupOffersForLine(line.lineId, line.sku!, line.count ?? null)}
+                      >
                         Retry
                       </button>
                     </div>
                   )}
 
-                  {line.sku !== null && !lookupErr && shops.length > 0 && (
+                  {line.sku !== null && shops.length > 0 && (
                     <div style={{ display: 'grid', gap: 8 }}>
                       <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--sam-ink-secondary)' }}>
                         {chooseShopLabel}
@@ -1349,6 +1905,11 @@ export function RequestComposer({
                       <div style={{ display: 'grid', gap: 6 }}>
                         {shops.map((s) => {
                           const active = line.selectedShopOrgId === s.shopOrgId
+                          const statusLabel = isPendingLookup
+                            ? checkingAvailLabel
+                            : isFreshMatch && entry.status === 'ready' && s.canSupplyQty === true
+                              ? canSupplyLabel
+                              : askForQtyLabel(line.count)
                           return (
                             <button
                               key={s.shopOrgId}
@@ -1364,7 +1925,7 @@ export function RequestComposer({
                               <span style={{ flex: 1 }}>
                                 <strong>{s.shopName}</strong> · {s.locality} ·{' '}
                                 <span className="p6-num">{formatRupees(s.retailPricePaise)}</span> each ·{' '}
-                                {s.availabilityBand === 'in_stock' ? canSupplyLabel : askPickupLabel}
+                                {statusLabel}
                               </span>
                             </button>
                           )
@@ -1373,7 +1934,7 @@ export function RequestComposer({
                     </div>
                   )}
 
-                  {line.sku !== null && !lookupErr && shops.length === 0 && (
+                  {line.sku !== null && !lookupErr && !isPendingLookup && shops.length === 0 && (
                     <small style={{ color: 'var(--sam-ink-muted)' }}>
                       No active retail offers published for this pack yet.
                     </small>

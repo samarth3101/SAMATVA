@@ -12,6 +12,14 @@ export type ProviderStage =
   | 'translate'
   | 'transliterate'
 
+export type ProviderResultLabel =
+  | 'local_rules'
+  | 'simulated_result'
+  | 'live_result'
+  | 'reused_result'
+  | 'unavailable'
+  | 'failed'
+
 export type StageAccounting = {
   stage: ProviderStage
   mode: 'disabled' | 'simulated' | 'live'
@@ -20,6 +28,16 @@ export type StageAccounting = {
   attemptsUsed: number
   retriesUsed: number
   pollAttempts: number
+  resultReads?: number
+  resultLabel?: ProviderResultLabel
+  slotCode?: string
+  model?: string
+  durationMs?: number
+  estimatedMicroInr?: number
+  reservedMicroInr?: number
+  reportedMicroInr?: number | null
+  reconciliationState?: 'not_needed' | 'pending' | 'reconciled' | 'mismatch'
+  safeErrorCode?: string | null
 }
 
 export function buildStageAccounting(
@@ -27,10 +45,18 @@ export function buildStageAccounting(
   mode: 'disabled' | 'simulated' | 'live',
   maxAttempts: number,
   attemptsUsed: number,
-  extra?: { retriesUsed?: number; pollAttempts?: number },
+  extra?: Partial<Omit<StageAccounting, 'stage' | 'mode' | 'maxAttempts' | 'attemptsUsed'>>,
 ): StageAccounting {
   const safeAttempts = Math.max(0, attemptsUsed)
   const inferredRetries = Math.max(0, safeAttempts - 1)
+  const defaultLabel: ProviderResultLabel =
+    mode === 'live'
+      ? safeAttempts > 0
+        ? 'live_result'
+        : 'reused_result'
+      : mode === 'simulated'
+        ? 'simulated_result'
+        : 'unavailable'
   return {
     stage,
     mode,
@@ -39,5 +65,15 @@ export function buildStageAccounting(
     attemptsUsed: safeAttempts,
     retriesUsed: extra?.retriesUsed ?? (mode === 'live' ? inferredRetries : 0),
     pollAttempts: extra?.pollAttempts ?? 0,
+    resultReads: extra?.resultReads ?? 0,
+    resultLabel: extra?.resultLabel ?? defaultLabel,
+    slotCode: extra?.slotCode,
+    model: extra?.model,
+    durationMs: extra?.durationMs,
+    estimatedMicroInr: extra?.estimatedMicroInr,
+    reservedMicroInr: extra?.reservedMicroInr,
+    reportedMicroInr: extra?.reportedMicroInr,
+    reconciliationState: extra?.reconciliationState ?? (mode === 'live' ? 'pending' : 'not_needed'),
+    safeErrorCode: extra?.safeErrorCode ?? null,
   }
 }
