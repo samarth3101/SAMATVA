@@ -53,3 +53,13 @@ On desktop (`> 960px`), [`app/components/connected-shell.tsx`](../app/components
 - Visible keyboard focus outlines (`:focus-visible`) inherited across all controls.
 - Verified with zero horizontal overflow at `320px`, `390px`, `430px`, `768px` and `1440px`.
 - Screen-reader labels provided for icon-only buttons, status alerts (`role="status"`, `aria-live="polite"`), and modal sheets (`role="dialog"`, `aria-modal="true"`, Escape-to-close).
+
+## 4. Phase 6 Scoped Surface & Interaction System
+
+Source of truth: [`app/phase6.css`](../app/phase6.css), imported exclusively by `ConnectedShell` (never loaded on the public landing page `/`). All classes use the `.p6-*` prefix to avoid global style collisions with legacy CSS (including overriding the inherited `61%` `<form>` width strictly on `.p6-composer-card` and `.p6-correction-form`).
+
+- **Header:** Single-row sticky desktop bar (`Home · Explore · Trade · Activity · Workspace ▾ · Account`) with separate workspace/capability pill (`{Org} · Selling` vs `{Org} · Supplying`) and compact language selector (`EN` / `हिं` / `मर`).
+- **Mobile floating island:** Five consistent `>= 44×44 px` positions (`Home · Explore · Ask · Activity · Scan`). Opening the **Ask** sheet sets `body[data-modal-open="true"]` so the island hides safely behind the dialog and returns focus on Escape/close.
+- **Plain-language copy & localization:** `lib/i18n.ts` localizes Home, Ask, Activity, Scan, statuses, and controls in English, Hindi, and Marathi while keeping a discreet expandable `Sample AI` indicator in simulation mode.
+- **Zero-overflow mobile review:** Grid children enforce `min-width: 0; max-width: 100%;` and action buttons wrap cleanly (`overflow-wrap: anywhere`) so Devanagari phrases, long shop names, and IST date-confirmation chips stay legible at `320 px` and `390 px`.
+- **Tabular numerals:** Financial totals and quantity steppers use `font-variant-numeric: tabular-nums` and Indian rupee grouping (`₹1,350`).
