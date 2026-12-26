@@ -37,18 +37,23 @@ export function match(name: string, size: string) {
 export type DraftPage = {
   reference: string
   total: string
-  rows: { source: string; sku: number; qty: string; rate: string }[]
+  rows: { source: string; size?: string; sku: number; qty: string; rate: string; unresolved?: boolean }[]
 }
 export function editable(p: Paper): DraftPage {
   return {
     reference: p.reference,
     total: String(p.total ?? ''),
-    rows: p.rows.map((r) => ({
-      source: [r.name, r.size].join(' '),
-      sku: match(r.name, r.size),
-      qty: String(r.quantity ?? ''),
-      rate: String(r.rate ?? ''),
-    })),
+    rows: p.rows.map((r) => {
+      const sku = match(r.name, r.size)
+      return {
+        source: [r.name, r.size].filter(Boolean).join(' '),
+        size: r.size || '',
+        sku,
+        qty: String(r.quantity ?? ''),
+        rate: String(r.rate ?? ''),
+        unresolved: sku < 0 || r.quantity === null || r.rate === null,
+      }
+    }),
   }
 }
 export type Input = {

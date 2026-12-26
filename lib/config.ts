@@ -4,6 +4,18 @@ export function isSarvamDisabled(): boolean {
   return process.env.SAMATVA_DISABLE_SARVAM === '1'
 }
 
+/**
+ * Server-controlled single-attempt trial mode.
+ * Clients can NEVER raise or override this budget.
+ */
+export function isSarvamTrialMode(): boolean {
+  return process.env.SAMATVA_TRIAL_SINGLE_ATTEMPT === '1'
+}
+
+export function getInterpretMaxAttempts(): 1 | 2 {
+  return isSarvamTrialMode() ? 1 : 2
+}
+
 export function isSarvamEnabled(): boolean {
   return !isSarvamDisabled() && Boolean(process.env.SARVAM_API_KEY?.trim())
 }

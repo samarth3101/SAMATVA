@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { getAuthContext, getShopWorkspaceData } from '../../lib/dal'
+import { isSarvamEnabled } from '../../lib/config'
 import { ConnectedShell } from '../components/connected-shell'
 import { MerchantDashboard } from '../components/merchant-dashboard'
 import { ServiceUnavailable } from '../components/service-unavailable'
@@ -56,7 +57,9 @@ export default async function MerchantPage({
   const data = await getShopWorkspaceData(auth.ctx.supabase, workspace)
   return (
     <MerchantDashboard
+      key={workspace.organization_id}
       displayName={auth.ctx.profile.display_name}
+      providerMode={isSarvamEnabled() ? 'live' : 'simulated'}
       workspaces={auth.ctx.workspaces}
       initialData={data}
     />

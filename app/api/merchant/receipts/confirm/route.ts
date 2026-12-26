@@ -39,6 +39,8 @@ export async function POST(req: Request) {
       p_idempotency_key: d.idempotencyKey,
       p_draft_id: d.draftId ?? null,
       p_expected_draft_revision: d.expectedDraftRevision ?? null,
+      p_order_document_id: d.orderDocumentId ?? null,
+      p_invoice_document_id: d.invoiceDocumentId ?? null,
     })
     if (error) {
       const mapped = extractPgError(error)

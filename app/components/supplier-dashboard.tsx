@@ -27,14 +27,19 @@ export function SupplierDashboard({
 
   const supplierOrgId = data.workspace.organization_id
 
+  const activeOrgIdRef = useRef(supplierOrgId)
+  activeOrgIdRef.current = supplierOrgId
+
   const refresh = useCallback(async () => {
+    const requestedOrgId = supplierOrgId
     try {
       const res = await fetch(
-        `/api/supplier/workspace?supplierOrgId=${encodeURIComponent(supplierOrgId)}`,
+        `/api/supplier/workspace?supplierOrgId=${encodeURIComponent(requestedOrgId)}`,
         { cache: 'no-store' },
       )
-      if (!res.ok) return
+      if (!res.ok || activeOrgIdRef.current !== requestedOrgId) return
       const payload = (await res.json()) as SupplierWorkspacePayload
+      if (activeOrgIdRef.current !== requestedOrgId) return
       setData(payload)
     } catch {
       // Offline state shown in pill
@@ -312,7 +317,12 @@ function SupplierClaimCard({
           </small>
         </div>
         <span className={`conn-chip ${claim.status === 'closed' ? 'ok' : 'warn'}`}>
-          {claim.status} · {formatPaise(claim.value_due_paise)}
+          {claim.status} ·{' '}
+          {claim.status === 'closed' && claim.allocations.length > 0
+            ? `Resolved ${formatPaise(
+                claim.allocations.reduce((sum, a) => sum + a.allocated_qty, 0) * claim.unit_rate_paise,
+              )} (${claim.allocations.reduce((sum, a) => sum + a.allocated_qty, 0)} replaced)`
+            : formatPaise(claim.value_due_paise)}
         </span>
       </div>
 
