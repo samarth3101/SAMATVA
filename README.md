@@ -1,97 +1,102 @@
-# SAMATVA · समत्व
+<p align="center">
+  <img src="app/icon.svg" width="56" height="56" alt="">
+</p>
 
-**One identity. One connected ecosystem. Equal opportunity to grow.**
+<h1 align="center">SAMATVA · समत्व</h1>
 
-Sarvam Year-End Hackathon · Open Initiative · `v0.5.0` (Phase 5 local checkpoint, migrations `0001–0013`)
+<p align="center"><strong>One identity. One connected ecosystem. Equal opportunity to grow.</strong></p>
 
-[Market walkthrough video](https://github.com/samarth3101/SAMATVA/raw/refs/heads/main/docs/walkthrough.mp4) · [Bilingual delivery check video](https://github.com/samarth3101/SAMATVA/raw/refs/heads/main/docs/receiving.mp4) · [Run locally](#setup) · [Architecture](docs/architecture.md) · [Verification](docs/engineering-and-verification.md)
+<p align="center">
+  <a href="#follow-a-request">How it works</a> &nbsp;·&nbsp;
+  <a href="#the-invoice-challenge">Invoice challenge</a> &nbsp;·&nbsp;
+  <a href="#run-locally">Run locally</a>
+</p>
 
-## Why SAMATVA exists
+SAMATVA brings customers, shops, suppliers and service providers into one local marketplace. A shop can check a request against its shelves, source what’s missing and get back to the customer without retyping the order or sharing private prices.
 
-Commerce is fragmented across disconnected apps, paper bills, voice notes and private phone calls. A household asks for dinner ingredients or notebooks in its own language without knowing which local shop actually has them. A retailer balances walk-in customers, mismatched WhatsApp bills and phone-based restocking. A distributor receives partial-delivery claims with no shared history. Service providers operate outside product catalogues altogether.
+<p align="center">
+  <a href="https://github.com/samarth3101/SAMATVA/raw/refs/heads/main/docs/walkthrough.mp4"><strong>Market demo</strong> (0:41)</a> &nbsp;·&nbsp;
+  <a href="https://github.com/samarth3101/SAMATVA/raw/refs/heads/main/docs/receiving.mp4"><strong>Delivery check</strong> (0:59)</a>
+</p>
 
-SAMATVA connects buyers, retailers, wholesalers, distributors, service providers and business operators under one identity and one reliable record of stock, quotes, commitments and approvals. Grocery is the original neighbourhood demonstration category; the underlying workspaces, catalogue and trade flows extend across stationery, construction materials, restaurant procurement and quote-based services.
+<p align="center">
+  <picture>
+    <source media="(max-width: 520px)" srcset="docs/screenshots/home-390.png">
+    <img src="docs/screenshots/home-1440.png" alt="SAMATVA Home with product search, workspaces and activity for the current account">
+  </picture>
+</p>
 
-Every participant sees:
-- What they can do from their active workspace.
-- What requires attention or approval next.
-- Who they are transacting with — without leaking private wholesale prices or buyer data.
+## Follow a request
 
-## Product overview
+> **“३० वह्या हव्या आहेत.”** &nbsp; I need 30 notebooks.
 
-![SAMATVA desktop home workspace showing unified search, attention items and multi-capability identities](docs/screenshots/home-1440.png)
+Meera needs 30 notebooks. Kiran Stationery in Pune has 18. Can the shop fill her request without promising stock it hasn’t received?
 
-| Mobile home (`390 px`, floating island) | Dynamic catalogue explorer (`1440 px`) | Connected B2C + B2B trade desk (`1440 px`) |
-| --- | --- | --- |
-| ![SAMATVA mobile home workspace with centered floating island navigation](docs/screenshots/home-390.png) | ![SAMATVA explore screen spanning grocery, stationery, construction, restaurant supplies and services](docs/screenshots/explore-1440.png) | ![SAMATVA trade desk separating customer availability enquiries from private B2B procurement](docs/screenshots/procurement-1440.png) |
+| Who | What happens | Available |
+| --- | --- | ---: |
+| Meera | Asks for 30 A5 notebooks. She hasn’t committed to buying them yet. | 18 |
+| Kiran Stationery | Requests the missing 12 from Deccan Paper. Meera’s identity stays private. | 18 |
+| Deccan Paper | Quotes ₹360 for one carton of 12. Kiran approves the purchase order. | 18 |
+| Kiran Stationery | Counts all 12 on arrival and confirms receipt. Meera sees that the shop can fill her request. | **30** |
+| Meera | Reviews the ₹1,350 pickup offer and confirms. Kiran accepts and reserves all 30. | **0** |
 
-## Connected workflows
+**What if only 10 arrive?** Kiran has 28 available and a ₹60 claim for the missing pair. Meera’s request stays open until the shop can fill it.
 
-### 1. Grocery: two ₹2,400 documents and a ₹300 shortage
-Open the [Marathi purchase order](public/order-mr.png) and [English invoice](public/invoice-en.png). Both total ₹2,400 and carry the same total weight of tea.
+The same account can buy for a household, run a shop or supply other businesses. A restaurant can source rice by the bag. A contractor can check the weight of a cement pack. A bindery can quote a price and a time for two reports without creating inventory.
 
-1. **Check pack variants:** Six `250 g` tea packs were ordered; twelve `125 g` packs were billed. The merchant decides whether substitutes belong on the shelf.
-2. **Count physical goods:** Twelve ₹150 oil bottles were billed; ten arrived. Confirmed receipt offers ten bottles for sale and records a `2`-bottle (`₹300`) supplier claim.
-3. **Fulfil a customer order:** A buyer compares complete-basket quotes and chooses pickup or a shared delivery window. Acceptance reserves one bottle; handoff leaves nine.
-4. **Reconcile a mixed arrival:** Fourteen bottles arrive on the next truck. Two close the earlier shortage and twelve attach to the new ₹1,800 bill. **Final available stock is 23 bottles.**
+[Try the three-account walkthrough](docs/phase-5-demo-guide.md) · [Browse the catalogue](docs/screenshots/explore-1440.png) · [See the trade desk](docs/screenshots/procurement-1440.png) · [View on mobile](docs/screenshots/home-390.png)
 
-![SAMATVA sample showing a grocery basket and nearby shop options](docs/market.png)
+## The invoice challenge
 
-A supplier's promise leaves shelf availability unchanged until the merchant confirms physical receipt. Uploaded documents bind to a single active draft owner with separate order and invoice slots and private signed previews.
+Asha Kirana’s purchase order and supplier invoice both total **₹2,400**. Even the total weight of tea matches. Would you accept the delivery?
 
-### 2. Stationery: B2C enquiry to private B2B restocking
-1. A buyer enquires for **30 A5 ruled notebooks** from Kiran Stationery (`Kothrud, Pune`) — no order or reservation is created yet.
-2. Kiran sees **18 available · 12 short** and sends a private procurement request for **12** units to Deccan Paper Co. Retailer-private links keep buyer identity and retail terms hidden from the distributor.
-3. Deccan submits a wholesale quote (e.g., `1` carton × `12` @ `₹30` = `₹360`). Older quotes are retired automatically once an award is made, and expired quotes persist as `expired`.
-4. Approval issues a purchase order with zero stock change. Physical receipt updates stock transactionally (`12 → 30`, or partial `10 → 28` plus an open `2`-unit / `₹60` claim).
-5. Kiran offers retail terms (`₹1,350`). The buyer explicitly confirms before a `Requested` order is created.
+| [Purchase order · Marathi](public/order-mr.png) | [Supplier invoice · English](public/invoice-en.png) |
+| :---: | :---: |
+| [![Marathi purchase order PO-025 for tea and sunflower oil](public/order-mr.png)](public/order-mr.png) | [![English invoice ST-118 for the same total](public/invoice-en.png)](public/invoice-en.png) |
 
-### 3. Services without physical inventory
-Quote-based services (such as document spiral binding at Pune Bindery Studio) share the same enquiry and workspace flow while database triggers block service SKUs from ever writing rows to `stock_balances` or `inventory_movements`.
+<details>
+<summary><strong>Reveal the pack change and the ₹300 shortage</strong></summary>
 
-## Current capabilities and evidence status
+The shop ordered **6 × 250 g** of tea. The supplier billed **12 × 125 g**. Both add up to 1.5 kg and ₹600, but the shop sells them as different products. SAMATVA flags the substitution for the merchant to review.
 
-| Capability | Status | Details |
-| --- | --- | --- |
-| Multi-capability workspaces (`buy`, `sell_retail`, `sell_wholesale`, `service_provider`, `procure`) | Implemented (local) | One account manages personal and business workspaces; a hybrid organization can sell retail, procure and quote as a supplier (`0010`, `0011`) |
-| Dynamic catalogue, unit conversions & private listing drafts | Implemented (local) | Database-backed categories, products and variants (`sku >= 100`), carton conversions, private wholesale offers, manager-only `catalog_listing_drafts` (`0013`) |
-| Inventory, reservations & immutable ledger | Implemented (local) | PostgreSQL transactions, integer paise pricing, concurrency locks, unified direct checkout (`20` lines, `1–100` qty) vs availability enquiries (`1–9,999`) |
-| Connected B2C + B2B trade, receipts & Realtime sync | Implemented (local) | Role-scoped RLS, private Realtime refresh across buyer, merchant, supplier and trade sessions, quote-award protection, strict fulfilment-mode preservation (`0011`) |
-| Design system & responsive navigation | Implemented (local) | Forest, ivory and gold tokens (`Fraunces` + `DM Sans` + Devanagari fallbacks), adaptive desktop header, safe-area mobile floating island (`Home · Explore · Voice · Activity · Scan`) |
-| Single-attempt AI trial credit protection & accounting | Implemented (local) | Server-controlled `SAMATVA_TRIAL_SINGLE_ATTEMPT=1` plus per-stage usage tracking across transcription, interpretation, readback, OCR, translation and transliteration |
-| Saaras v4, Sarvam 105B, Bulbul v3 & Document AI Extract | Simulated offline / prior sample live checks | Offline verification enforces `SAMATVA_DISABLE_SARVAM=1`; prior live checks used small synthetic printed samples only (no handwriting, noisy shop audio or field phone cameras yet) |
-| Translate & Transliteration adapters | Simulated | Deterministic local adapters in `lib/sarvam-extensibility.ts`; no live provider endpoints configured |
-| Payment checkout, courier dispatch, SMS/soundbox & hosted deployment | Planned | Out of scope for `v0.5.0`; all sample prices, fees and accounts are synthetic |
+The second discrepancy only appears at the door. Both documents list 12 bottles of oil. Asha counts **10**. She confirms those 10 and records a claim for the other two at ₹150 each.
 
-## Architecture and stack
+After one sale, nine bottles remain. The next delivery brings 14 bottles. Two settle the old claim and 12 belong to the new ₹1,800 invoice. The ledger ends at **23 bottles**, with the replacement counted once.
 
-- **Application:** Next.js 16.5 App Router, React 19, TypeScript 5.9, Zod 4 validation
-- **Backend & data:** Supabase (PostgreSQL 17, Auth, Row Level Security, private Storage, Realtime) with forward migrations `0001–0013`
-- **Design system:** Centralized CSS tokens in [`app/tokens.css`](app/tokens.css) and [`app/phase5.css`](app/phase5.css) — see [docs/design-system.md](docs/design-system.md)
-- **AI boundary:** Server-side integrations under `lib/sarvam.ts`, `lib/document.ts`, `lib/buyer-assist-guard.ts`, and `lib/dynamic-catalog-assist.ts`; deterministic application and database rules remain authoritative for prices, quantities, inventory and authorization
-- **Key documentation:** [Architecture](docs/architecture.md) · [Catalogue integrity (`0013`)](docs/phase-5-catalogue-integrity.md) · [Design system](docs/design-system.md) · [Phase 5 demo guide](docs/phase-5-demo-guide.md) · [Phase 4 pilot guide](docs/phase-4-pilot-guide.md) · [Operations runbook](docs/phase-3-runbook.md) · [Engineering & verification](docs/engineering-and-verification.md) · [Roadmap](docs/plan.md)
+[Reproduce the delivery check](docs/phase-4-pilot-guide.md) · [Inspect the browser test](scripts/verify-phase4-demo.mjs)
 
-## Setup
+</details>
 
-Use Node.js 26 and npm. All local workflows below run with `SAMATVA_DISABLE_SARVAM=1` (zero Sarvam credits).
+## Where Sarvam fits
+
+A customer can say *“कांदे घरी आहेत”* (“I have onions at home”) while describing a meal. SAMATVA treats that as a reason to leave onions out of the basket. The customer can review every pack before accepting the suggestion.
+
+| Integration | What it does in SAMATVA |
+| --- | --- |
+| [Saaras v4](lib/sarvam.ts) | Transcribes spoken requests, including speech that mixes languages. |
+| [Sarvam 105B](lib/sarvam.ts) | Proposes grocery items and quantities. [Catalogue rules](lib/dynamic-catalog-assist.ts) check pack sizes and ask about ambiguous requests. |
+| [Bulbul v3](lib/sarvam.ts) | Reads the reviewed basket back in Marathi, Hindi or English. |
+| [Document AI Extract](lib/document.ts) | Reads printed order and invoice lines into an editable draft. The merchant confirms what arrived. |
+
+The local walkthroughs use synthetic data and simulated AI. Earlier live checks used small samples. [Translation and transliteration](lib/sarvam-extensibility.ts) are simulated. Noisy shops, handwriting and phone cameras still need field testing.
+
+## Run locally
+
+Use Node.js 26 and npm. The sample needs no account, database or Sarvam key.
 
 ```sh
 git clone https://github.com/samarth3101/SAMATVA.git
 cd SAMATVA
 npm ci
-```
-
-### Option A — Guided offline sample (`/` only)
-
-```sh
 SAMATVA_DISABLE_SARVAM=1 npm run dev
 ```
 
-Open `http://127.0.0.1:3000/` to explore the `localStorage` single-device walkthrough (meal request, shop comparison, ₹2,400 receiving check and replacement ledger).
+Open [127.0.0.1:3000](http://127.0.0.1:3000/), choose **Paneer bhaji** and compare the full cost of pickup and shared delivery. Switch to **Merchant** to see the other side. This [single-browser sample](docs/market.png) saves changes on your device.
 
-### Option B — Connected local ecosystem
+<details>
+<summary><strong>Run the connected workspaces with local Supabase</strong></summary>
 
-Requires a Docker-compatible runtime and the bundled Supabase CLI. Migrations `0001–0013` and synthetic seed fixtures load automatically on first startup.
+Stop the sample with Ctrl+C. Start a Docker-compatible runtime, then run these commands from the repository root. The first startup applies the migrations and loads fictional businesses and accounts.
 
 ```sh
 npx supabase start
@@ -99,52 +104,59 @@ node scripts/build-local.mjs
 node scripts/start-local-server.mjs
 ```
 
-Open `http://127.0.0.1:3000/home` (Supabase Studio: `http://127.0.0.1:54323`, local Mailpit inbox: `http://127.0.0.1:54324`). If upgrading an existing local database, run `npx supabase migration up --local` instead of resetting.
+For an existing local database, run `npx supabase migration up --local` after starting Supabase and before building. The local build and server scripts disable Sarvam calls.
 
-Use separate browser profiles to test simultaneous roles. Local-only synthetic credentials are documented in [`supabase/seed.sql`](supabase/seed.sql) and [docs/phase-5-demo-guide.md](docs/phase-5-demo-guide.md); never seed these fixtures in hosted environments.
+Open [Home](http://127.0.0.1:3000/home) in three separate browser profiles. Use the [local demo credentials](docs/phase-5-demo-guide.md#seeded-synthetic-accounts) only with synthetic data.
 
-| Workspace | Route | Seeded local account |
-| --- | --- | --- |
-| Buyer (personal) | `/home`, `/explore`, `/market` | `buyer1@samatva.local` |
-| Grocery merchant & supplier | `/merchant`, `/supplier` | `asha@samatva.local`, `ravi@samatva.local`, `sahyadri@samatva.local` |
-| Stationery retailer | `/explore`, `/procurement` | `kiran@samatva.local` |
-| Paper distributor | `/procurement` | `deccanpaper@samatva.local` |
-| Bindery service provider | `/explore`, `/procurement` | `bindery@samatva.local` |
-| Restaurant / Construction | `/explore`, `/procurement` | `kitchen@samatva.local`, `buildsupply@samatva.local` |
+| Sign in as | Start here |
+| --- | --- |
+| `buyer1@samatva.local` | In **Explore**, search for `vahi` and enquire about 30 A5 notebooks. |
+| `kiran@samatva.local` | In **Trade**, open the enquiry and request the missing 12 from Deccan Paper. |
+| `deccanpaper@samatva.local` | In **Trade**, quote for the carton. Return to Kiran’s session to approve and receive it. |
 
-### Option C — Isolated ₹2,400 demo runner
+Follow the [demo guide](docs/phase-5-demo-guide.md) to finish the order or request a binding service. Stop the app with Ctrl+C. Run `npx supabase stop` when you’re done with the local stack.
 
-To run the three-role grocery walkthrough on a clean disposable stack without touching your development database:
+</details>
+
+## Engineering and verification
+
+Next.js, React and TypeScript power the app. Supabase Auth identifies each user. PostgreSQL row-level security controls which records they can read. Realtime tells each workspace when to refresh.
+
+**Available stock = on hand − reserved − held.** A quote changes none of those numbers. A confirmed receipt changes stock on hand. Accepting an order reserves the goods until pickup.
+
+| Question | Evidence |
+| --- | --- |
+| Can two buyers reserve the last pack? | [Concurrent order and inventory checks](scripts/verify-db-and-transactions.mjs) |
+| Can a supplier see the customer’s details? | [Three simultaneous buyer, shop and supplier sessions](scripts/verify-phase5-trade-browser.mjs) |
+| Can a buyer find an unpublished listing? | [Draft access and publication tests](scripts/verify-phase5-db.mjs) |
+| Does a 101-pack request stay at 101? | [Saved enquiry and checkout boundary tests](scripts/verify-phase5-integrity-browser.mjs) |
+
+<details>
+<summary><strong>Reproduce the release checks</strong></summary>
+
+```sh
+SAMATVA_DISABLE_SARVAM=1 npm test
+npm run typecheck
+npm run security:scan
+git diff --check
+```
+
+The [v0.5.0 verification record](docs/engineering-and-verification.md) covers 56 passing tests, type checking, the secret scan and a production build. For database and browser tests, use separate disposable stacks so the synthetic orders and stock counts start fresh.
+
+To replay the ₹2,400 delivery scenario, stop any local app using this checkout first. The runner needs Docker, `psql` and Chromium or Chrome. Set `CHROME_EXECUTABLE` if the browser isn’t detected.
 
 ```sh
 SAMATVA_DISABLE_SARVAM=1 node scripts/run-phase4-demo.mjs
 ```
 
-For optional live sample testing, copy `.env.example` to an untracked `.env.local` and configure server-side credentials before deliberately disabling simulation mode. Live requests consume Sarvam credits.
+The runner starts a temporary database and app, exercises three browser sessions and shuts them down on exit.
 
-## Verification results (`v0.5.0`, offline)
+</details>
 
-Executed with `SAMATVA_DISABLE_SARVAM=1`:
+**Release scope** · [v0.5.0](https://github.com/samarth3101/SAMATVA/tree/v0.5.0) runs locally with synthetic accounts and prices. Payments, courier dispatch, external notifications and hosted production deployment remain future work.
 
-| Check | Result |
-| --- | --- |
-| `SAMATVA_DISABLE_SARVAM=1 npm test` | **56 / 56 pass** |
-| `npm run typecheck` | **Pass** (0 errors) |
-| `npm run security:scan` | **Pass** (168 files, 0 secret patterns, 0 `service_role` in `app/` or `lib/`) |
-| `git diff --check` | **Pass** |
-| `node scripts/build-local.mjs` | **Pass** |
+[Architecture](docs/architecture.md) · [Catalogue rules](docs/phase-5-catalogue-integrity.md) · [Design system](docs/design-system.md) · [Operations](docs/phase-3-runbook.md) · [Roadmap](docs/plan.md)
 
-Additional disposable-database and Chromium suites (`verify-phase5-db.mjs`, `verify-phase5-integrity-browser.mjs`, `verify-phase5-trade-browser.mjs`, `verify-phase5-journey-browser.mjs`, `verify-phase5-browser.mjs`, `verify-db-and-transactions.mjs`, `verify-browser.mjs`, `verify-fresh-shop-browser.mjs`, `verify-restore.mjs`) live under `scripts/` — keep suites on separate fresh seeded databases as detailed in [docs/engineering-and-verification.md](docs/engineering-and-verification.md).
+---
 
-## Limitations
-
-- Live Sarvam speech recognition, interpretation, readback, Document AI, translation and transliteration are disabled during offline checks and have not been validated on noisy audio, handwritten bills or field phone cameras.
-- Prices, fees, time windows and identities are synthetic; payments, rider dispatch and external notifications are not implemented.
-- Hosted deployment hardening (HTTPS, verified SMTP, distributed rate limiting, Auth CAPTCHA, managed PITR backups and monitoring) is required before accepting real user records.
-
-## Roadmap
-
-1. **Live Sarvam sample evaluation:** Run a capped, single-attempt synthetic trial across speech transcription, correction with exclusion, readback and one printed bill.
-2. **Field pilot:** Validate receipt review speed, mismatch catch rates, shared-run cost and phone-camera friction with consenting local merchants and a supplier.
-3. **Production foundations:** Hosted Supabase/Postgres deployment, verified messaging and email delivery, payment sandbox checkout, and multi-location operational tooling.
-4. **Broader ecosystem:** Cross-language B2B communication, recurring institutional procurement, sealed distributor quote comparison and fairness audits across neighbourhoods.
+<p align="center">Built for the Sarvam Year-End Hackathon · Open Initiative</p>
