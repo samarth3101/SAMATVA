@@ -1,3 +1,4 @@
+import { MAX_CHECKOUT_LINES, MAX_CHECKOUT_QTY, MAX_ENQUIRY_QTY } from './checkout-limits.ts'
 import { z } from 'zod'
 
 export const uuidSchema = z.string().uuid('Invalid identifier.')
@@ -8,8 +9,9 @@ export const idempotencyKeySchema = z
   .max(128, 'Idempotency key is too long.')
   .regex(/^[A-Za-z0-9._:-]+$/, 'Invalid idempotency key format.')
 
-export const skuSchema = z.number().int().min(0).max(9)
-export const packQtySchema = z.number().int().min(1).max(20)
+// Separate catalogue ID bounds from per-request line counts (Phase 5B).
+export const skuSchema = z.number().int().min(0).max(999_999)
+export const packQtySchema = z.number().int().min(1).max(MAX_CHECKOUT_QTY)
 export const wholeCountSchema = z.number().int().min(0).max(19998)
 export const positivePaiseSchema = z.number().int().min(1).max(100_000_000)
 export const nonNegPaiseSchema = z.number().int().min(0).max(100_000_000)
@@ -64,7 +66,7 @@ export const quoteRequestSchema = z.object({
   items: z
     .array(orderItemSchema)
     .min(1, 'Add at least one item to your basket.')
-    .max(10)
+    .max(MAX_CHECKOUT_LINES)
     .refine((items) => new Set(items.map((x) => x.sku)).size === items.length, {
       message: 'Duplicate products are not allowed.',
     }),
@@ -86,7 +88,7 @@ export const placeOrderSchema = quoteRequestSchema
         }),
       )
       .min(1)
-      .max(10),
+      .max(MAX_CHECKOUT_LINES),
     buyerNote: z.string().trim().max(240).optional().default(''),
     idempotencyKey: idempotencyKeySchema,
   })
@@ -138,11 +140,18 @@ export const docLineSchema = z.object({
 })
 
 export const draftDocLineSchema = z.object({
-  sku: z.number().int().min(-1).max(9).nullable().optional().default(-1),
+  sku: z.number().int().min(-1).max(999_999).nullable().optional().default(-1),
   qty: z.number().int().min(1).max(9999).nullable().optional().default(null),
   ratePaise: nonNegPaiseSchema.nullable().optional().default(null),
   sourceLabel: z.string().trim().max(120).optional().default(''),
+  sourceSize: z.string().trim().max(48).optional().default(''),
+  unresolved: z.boolean().optional().default(false),
 })
+
+export const draftOriginSchema = z
+  .enum(['sample_fixture', 'manual', 'simulated_provider', 'sarvam_extract'])
+  .optional()
+  .default('manual')
 
 export const receiptDraftSchema = z.object({
   shopOrgId: uuidSchema,
@@ -160,14 +169,20 @@ export const receiptDraftSchema = z.object({
     .array(
       z.object({
         rowIndex: z.number().int().min(0).max(11).optional(),
-        sku: z.number().int().min(-1).max(9).nullable().optional().default(-1),
+        sku: z.number().int().min(-1).max(999_999).nullable().optional().default(-1),
         physicalQty: z.number().int().min(0).max(9999).nullable(),
         substitutionApproved: z.boolean().optional().default(false),
       }),
     )
     .max(12)
     .default([]),
-  documentIds: z.array(uuidSchema).max(4).optional().default([]),
+  documentIds: z.array(uuidSchema).max(2).optional().default([]),
+  orderDocumentId: uuidSchema.nullable().optional(),
+  invoiceDocumentId: uuidSchema.nullable().optional(),
+  orderPageOrigin: draftOriginSchema,
+  invoicePageOrigin: draftOriginSchema,
+  orderPageStatus: z.string().trim().max(80).optional().default('Manual entry'),
+  invoicePageStatus: z.string().trim().max(80).optional().default('Manual entry'),
 })
 
 export const confirmReceiptSchema = z
@@ -194,7 +209,9 @@ export const confirmReceiptSchema = z
     countComplete: z.literal(true),
     approveChanges: z.boolean(),
     shareWithSupplier: z.boolean().optional().default(false),
-    documentIds: z.array(uuidSchema).max(4).optional().default([]),
+    documentIds: z.array(uuidSchema).max(2).optional().default([]),
+    orderDocumentId: uuidSchema.nullable().optional(),
+    invoiceDocumentId: uuidSchema.nullable().optional(),
     draftId: uuidSchema.nullable().optional(),
     expectedDraftRevision: z.number().int().min(1).nullable().optional(),
     idempotencyKey: idempotencyKeySchema,
@@ -307,10 +324,172 @@ export function parseRupeesToPaise(raw: string): number {
   return Number(whole) * 100 + Number(frac.padEnd(2, '0'))
 }
 
+export const createWorkspaceV2Schema = z.object({
+  name: z.string().trim().min(2, 'Enter a business name.').max(120),
+  locality: z.string().trim().min(2, 'Enter a locality or city.').max(120),
+  capabilities: z
+    .array(z.enum(['buy', 'sell_retail', 'sell_wholesale', 'service_provider', 'procure']))
+    .min(1, 'Choose at least one business capability.'),
+  deliveryWindowLabel: z.string().trim().min(2).max(60).optional(),
+})
+
+export const createVariantSchema = z.object({
+  saveAsDraft: z.boolean().default(false),
+  draftId: uuidSchema.nullish(),
+  revision: z.number().int().positive().nullish(),
+  orgId: uuidSchema,
+  categorySlug: z.string().trim().min(2).max(62).regex(/^[a-z0-9][a-z0-9-]*$/),
+  nameEn: z.string().trim().min(2).max(120),
+  unitLabel: z.string().trim().min(1).max(48),
+  nameMr: z.string().trim().max(120).optional().default(''),
+  nameHi: z.string().trim().max(120).optional().default(''),
+  aliases: z.array(z.string().trim().min(1).max(60)).max(12).optional().default([]),
+  attributes: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional().default({}),
+  retailPricePaise: positivePaiseSchema.nullable().optional(),
+  initialStock: z.number().int().min(0).max(50000).optional(),
+  cartonSize: z.number().int().min(2).max(1000).nullable().optional(),
+  cartonLabel: z.string().trim().max(60).nullable().optional(),
+}).refine(d => Boolean(d.revision) === Boolean(d.draftId), 'Reopen this draft to continue.')
+  .refine(d => d.saveAsDraft || (d.retailPricePaise != null && d.initialStock != null),
+    'Enter a retail price and opening stock before publishing.')
+
+export const createServiceSchema = z.object({
+  orgId: uuidSchema,
+  title: z.string().trim().min(2).max(120),
+  description: z.string().trim().max(400).optional().default(''),
+  scopeText: z.string().trim().max(240).optional().default(''),
+  serviceArea: z.string().trim().min(2).max(120),
+  timingLabel: z.string().trim().min(2).max(80).optional().default('By appointment'),
+  indicativePricePaise: nonNegPaiseSchema.nullable().optional(),
+  quoteRequired: z.boolean().optional().default(true),
+})
+
+export const availabilityEnquirySchema = z.object({
+  shopOrgId: uuidSchema,
+  sku: skuSchema,
+  requestedQty: z.number().int().min(1).max(MAX_ENQUIRY_QTY),
+  requestedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  pickupLocation: z.string().trim().min(2).max(120),
+  fulfilmentMode: z
+    .literal('pickup', {
+      error: 'Availability enquiries currently support shop pickup only. Use /market for slot-based shared delivery.',
+    })
+    .optional()
+    .default('pickup'),
+  buyerNote: z.string().trim().max(240).optional().default(''),
+  idempotencyKey: idempotencyKeySchema,
+})
+
+export const procurementRequestSchema = z.object({
+  retailerOrgId: uuidSchema,
+  supplierOrgId: uuidSchema,
+  sku: skuSchema,
+  requestedQty: z.number().int().min(1).max(50000),
+  cartonSize: z.number().int().min(1).max(1000).optional().default(1),
+  dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  note: z.string().trim().max(240).optional().default(''),
+  sourceEnquiryId: uuidSchema.nullable().optional(),
+  send: z.boolean().optional().default(true),
+})
+
+export const supplierQuoteSchema = z.object({
+  procurementRequestId: uuidSchema,
+  cartons: z.number().int().min(1).max(1000),
+  unitsPerCarton: z.number().int().min(1).max(1000),
+  unitPricePaise: positivePaiseSchema,
+  deliveryFeePaise: nonNegPaiseSchema.optional().default(0),
+  arrivalWindow: z.string().trim().min(2).max(80),
+  expiresAt: z.string().datetime(),
+  note: z.string().trim().max(240).optional().default(''),
+})
+
+export const respondSupplierQuoteSchema = z.object({
+  quoteId: uuidSchema,
+  approve: z.boolean(),
+  expectedVersion: z.number().int().min(1),
+  idempotencyKey: idempotencyKeySchema,
+})
+
+export const receiveProcurementSchema = z.object({
+  procurementRequestId: uuidSchema,
+  invoiceNumber: z.string().trim().min(1).max(96),
+  receivedUnits: z.number().int().min(0).max(50000),
+  note: z.string().trim().max(240).optional().default(''),
+  shareClaim: z.boolean().optional().default(false),
+  idempotencyKey: idempotencyKeySchema,
+})
+
+export const offerEnquirySchema = z.object({
+  enquiryId: uuidSchema,
+  windowLabel: z.string().trim().min(2).max(80),
+  expiresAt: z.string().datetime(),
+  expectedVersion: z.number().int().min(1),
+})
+
+export const respondEnquirySchema = z.object({
+  enquiryId: uuidSchema,
+  confirm: z.boolean(),
+  expectedVersion: z.number().int().min(1),
+  idempotencyKey: idempotencyKeySchema,
+})
+
+export const serviceEnquirySchema = z.object({
+  serviceListingId: uuidSchema,
+  requestedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  serviceArea: z.string().trim().min(2).max(120),
+  scopeNote: z.string().trim().max(300).optional().default(''),
+})
+
+export const quoteServiceEnquirySchema = z.object({
+  enquiryId: uuidSchema,
+  quotedPricePaise: nonNegPaiseSchema,
+  proposedSlotLabel: z.string().trim().min(2).max(80),
+  expiresAt: z.string().datetime(),
+  providerNote: z.string().trim().max(240).optional().default(''),
+  expectedVersion: z.number().int().min(1),
+})
+
+export const respondServiceEnquirySchema = z.object({
+  enquiryId: uuidSchema,
+  accept: z.boolean(),
+  expectedVersion: z.number().int().min(1),
+})
+
 export function extractPgError(error: unknown): { message: string; status: number; code?: string } {
   const err = error as { message?: string; code?: string; details?: string } | null
   const raw = err?.message || 'Request failed.'
   const code = err?.code
+
+  if (raw.includes('SERVICE_NO_CHECKOUT')) {
+    return {
+      message: raw.replace(/^[A-Z_]+:\s*/, ''),
+      status: 400,
+      code: 'SERVICE_NO_CHECKOUT',
+    }
+  }
+  if (raw.includes('INVALID_ITEM')) {
+    return {
+      message: raw.replace(/^[A-Z_]+:\s*/, ''),
+      status: 400,
+      code: 'INVALID_ITEM',
+    }
+  }
+
+  if (raw.includes('UNSUPPORTED_FULFILMENT')) {
+    return {
+      message: raw.replace(/^[A-Z_]+:\s*/, ''),
+      status: 400,
+      code: 'UNSUPPORTED_FULFILMENT',
+    }
+  }
+
+  if (raw.includes('QUOTE_EXPIRED')) {
+    return {
+      message: raw.replace(/^[A-Z_]+:\s*/, ''),
+      status: 409,
+      code: 'QUOTE_EXPIRED',
+    }
+  }
 
   if (raw.includes('IDEMPOTENCY_PAYLOAD_MISMATCH')) {
     return {
@@ -345,6 +524,13 @@ export function extractPgError(error: unknown): { message: string; status: numbe
       message: 'This shared delivery slot is full. No packs were reserved.',
       status: 409,
       code: 'SLOT_FULL',
+    }
+  }
+  if (raw.includes('STALE_DOCUMENT')) {
+    return {
+      message: raw.replace(/^[A-Z_]+:\s*/, ''),
+      status: 409,
+      code: 'STALE_DOCUMENT',
     }
   }
   if (raw.includes('STALE_VERSION')) {

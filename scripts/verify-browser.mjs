@@ -225,7 +225,7 @@ async function main() {
     console.log('PASS · Finding 3: Closed slot disables buyer quote automatically with no silent fallback; reopening re-enables it')
 
     // 5. Scenario 1 live realtime order loop
-    await buyerPage.getByRole('button', { name: /Asha Kirana/i }).click()
+    await buyerPage.locator('button.quote', { hasText: 'Asha Kirana' }).click()
     await buyerPage.getByRole('button', { name: 'Add Tomatoes' }).click()
     await buyerPage.getByRole('button', { name: /Request order/i }).waitFor({ timeout: 10_000 })
     await buyerPage.getByRole('button', { name: /Request order/i }).click()
@@ -361,9 +361,11 @@ async function main() {
     assert.equal(await supplierPage.getByText(/ST-PRIV-1/).count(), 0, 'Unshared receipt after edit must stay strictly private from supplier')
     console.log('PASS · Finding 4 & Recheck Defect 4: All 3 consents (incl. sharing) clear on edit & recipient change; corrected receipt stays private')
 
-    // Reload clean PO-025/ST-118, check explicit consents, simulate LOST response once and confirm key reuse!
+    // Reload clean PO-025/ST-118 fixture with isolated browser-suite refs, check explicit consents, simulate LOST response once and confirm key reuse!
     await merchantPage.getByRole('tab', { name: /Check delivery/i }).click()
     await merchantPage.getByRole('button', { name: /Load PO-025/i }).click()
+    await merchantPage.getByLabel('Order number').fill('PO-BRW-025')
+    await merchantPage.getByLabel('Invoice number').fill('ST-BRW-118')
     await merchantPage.getByText(/Approve variant/i).first().locator('input[type="checkbox"]').check()
     await merchantPage.getByText(/Approve variant/i).nth(1).locator('input[type="checkbox"]').check()
     await merchantPage.getByText(/I approve order\/invoice differences/i).locator('input[type="checkbox"]').check()
@@ -394,8 +396,8 @@ async function main() {
     await merchantPage.unroute('**/api/merchant/receipts/confirm')
     console.log('PASS · Finding 5: Lost-response retry reused identical idempotencyKey and succeeded once')
 
-    // Supplier sees ST-118 live -> acknowledges -> Merchant sees update live!
-    await supplierPage.getByText(/ST-118/).first().waitFor({ timeout: 12_000 })
+    // Supplier sees ST-BRW-118 live -> acknowledges -> Merchant sees update live!
+    await supplierPage.getByText(/ST-BRW-118/).first().waitFor({ timeout: 12_000 })
     await supplierPage.getByRole('button', { name: /Acknowledge shortage/i }).first().click()
     await supplierPage.getByText(/Acknowledged 2 packs/i).waitFor({ timeout: 10_000 })
     await merchantPage.getByText(/Supplier response/i).first().waitFor({ timeout: 12_000 })

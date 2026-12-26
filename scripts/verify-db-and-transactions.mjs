@@ -47,6 +47,23 @@ const IDS = {
 const SEED_PW = process.env.SAMATVA_SEED_PASSWORD || 'SamatvaLocal#2026'
 const key = (prefix) => `${prefix}-${crypto.randomUUID()}`
 
+function istTodayIso(now = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(now)
+  const get = (t) => parts.find((p) => p.type === t)?.value || ''
+  return `${get('year')}-${get('month')}-${get('day')}`
+}
+
+function addDaysIso(iso, days) {
+  const dt = new Date(`${iso}T12:00:00Z`)
+  dt.setUTCDate(dt.getUTCDate() + days)
+  return dt.toISOString().slice(0, 10)
+}
+
 function clientFor(cfg) {
   return createClient(cfg.url, cfg.anonKey, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -530,7 +547,7 @@ async function main() {
       p_doc_kind: 'invoice',
       p_language: 'en-IN',
       p_source_origin: 'sample_fixture',
-      p_extracted_draft: { reference: 'ST-118', total: 2400, rows: [] },
+      p_extracted_draft: { reference: 'ST-DB-118', total: 2400, rows: [] },
     })
     assert.ifError(docDraft.error)
 
@@ -539,8 +556,8 @@ async function main() {
       p_shop_org_id: IDS.ashaOrg,
       p_supplier_org_id: IDS.sahyadriOrg,
       p_supplier_name: 'Sahyadri Traders',
-      p_po_number: 'PO-025',
-      p_invoice_number: 'ST-118',
+      p_po_number: 'PO-DB-025',
+      p_invoice_number: 'ST-DB-118',
       p_order_total_paise: 240000,
       p_invoice_total_paise: 240000,
       p_order_lines: [
@@ -593,8 +610,8 @@ async function main() {
     const mix = await asha.client.rpc('confirm_mixed_restock', {
       p_claim_id: oilClaimId,
       p_expected_version: ack.data.version,
-      p_new_po_number: 'PO-026',
-      p_new_invoice_number: 'ST-119',
+      p_new_po_number: 'PO-DB-026',
+      p_new_invoice_number: 'ST-DB-119',
       p_new_ordered_qty: 12,
       p_new_rate_paise: 15000,
       p_total_unloaded_qty: 14,
@@ -826,8 +843,8 @@ async function main() {
     // Set retail price for oil (SKU 7)
     assert.ifError((await freshShop.client.rpc('update_shop_offer', { p_shop_org_id: sOrg, p_sku: 7, p_retail_price_paise: 15200, p_active: true })).error)
 
-    // Create today's dated slot & verify yesterday's slot does not carry over
-    const today = new Date().toISOString().slice(0, 10)
+    // Create today's dated slot using IST business date (Finding 7 — never UTC!) & verify yesterday's slot does not carry over
+    const today = istTodayIso()
     const slotRes = await freshShop.client.rpc('create_delivery_slot', { p_shop_org_id: sOrg, p_slot_date: today, p_window_label: '5–7 pm', p_capacity: 2 })
     assert.ifError(slotRes.error)
     assert.equal(slotRes.data.reserved_count, 0)
@@ -888,6 +905,402 @@ async function main() {
     assert.ifError((await freshShop.client.rpc('transition_order', { p_order_id: order.data.order_id, p_action: 'accept', p_expected_version: 1, p_idempotency_key: key('fresh-acc') })).error)
     const { data: supSeen } = await freshSup.client.from('supplier_claims').select('id').eq('id', rcpt.data.claim_ids[0])
     assert.equal((supSeen || []).length, 1)
+  })
+
+  // ── Phase 4: Asia/Kolkata business date & document provenance ──────────────
+  await run('4B/4C: Asia/Kolkata business date flips at 23:59/00:01 IST; doc provenance rejects cross-shop paths & never adds stock', async () => {
+    const istChecks = psql(
+      cfg.dbUrl,
+      `SELECT (TIMESTAMP WITH TIME ZONE '2026-12-25 18:29:00+00' AT TIME ZONE 'Asia/Kolkata')::date::text || ',' ||
+              (TIMESTAMP WITH TIME ZONE '2026-12-25 18:31:00+00' AT TIME ZONE 'Asia/Kolkata')::date::text || ',' ||
+              public.get_business_date()::text || ',' ||
+              (now() AT TIME ZONE 'Asia/Kolkata')::date::text;`,
+    )
+    const [d2359, d0001, rpcDate, rawIst] = istChecks.split(',')
+    assert.equal(d2359, '2026-12-25', '23:59 IST must remain Dec 25')
+    assert.equal(d0001, '2026-12-26', '00:01 IST must advance to Dec 26')
+    assert.equal(rpcDate, rawIst, 'public.get_business_date() must match Asia/Kolkata date')
+
+    const { data: oilBefore } = await asha.client.from('stock_balances').select('on_hand').eq('shop_org_id', IDS.ashaOrg).eq('sku', 7).single()
+    const docRes = await asha.client.rpc('save_supplier_document_draft', {
+      p_shop_org_id: IDS.ashaOrg,
+      p_doc_kind: 'invoice',
+      p_language: 'en-IN',
+      p_source_origin: 'simulated_provider',
+      p_extracted_draft: { reference: 'WA-TEST', total: null, rows: [{ name: 'Tea', size: '125 g', quantity: null, rate: null }] },
+      p_storage_path: `${IDS.ashaOrg}/synthetic-wa-test.jpg`,
+      p_supplier_org_id: IDS.sahyadriOrg,
+      p_origin_label: 'simulated_upload_manual_review',
+      p_original_filename: 'whatsapp-invoice.jpg',
+      p_mime_type: 'image/jpeg',
+    })
+    assert.ifError(docRes.error)
+    assert.equal(docRes.data.source_origin, 'simulated_provider')
+
+    // Cross-shop storage path MUST be rejected
+    const badPath = await asha.client.rpc('save_supplier_document_draft', {
+      p_shop_org_id: IDS.ashaOrg,
+      p_doc_kind: 'invoice',
+      p_language: 'en-IN',
+      p_source_origin: 'simulated_provider',
+      p_extracted_draft: { reference: 'BAD', total: null, rows: [] },
+      p_storage_path: `${IDS.raviOrg}/stolen.jpg`,
+    })
+    assert.ok(badPath.error?.message.includes('FORBIDDEN'), 'Cross-shop storage path must be blocked')
+
+    // Draft provenance fields persist on receipt_drafts
+    const dSave = await asha.client.rpc('save_receipt_draft', {
+      p_shop_org_id: IDS.ashaOrg,
+      p_supplier_org_id: IDS.sahyadriOrg,
+      p_supplier_name: 'Sahyadri Traders',
+      p_po_number: 'PO-PROV',
+      p_invoice_number: 'INV-PROV',
+      p_order_lines: [{ sku: 9, qty: 6, ratePaise: 10000, sourceLabel: 'चहा 250 g', sourceSize: '250 g', unresolved: false }],
+      p_invoice_lines: [{ sku: -1, qty: null, ratePaise: null, sourceLabel: 'WhatsApp', sourceSize: '125 g', unresolved: true }],
+      p_counts: [{ rowIndex: 0, sku: -1, physicalQty: null }],
+      p_document_ids: [docRes.data.document_id],
+      p_order_page_origin: 'simulated_provider',
+      p_invoice_page_origin: 'manual',
+      p_order_page_status: 'Simulated provider · verify below',
+      p_invoice_page_status: 'Image saved · manual review',
+    })
+    assert.ifError(dSave.error)
+    const { data: dRead } = await asha.client.from('receipt_drafts').select('order_page_origin, invoice_page_origin, order_page_status, invoice_page_status').eq('id', dSave.data.draft_id).single()
+    assert.equal(dRead.order_page_origin, 'simulated_provider')
+    assert.equal(dRead.invoice_page_origin, 'manual')
+    assert.equal(dRead.invoice_page_status, 'Image saved · manual review')
+    await asha.client.rpc('discard_receipt_draft', { p_draft_id: dSave.data.draft_id, p_expected_revision: dSave.data.revision })
+
+    const { data: oilAfter } = await asha.client.from('stock_balances').select('on_hand').eq('shop_org_id', IDS.ashaOrg).eq('sku', 7).single()
+    assert.deepEqual(oilAfter, oilBefore, 'Document drafts must NEVER change stock')
+  })
+
+  // ── Phase 4 Stabilization Finding 1: Document-to-draft & receipt integrity ─
+  await run('4B (Finding 1): Discarded, approved, wrong-kind, draft-mismatched and cross-supplier docs are rejected', async () => {
+    const mkDoc = async (kind, fname, supplierOrgId = IDS.sahyadriOrg) => {
+      const r = await asha.client.rpc('save_supplier_document_draft', {
+        p_shop_org_id: IDS.ashaOrg,
+        p_doc_kind: kind,
+        p_language: 'en-IN',
+        p_source_origin: 'simulated_provider',
+        p_extracted_draft: { reference: '', total: null, rows: [] },
+        p_storage_path: `${IDS.ashaOrg}/${crypto.randomUUID()}-${fname}`,
+        p_supplier_org_id: supplierOrgId,
+        p_origin_label: 'simulated_upload_manual_review',
+        p_original_filename: fname,
+        p_mime_type: 'image/png',
+      })
+      assert.ifError(r.error)
+      return r.data.document_id
+    }
+
+    // 1. Save draft with order & invoice docs, then discard -> both become 'discarded' with po_id IS NULL
+    const discOrd = await mkDoc('purchase_order', 'disc-ord.png')
+    const discInv = await mkDoc('invoice', 'disc-inv.png')
+    const d1 = await asha.client.rpc('save_receipt_draft', {
+      p_shop_org_id: IDS.ashaOrg,
+      p_supplier_org_id: IDS.sahyadriOrg,
+      p_supplier_name: 'Sahyadri Traders',
+      p_po_number: 'PO-DISC-1',
+      p_invoice_number: 'INV-DISC-1',
+      p_order_lines: [],
+      p_invoice_lines: [],
+      p_counts: [],
+      p_document_ids: [discOrd, discInv],
+      p_order_document_id: discOrd,
+      p_invoice_document_id: discInv,
+    })
+    assert.ifError(d1.error)
+    assert.ifError((await asha.client.rpc('discard_receipt_draft', { p_draft_id: d1.data.draft_id, p_expected_revision: d1.data.revision })).error)
+    const { data: discRows } = await asha.client.from('supplier_documents').select('id, review_status, po_id').in('id', [discOrd, discInv])
+    assert.equal(discRows.length, 2)
+    for (const row of discRows) {
+      assert.equal(row.review_status, 'discarded', `Expected discarded status on ${row.id}`)
+      assert.equal(row.po_id, null, 'Discarded doc must keep po_id NULL')
+    }
+
+    // 2. Saving a new draft referencing the discarded doc MUST fail with STALE_DOCUMENT
+    const reuseDraft = await asha.client.rpc('save_receipt_draft', {
+      p_shop_org_id: IDS.ashaOrg,
+      p_supplier_org_id: IDS.sahyadriOrg,
+      p_supplier_name: 'Sahyadri Traders',
+      p_invoice_document_id: discInv,
+    })
+    assert.ok(reuseDraft.error?.message.includes('STALE_DOCUMENT'), `Expected STALE_DOCUMENT, got: ${reuseDraft.error?.message}`)
+
+    // 3. Confirming a receipt referencing the discarded doc MUST fail with STALE_DOCUMENT and create NO PO
+    const baseConfirm = {
+      p_shop_org_id: IDS.ashaOrg,
+      p_supplier_org_id: IDS.sahyadriOrg,
+      p_supplier_name: 'Sahyadri Traders',
+      p_po_number: 'PO-DISC-BLK',
+      p_invoice_number: 'INV-DISC-BLK',
+      p_order_total_paise: 5000,
+      p_invoice_total_paise: 5000,
+      p_order_lines: [{ sku: 6, qty: 1, ratePaise: 5000, sourceLabel: 'Masala' }],
+      p_invoice_lines: [{ sku: 6, qty: 1, ratePaise: 5000, sourceLabel: 'Masala' }],
+      p_counts: [{ sku: 6, physicalQty: 1, substitutionApproved: false }],
+      p_count_complete: true,
+      p_approve_changes: false,
+      p_share_with_supplier: false,
+    }
+    const blkConfirm = await asha.client.rpc('confirm_delivery_receipt', {
+      ...baseConfirm,
+      p_document_ids: [discInv],
+      p_idempotency_key: key('blk-disc'),
+    })
+    assert.ok(blkConfirm.error?.message.includes('STALE_DOCUMENT'), `Expected STALE_DOCUMENT, got: ${blkConfirm.error?.message}`)
+    assert.equal(psql(cfg.dbUrl, `SELECT count(*) FROM public.purchase_orders WHERE po_number = 'PO-DISC-BLK';`), '0')
+
+    // 4. Wrong doc_kind in order slot rejected; supplier mismatch rejected; draft mismatch rejected
+    const freshInv = await mkDoc('invoice', 'fresh-inv.png')
+    const wrongKind = await asha.client.rpc('save_receipt_draft', {
+      p_shop_org_id: IDS.ashaOrg,
+      p_supplier_org_id: IDS.sahyadriOrg,
+      p_order_document_id: freshInv,
+    })
+    assert.ok(wrongKind.error?.message.includes('INVALID_INPUT'), `Expected INVALID_INPUT for wrong kind, got: ${wrongKind.error?.message}`)
+
+    const wrongSup = await asha.client.rpc('save_receipt_draft', {
+      p_shop_org_id: IDS.ashaOrg,
+      p_supplier_org_id: null,
+      p_supplier_name: 'Unlinked Other Supplier',
+      p_invoice_document_id: freshInv,
+    })
+    assert.ok(wrongSup.error?.message.includes('FORBIDDEN'), `Expected FORBIDDEN for supplier mismatch, got: ${wrongSup.error?.message}`)
+
+    const otherInv = await mkDoc('invoice', 'other-inv.png')
+    const d2 = await asha.client.rpc('save_receipt_draft', {
+      p_shop_org_id: IDS.ashaOrg,
+      p_supplier_org_id: IDS.sahyadriOrg,
+      p_supplier_name: 'Sahyadri Traders',
+      p_invoice_document_id: freshInv,
+    })
+    assert.ifError(d2.error)
+    const draftMismatch = await asha.client.rpc('confirm_delivery_receipt', {
+      ...baseConfirm,
+      p_po_number: 'PO-MISMATCH',
+      p_invoice_number: 'INV-MISMATCH',
+      p_document_ids: [otherInv],
+      p_draft_id: d2.data.draft_id,
+      p_expected_draft_revision: d2.data.revision,
+      p_idempotency_key: key('draft-mis'),
+    })
+    assert.ok(draftMismatch.error?.message.includes('STALE_DOCUMENT'), `Expected STALE_DOCUMENT for draft mismatch, got: ${draftMismatch.error?.message}`)
+
+    // 5. Approve freshInv legitimately on PO-APP-1 -> reusing it on PO-APP-2 MUST fail with STALE_DOCUMENT
+    const okConfirm = await asha.client.rpc('confirm_delivery_receipt', {
+      ...baseConfirm,
+      p_po_number: 'PO-APP-1',
+      p_invoice_number: 'INV-APP-1',
+      p_document_ids: [freshInv],
+      p_draft_id: d2.data.draft_id,
+      p_expected_draft_revision: d2.data.revision,
+      p_idempotency_key: key('app-ok'),
+    })
+    assert.ifError(okConfirm.error)
+    const reattachApproved = await asha.client.rpc('confirm_delivery_receipt', {
+      ...baseConfirm,
+      p_po_number: 'PO-APP-2',
+      p_invoice_number: 'INV-APP-2',
+      p_document_ids: [freshInv],
+      p_idempotency_key: key('app-reuse'),
+    })
+    assert.ok(reattachApproved.error?.message.includes('STALE_DOCUMENT'), `Expected STALE_DOCUMENT for approved doc reuse, got: ${reattachApproved.error?.message}`)
+
+    // 6. Phase 4 Final Stabilization Recheck Finding 1 cases:
+    //    (a) Draft B CANNOT attach doc owned by Draft A
+    const ownedA = await mkDoc('invoice', 'owned-a.png')
+    const draftA = await asha.client.rpc('save_receipt_draft', {
+      p_shop_org_id: IDS.ashaOrg,
+      p_supplier_org_id: IDS.sahyadriOrg,
+      p_supplier_name: 'Sahyadri Traders',
+      p_invoice_document_id: ownedA,
+    })
+    assert.ifError(draftA.error)
+    const draftB = await asha.client.rpc('save_receipt_draft', {
+      p_shop_org_id: IDS.ashaOrg,
+      p_supplier_org_id: IDS.sahyadriOrg,
+      p_supplier_name: 'Sahyadri Traders',
+      p_invoice_document_id: ownedA,
+    })
+    assert.ok(draftB.error?.message.includes('STALE_DOCUMENT'), `Draft B must NOT share Draft A's doc: ${draftB.error?.message}`)
+
+    //    (b) Confirming unrelated order C with NO draftId referencing Draft A's doc MUST fail with zero writes!
+    const stockBeforeC = psql(cfg.dbUrl, `SELECT on_hand||':'||reserved||':'||held FROM public.stock_balances WHERE shop_org_id='${IDS.ashaOrg}' AND sku=6;`)
+    const movBeforeC = psql(cfg.dbUrl, `SELECT count(*) FROM public.inventory_movements WHERE shop_org_id='${IDS.ashaOrg}';`)
+    const confC = await asha.client.rpc('confirm_delivery_receipt', {
+      ...baseConfirm,
+      p_po_number: 'PO-UNRELATED-C',
+      p_invoice_number: 'INV-UNRELATED-C',
+      p_document_ids: [ownedA],
+      p_idempotency_key: key('unrel-c'),
+    })
+    assert.ok(confC.error?.message.includes('STALE_DOCUMENT'), `Confirm without draftId must reject draft-owned doc: ${confC.error?.message}`)
+    assert.equal(psql(cfg.dbUrl, `SELECT count(*) FROM public.purchase_orders WHERE po_number = 'PO-UNRELATED-C';`), '0')
+    assert.equal(psql(cfg.dbUrl, `SELECT on_hand||':'||reserved||':'||held FROM public.stock_balances WHERE shop_org_id='${IDS.ashaOrg}' AND sku=6;`), stockBeforeC)
+    assert.equal(psql(cfg.dbUrl, `SELECT count(*) FROM public.inventory_movements WHERE shop_org_id='${IDS.ashaOrg}';`), movBeforeC)
+
+    //    (c) Legacy document_ids array with TWO invoice docs MUST fail with INVALID_INPUT and zero writes!
+    const twoInv1 = await mkDoc('invoice', 'two-inv-1.png')
+    const twoInv2 = await mkDoc('invoice', 'two-inv-2.png')
+    const confTwoInv = await asha.client.rpc('confirm_delivery_receipt', {
+      ...baseConfirm,
+      p_po_number: 'PO-TWO-INV',
+      p_invoice_number: 'INV-TWO-INV',
+      p_document_ids: [twoInv1, twoInv2],
+      p_idempotency_key: key('two-inv'),
+    })
+    assert.ok(confTwoInv.error?.message.includes('INVALID_INPUT'), `Expected INVALID_INPUT for 2 invoice docs, got: ${confTwoInv.error?.message}`)
+    assert.equal(psql(cfg.dbUrl, `SELECT count(*) FROM public.purchase_orders WHERE po_number = 'PO-TWO-INV';`), '0')
+
+    //    (d) Concurrent draft saves referencing the same unassigned doc -> EXACTLY ONE succeeds!
+    const raceDoc = await mkDoc('invoice', 'race-doc.png')
+    const [r1, r2] = await Promise.all([
+      asha.client.rpc('save_receipt_draft', { p_shop_org_id: IDS.ashaOrg, p_supplier_org_id: IDS.sahyadriOrg, p_invoice_document_id: raceDoc }),
+      asha.client.rpc('save_receipt_draft', { p_shop_org_id: IDS.ashaOrg, p_supplier_org_id: IDS.sahyadriOrg, p_invoice_document_id: raceDoc }),
+    ])
+    const raceOk = [r1, r2].filter((r) => !r.error)
+    const raceErr = [r1, r2].filter((r) => r.error)
+    assert.equal(raceOk.length, 1, `Expected exactly 1 concurrent draft save winner, got ${raceOk.length}`)
+    assert.equal(raceErr.length, 1)
+    assert.ifError((await asha.client.rpc('discard_receipt_draft', { p_draft_id: raceOk[0].data.draft_id, p_expected_revision: raceOk[0].data.revision })).error)
+
+    //    (e) Replace ownedA with twoInv1 on Draft A (rev 2) -> stale rev 1 rejected, exact attachment equality enforced,
+    //        discarding rev 2 marks twoInv1 discarded while ownedA stays pending_review & unassigned!
+    const repA = await asha.client.rpc('save_receipt_draft', {
+      p_shop_org_id: IDS.ashaOrg,
+      p_draft_id: draftA.data.draft_id,
+      p_expected_revision: draftA.data.revision,
+      p_supplier_org_id: IDS.sahyadriOrg,
+      p_supplier_name: 'Sahyadri Traders',
+      p_invoice_document_id: twoInv1,
+    })
+    assert.ifError(repA.error)
+    const staleRev = await asha.client.rpc('confirm_delivery_receipt', {
+      ...baseConfirm,
+      p_po_number: 'PO-STALE-REV',
+      p_invoice_number: 'INV-STALE-REV',
+      p_document_ids: [ownedA],
+      p_draft_id: draftA.data.draft_id,
+      p_expected_draft_revision: draftA.data.revision,
+      p_idempotency_key: key('stale-rev'),
+    })
+    assert.ok(staleRev.error?.message.includes('STALE_VERSION'))
+    const wrongSet = await asha.client.rpc('confirm_delivery_receipt', {
+      ...baseConfirm,
+      p_po_number: 'PO-WRONG-SET',
+      p_invoice_number: 'INV-WRONG-SET',
+      p_document_ids: [],
+      p_draft_id: draftA.data.draft_id,
+      p_expected_draft_revision: repA.data.revision,
+      p_idempotency_key: key('wrong-set'),
+    })
+    assert.ok(wrongSet.error?.message.includes('STALE_DOCUMENT'), `Saved draft must require exact attachments: ${wrongSet.error?.message}`)
+    assert.ifError((await asha.client.rpc('discard_receipt_draft', { p_draft_id: draftA.data.draft_id, p_expected_revision: repA.data.revision })).error)
+    const { data: repRows } = await asha.client.from('supplier_documents').select('id, review_status, owner_draft_id').in('id', [ownedA, twoInv1])
+    assert.equal(repRows.find((x) => x.id === twoInv1).review_status, 'discarded')
+    assert.equal(repRows.find((x) => x.id === ownedA).review_status, 'pending_review')
+    assert.equal(repRows.find((x) => x.id === ownedA).owner_draft_id, null)
+
+    //    (f) Legitimate unsaved receipt (no draftId) with fresh unassigned PO + INV docs succeeds & idempotent retry returns cached result!
+    const freshPo = await mkDoc('purchase_order', 'unsaved-po.png')
+    const unsavedKey = key('unsaved-ok')
+    const unsavedRes = await asha.client.rpc('confirm_delivery_receipt', {
+      ...baseConfirm,
+      p_po_number: 'PO-UNSAVED-OK',
+      p_invoice_number: 'INV-UNSAVED-OK',
+      p_document_ids: [freshPo, ownedA],
+      p_order_document_id: freshPo,
+      p_invoice_document_id: ownedA,
+      p_idempotency_key: unsavedKey,
+    })
+    assert.ifError(unsavedRes.error)
+    const retryUnsaved = await asha.client.rpc('confirm_delivery_receipt', {
+      ...baseConfirm,
+      p_po_number: 'PO-UNSAVED-OK',
+      p_invoice_number: 'INV-UNSAVED-OK',
+      p_document_ids: [freshPo, ownedA],
+      p_order_document_id: freshPo,
+      p_invoice_document_id: ownedA,
+      p_idempotency_key: unsavedKey,
+    })
+    assert.ifError(retryUnsaved.error)
+    assert.equal(retryUnsaved.data.invoice_id, unsavedRes.data.invoice_id)
+
+    //    (g) update_supplier_document_draft supports extraction retry on pending doc & blocks approved/cross-shop docs
+    const updOk = await asha.client.rpc('update_supplier_document_draft', {
+      p_shop_org_id: IDS.ashaOrg,
+      p_document_id: twoInv2,
+      p_language: 'en-IN',
+      p_source_origin: 'simulated_provider',
+      p_extracted_draft: { reference: 'RETRY-OK', total: null, rows: [] },
+      p_origin_label: 'simulated_upload_manual_review',
+    })
+    assert.ifError(updOk.error)
+    const updApproved = await asha.client.rpc('update_supplier_document_draft', {
+      p_shop_org_id: IDS.ashaOrg,
+      p_document_id: ownedA,
+      p_language: 'en-IN',
+      p_source_origin: 'simulated_provider',
+      p_extracted_draft: { reference: 'NOPE', total: null, rows: [] },
+    })
+    assert.ok(updApproved.error?.message.includes('STALE_DOCUMENT'))
+
+    // Clean up pending docs via discard
+    for (const pid of [otherInv, twoInv2]) {
+      const dClean = await asha.client.rpc('save_receipt_draft', {
+        p_shop_org_id: IDS.ashaOrg,
+        p_supplier_org_id: IDS.sahyadriOrg,
+        p_invoice_document_id: pid,
+      })
+      assert.ifError(dClean.error)
+      await asha.client.rpc('discard_receipt_draft', { p_draft_id: dClean.data.draft_id, p_expected_revision: dClean.data.revision })
+    }
+  })
+
+  // ── Phase 4 Stabilization Finding 7: Slot default IST date & future slot ──
+  await run('4C (Finding 7): delivery_slots.slot_date defaults to private.business_date() (IST) and supports future-dated slots', async () => {
+    const colDef = psql(
+      cfg.dbUrl,
+      `SELECT pg_get_expr(d.adbin, d.adrelid)
+       FROM pg_attrdef d
+       JOIN pg_attribute a ON a.attrelid = d.adrelid AND a.attnum = d.adnum
+       WHERE d.adrelid = 'public.delivery_slots'::regclass AND a.attname = 'slot_date';`,
+    )
+    assert.match(colDef, /business_date\(\)/, `Expected private.business_date() column default, got: ${colDef}`)
+
+    const istToday = istTodayIso()
+    const tomorrow = addDaysIso(istToday, 1)
+
+    // Inserting a slot omitting slot_date MUST store IST business date (not UTC CURRENT_DATE)
+    const testKey = `ist-def-${Date.now()}`
+    const insertedDate = psql(
+      cfg.dbUrl,
+      `INSERT INTO public.delivery_slots (shop_org_id, slot_key, window_label, capacity, reserved_count, seed_peer_count, is_open)
+       VALUES ('${IDS.raviOrg}', '${testKey}', '6–8 pm', 2, 0, 0, false)
+       RETURNING slot_date::text;`,
+    )
+    assert.equal(insertedDate.split('\n')[0].trim(), istToday, `Expected IST default ${istToday}, got ${insertedDate}`)
+    psql(cfg.dbUrl, `DELETE FROM public.delivery_slots WHERE shop_org_id = '${IDS.raviOrg}' AND slot_key = '${testKey}';`)
+
+    // Future-dated slot creation works cleanly for Ravi Stores
+    const futRes = await ravi.client.rpc('create_delivery_slot', {
+      p_shop_org_id: IDS.raviOrg,
+      p_slot_date: tomorrow,
+      p_window_label: '7–9 pm',
+      p_capacity: 2,
+    })
+    assert.ifError(futRes.error)
+    assert.equal(futRes.data.slot_date, tomorrow)
+    psql(cfg.dbUrl, `DELETE FROM public.delivery_slots WHERE id = '${futRes.data.slot_id}';`)
+
+    // Confirm seeded today-slot rows explicitly match IST business date
+    const seededDates = psql(
+      cfg.dbUrl,
+      `SELECT count(*) FROM public.delivery_slots WHERE slot_key = 'today-slot' AND slot_date = private.business_date();`,
+    )
+    assert.ok(Number(seededDates) >= 3, `Expected >= 3 seeded today-slot rows matching IST business date, got ${seededDates}`)
   })
 
   // ── Finding 7: Confirmed Realtime denial (no timeout-as-denial!) ──────────

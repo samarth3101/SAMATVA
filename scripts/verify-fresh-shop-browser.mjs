@@ -73,16 +73,17 @@ async function main() {
       registerAndConfirm(buyerPage, 'New Shopper', `ui-buy-${suffix}@samatva.local`, pw),
     ])
 
-    // 2. Create brand-new shop & brand-new supplier workspaces via /onboarding
+    // 2. Create brand-new shop & brand-new supplier workspaces via multi-capability /onboarding (Phase 5A)
     await shopPage.goto(`${BASE_URL}/onboarding`, { waitUntil: 'networkidle' })
-    await shopPage.selectOption('#org-kind', 'shop')
     await shopPage.fill('#org-name', shopName)
     await shopPage.fill('#org-locality', 'Bavdhan, Pune')
     await shopPage.click('button[type="submit"]')
     await shopPage.getByRole('heading', { name: shopName }).waitFor({ timeout: 12_000 })
 
     await supPage.goto(`${BASE_URL}/onboarding`, { waitUntil: 'networkidle' })
-    await supPage.selectOption('#org-kind', 'supplier')
+    await supPage.getByLabel(/Sell retail to customers/).uncheck()
+    await supPage.getByLabel(/Procure from suppliers/).uncheck()
+    await supPage.getByLabel(/Sell wholesale \/ distribute/).check()
     await supPage.fill('#org-name', supName)
     await supPage.fill('#org-locality', 'Pune')
     await supPage.click('button[type="submit"]')
