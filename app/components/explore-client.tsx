@@ -1,0 +1,952 @@
+'use client'
+
+import { useMemo, useState } from 'react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import {
+  ArrowRight,
+  Building2,
+  PackagePlus,
+  Search,
+  Sparkles,
+  Wrench,
+} from 'lucide-react'
+import { businessDateIso } from '../../lib/timezone'
+import type {
+  CatalogCategoryDTO,
+  CatalogVariantDTO,
+  PublicOfferDTO,
+  ServiceListingDTO,
+  UnitConversionDTO,
+  WorkspaceDTO,
+} from '../../lib/types'
+
+function formatINR(paise: number) {
+  return `₹${(paise / 100).toFixed(paise % 100 === 0 ? 0 : 2)}`
+}
+
+type ListingDraft = {
+  id: string
+  org_id: string
+  revision: number
+  details: {
+    nameEn: string
+    categorySlug: string
+    unitLabel: string
+    aliases?: string[]
+    cartonSize?: number | null
+  }
+}
+
+export function ExploreClient({
+  drafts,
+  draftError,
+  initialSku,
+  categories,
+  variants,
+  conversions,
+  offers,
+  services,
+  shops,
+  workspaces,
+  initialQuery = '',
+  initialTab = 'products',
+  initialQty = '',
+}: {
+  drafts: ListingDraft[]
+  draftError: boolean
+  initialSku: number | null
+  categories: CatalogCategoryDTO[]
+  variants: CatalogVariantDTO[]
+  conversions: UnitConversionDTO[]
+  offers: PublicOfferDTO[]
+  services: ServiceListingDTO[]
+  shops: { shop_org_id: string; shop_name: string; locality: string; delivery_window_label: string }[]
+  workspaces: WorkspaceDTO[]
+  initialQuery?: string
+  initialTab?: string
+  initialQty?: string
+}) {
+  const router = useRouter()
+  const [tab, setTab] = useState<'products' | 'services' | 'businesses'>(
+    initialTab === 'services' || initialTab === 'businesses' ? initialTab : 'products',
+  )
+  const [catSlug, setCatSlug] = useState<string>('all')
+  const [pinnedSku, setPinnedSku] = useState(initialSku)
+  const [query, setQuery] = useState(initialQuery)
+  const [aliasHint, setAliasHint] = useState('')
+  const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
+  const [busyId, setBusyId] = useState<string | null>(null)
+
+  // Parse optional leading quantity from typed queries (e.g. "30 notebooks" -> qty "30", search "notebook")
+  const parsedQuery = useMemo(() => {
+    if (pinnedSku !== null) return { qty: initialQty, term: query }
+    const raw = query.trim()
+    const m = /^(\d+)\s+(?:x\s+|×\s+)?(.+)$/i.exec(raw)
+    if (m) return { qty: m[1], term: m[2].trim() }
+    return { qty: initialSku === null && query === initialQuery ? initialQty : '', term: raw }
+  }, [query, initialQty, initialSku, initialQuery, pinnedSku])
+
+  // Enquiry modal state — NO hardcoded demo commitments for real users!
+  const [enquiryTarget, setEnquiryTarget] = useState<{
+    sku: number
+    name: string
+    unit: string
+    shopOrgId: string
+    shopName: string
+  } | null>(null)
+  const [enqQty, setEnqQty] = useState(initialQty)
+  const [enqDate, setEnqDate] = useState('')
+  const [enqLoc, setEnqLoc] = useState('')
+  const [enqNote, setEnqNote] = useState('')
+
+  // Service enquiry modal state — NO hardcoded demo commitments!
+  const [svcTarget, setSvcTarget] = useState<ServiceListingDTO | null>(null)
+  const [svcDate, setSvcDate] = useState('')
+  const [svcArea, setSvcArea] = useState('')
+  const [svcScope, setSvcScope] = useState('')
+
+  // Authorized merchant dynamic variant/service creation forms
+  const manageShopWorkspaces = workspaces.filter(
+    (w) => ['owner', 'manager'].includes(w.role) && w.kind === 'shop',
+  )
+  const serviceCapWorkspaces = workspaces.filter(
+    (w) =>
+      ['owner', 'manager'].includes(w.role) &&
+      Boolean(w.capabilities?.includes('service_provider')),
+  )
+
+  const [newOrgId, setNewOrgId] = useState(manageShopWorkspaces[0]?.organization_id ?? '')
+  const [newCat, setNewCat] = useState('stationery')
+  const [newName, setNewName] = useState('')
+  const [newUnit, setNewUnit] = useState('')
+  const [newPriceRs, setNewPriceRs] = useState('')
+  const [newStock, setNewStock] = useState('')
+  const [saveAsDraft, setSaveAsDraft] = useState(false)
+  const [newCartonSize, setNewCartonSize] = useState('')
+  const [newAliases, setNewAliases] = useState('')
+  const [editing, setEditing] = useState<ListingDraft | null>(null)
+  function openListing(draft: ListingDraft | null) {
+    setEditing(draft)
+    setNewCat(draft?.details.categorySlug ?? 'stationery')
+    setNewName(draft?.details.nameEn ?? '')
+    setNewUnit(draft?.details.unitLabel ?? '')
+    setNewAliases(draft?.details.aliases?.join(', ') ?? '')
+    setNewCartonSize(String(draft?.details.cartonSize ?? ''))
+    setNewPriceRs('')
+    setNewStock('')
+    setSaveAsDraft(Boolean(draft))
+  }
+  const [showCreateVariant, setShowCreateVariant] = useState(false)
+
+  const [svcOrgId, setSvcOrgId] = useState(serviceCapWorkspaces[0]?.organization_id ?? '')
+  const [newSvcTitle, setNewSvcTitle] = useState('')
+  const [newSvcArea, setNewSvcArea] = useState('')
+  const [newSvcScope, setNewSvcScope] = useState('')
+  const [newSvcIndicativeRs, setNewSvcIndicativeRs] = useState('')
+  const [showCreateService, setShowCreateService] = useState(false)
+
+  const productVariants = useMemo(() => {
+    const rawTerm = parsedQuery.term.toLowerCase()
+    const singularTerm =
+      rawTerm.length > 3 && rawTerm.endsWith('s') && !rawTerm.endsWith('ss')
+        ? rawTerm.slice(0, -1)
+        : rawTerm
+    const expanded = aliasHint.trim().toLowerCase()
+    return variants
+      .filter((v) => (v.item_kind ?? 'product') === 'product')
+      .filter((v) => catSlug === 'all' || v.category_slug === catSlug)
+      .filter((v) => {
+        if (pinnedSku !== null) return v.sku === pinnedSku
+        if (!rawTerm) return true
+        const haystack = [
+          v.name_en,
+          v.name_mr,
+          v.name_hi,
+          v.unit_label,
+          v.code,
+          ...(v.aliases ?? []),
+        ]
+          .join(' ')
+          .toLowerCase()
+        return (
+          haystack.includes(rawTerm) ||
+          (singularTerm !== rawTerm && haystack.includes(singularTerm)) ||
+          (expanded && haystack.includes(expanded))
+        )
+      })
+  }, [variants, catSlug, parsedQuery.term, aliasHint, pinnedSku])
+
+  const filteredServices = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return services.filter((s) => {
+      if (!q) return true
+      return [s.title, s.description, s.scope_text, s.provider_name, s.service_area]
+        .join(' ')
+        .toLowerCase()
+        .includes(q)
+    })
+  }, [services, query])
+
+  async function runTransliterate() {
+    if (!query.trim()) return
+    try {
+      const res = await fetch('/api/translate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode: 'transliterate',
+          query: query.trim(),
+          targetScript: 'Devanagari',
+        }),
+      })
+      const data = await res.json()
+      if (res.ok && data.transliteratedText && data.transliteratedText !== query.trim()) {
+        setAliasHint(data.transliteratedText)
+      } else {
+        setAliasHint('')
+      }
+    } catch {
+      setAliasHint('')
+    }
+  }
+
+  async function submitProductEnquiry(e: React.FormEvent) {
+    e.preventDefault()
+    if (!enquiryTarget) return
+    setBusyId('enquiry')
+    setFeedback(null)
+    try {
+      const res = await fetch('/api/enquiries', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          shopOrgId: enquiryTarget.shopOrgId,
+          sku: enquiryTarget.sku,
+          requestedQty: Number(enqQty),
+          requestedDate: enqDate,
+          pickupLocation: enqLoc,
+          fulfilmentMode: 'pickup',
+          buyerNote: enqNote,
+          idempotencyKey: `enq-${enquiryTarget.sku}-${Date.now()}`,
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Could not send enquiry.')
+      setFeedback({
+        kind: 'ok',
+        text: `Availability enquiry #${data.enquiry.enquiry_number} sent to ${enquiryTarget.shopName}. No order or reservation was created yet.`,
+      })
+      setEnquiryTarget(null)
+      router.refresh()
+    } catch (err) {
+      setFeedback({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Enquiry failed.',
+      })
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  async function submitServiceEnquiry(e: React.FormEvent) {
+    e.preventDefault()
+    if (!svcTarget) return
+    setBusyId('service-enquiry')
+    setFeedback(null)
+    try {
+      const res = await fetch('/api/services/enquiries', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          serviceListingId: svcTarget.id,
+          requestedDate: svcDate,
+          serviceArea: svcArea,
+          scopeNote: svcScope,
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Could not send service enquiry.')
+      setFeedback({
+        kind: 'ok',
+        text: `Service enquiry #${data.enquiry.enquiry_number} sent to ${svcTarget.provider_name}. Zero physical stock movements created.`,
+      })
+      setSvcTarget(null)
+      router.refresh()
+    } catch (err) {
+      setFeedback({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Service enquiry failed.',
+      })
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  async function submitCreateVariant(e: React.FormEvent) {
+    e.preventDefault()
+    setBusyId('create-variant')
+    setFeedback(null)
+    try {
+      if (!saveAsDraft && (!newPriceRs.trim() || !newStock.trim())) {
+        throw new Error('Enter an explicit retail price and opening stock, or select "Save as unpublished draft".')
+      }
+      const paise = !saveAsDraft && newPriceRs.trim() ? Math.round(Number(newPriceRs) * 100) : null
+      const openingStock = !saveAsDraft && newStock.trim() ? Number(newStock) : 0
+      const res = await fetch('/api/catalog/variants', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orgId: newOrgId,
+          saveAsDraft,
+          draftId: editing?.id,
+          revision: editing?.revision,
+          categorySlug: newCat,
+          nameEn: newName,
+          unitLabel: newUnit,
+          aliases: newAliases
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean),
+          retailPricePaise: paise,
+          initialStock: openingStock,
+          cartonSize: newCartonSize.trim() ? Number(newCartonSize) : null,
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Failed to publish variant.')
+      setFeedback({
+        kind: 'ok',
+        text: saveAsDraft
+          ? `Saved unpublished draft "${data.variant.name_en}" privately in this workspace.`
+          : `Published "${data.variant.name_en}" as dynamic SKU ${data.variant.sku}${data.variant.carton_sku ? ` (+ carton SKU ${data.variant.carton_sku})` : ''}. Zero code edits needed.`,
+      })
+      setEditing(null)
+      setNewName('')
+      setNewUnit('')
+      setNewPriceRs('')
+      setNewStock('')
+      setSaveAsDraft(false)
+      setNewAliases('')
+      setNewCartonSize('')
+      setShowCreateVariant(false)
+      router.refresh()
+    } catch (err) {
+      setFeedback({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Could not publish variant.',
+      })
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  async function submitCreateService(e: React.FormEvent) {
+    e.preventDefault()
+    setBusyId('create-service')
+    setFeedback(null)
+    try {
+      const res = await fetch('/api/catalog/services', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orgId: svcOrgId,
+          title: newSvcTitle,
+          serviceArea: newSvcArea,
+          scopeText: newSvcScope,
+          indicativePricePaise: newSvcIndicativeRs.trim()
+            ? Math.round(Number(newSvcIndicativeRs) * 100)
+            : null,
+          quoteRequired: true,
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Failed to publish service.')
+      setFeedback({
+        kind: 'ok',
+        text: `Published service "${data.service.title}" (no physical stock record created).`,
+      })
+      setNewSvcTitle('')
+      setNewSvcScope('')
+      setShowCreateService(false)
+      router.refresh()
+    } catch (err) {
+      setFeedback({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Could not publish service.',
+      })
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  return (
+    <main className="container sam-page">
+      <div className="sam-card-head">
+        <div>
+          <span className="sam-eyebrow">DYNAMIC MULTI-CATEGORY CATALOGUE</span>
+          <h1 style={{ fontFamily: 'var(--sam-font-display)', fontSize: 'var(--sam-text-3xl)', color: 'var(--sam-forest)' }}>
+            Explore products, services &amp; businesses
+          </h1>
+          <p>
+            Database-backed beyond fixed SKUs — spanning grocery, stationery, construction,
+            restaurant supplies and quote-based services.
+          </p>
+        </div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {manageShopWorkspaces.length > 0 && (
+            <button
+              type="button"
+              className="sam-btn-secondary"
+              onClick={() => setShowCreateVariant((v) => !v)}
+            >
+              <PackagePlus size={16} /> Publish variant
+            </button>
+          )}
+          {serviceCapWorkspaces.length > 0 && (
+            <button
+              type="button"
+              className="sam-btn-secondary"
+              onClick={() => setShowCreateService((v) => !v)}
+            >
+              <Wrench size={16} /> Publish service
+            </button>
+          )}
+        </div>
+      </div>
+
+      {feedback && (
+        <div className={`sam-alert ${feedback.kind}`} role="status" aria-live="polite">
+          {feedback.text}{' '}
+          {feedback.kind === 'ok' && (
+            <Link href="/procurement" className="conn-link" style={{ marginLeft: 8 }}>
+              Track in Trade desk <ArrowRight size={13} />
+            </Link>
+          )}
+        </div>
+      )}
+
+      {showCreateVariant && (
+        <section className="sam-card" aria-label="Publish dynamic catalogue variant">
+          <div className="sam-card-head">
+            <div>
+              <span className="sam-eyebrow">MERCHANT CATALOGUE STUDIO</span>
+              <h2>Create &amp; publish variant (dynamic SKU)</h2>
+            </div>
+          </div>
+          <form onSubmit={submitCreateVariant} className="sam-form-grid">
+            <label className="sam-field">
+              Workspace
+              <select value={newOrgId} disabled={busyId === 'create-variant'} onChange={(e) => {
+                openListing(null)
+                setNewOrgId(e.target.value)
+              }} required>
+                {manageShopWorkspaces.map((w) => (
+                  <option key={w.organization_id} value={w.organization_id}>
+                    {w.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="sam-field">
+              Category
+              <select value={newCat} onChange={(e) => setNewCat(e.target.value)}>
+                {categories
+                  .filter((c) => c.item_kind !== 'service')
+                  .map((c) => (
+                    <option key={c.slug} value={c.slug}>
+                      {c.name_en}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            {draftError && <p role="alert">Private drafts are unavailable. Check the catalogue migration.</p>}
+            {drafts.some(d => d.org_id === newOrgId) && (
+              <label className="sam-field">
+                Private drafts
+                <select value={editing?.id ?? ''} disabled={busyId === 'create-variant'}
+                  onChange={e => openListing(drafts.find(d => d.org_id === newOrgId && d.id === e.target.value) ?? null)}>
+                  <option value="">New product</option>
+                  {drafts.filter(d => d.org_id === newOrgId).map(d => (
+                    <option key={d.id} value={d.id}>{d.details.nameEn} · {d.details.unitLabel}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <label className="sam-field">
+              Product / variant name
+              <input
+                required
+                minLength={2}
+                placeholder="e.g. A4 copier paper 75 GSM"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+              />
+            </label>
+            <label className="sam-field">
+              Unit label
+              <input
+                required
+                placeholder="e.g. 500 sheets ream"
+                value={newUnit}
+                onChange={(e) => setNewUnit(e.target.value)}
+              />
+            </label>
+            <label className="sam-field">
+              Retail price (₹)
+              <input
+                type="number"
+                min="1"
+                step="0.01"
+                disabled={saveAsDraft}
+                value={newPriceRs}
+                onChange={(e) => setNewPriceRs(e.target.value)}
+              />
+            </label>
+            <label className="sam-field">
+              Opening stock
+              <input
+                type="number"
+                min="0"
+                step="1"
+                placeholder="Enter opening stock (0 allowed)"
+                value={newStock}
+                disabled={saveAsDraft}
+                onChange={(e) => setNewStock(e.target.value)}
+              />
+            </label>
+            <label className="sam-checkbox-card" style={{ gridColumn: '1 / -1' }}>
+              <input
+                type="checkbox"
+                checked={saveAsDraft}
+                onChange={(e) => setSaveAsDraft(e.target.checked)}
+              />
+              <span>Save as unpublished draft (visible only to workspace managers and owners)</span>
+            </label>
+            <label className="sam-field">
+              Optional carton multiplier
+              <input
+                type="number"
+                min="2"
+                placeholder="e.g. 12"
+                value={newCartonSize}
+                onChange={(e) => setNewCartonSize(e.target.value)}
+              />
+            </label>
+            <label className="sam-field">
+              Search aliases (comma separated)
+              <input
+                placeholder="e.g. kagad, copier, paper"
+                value={newAliases}
+                onChange={(e) => setNewAliases(e.target.value)}
+              />
+            </label>
+            <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 10 }}>
+              <button type="submit" className="sam-btn-primary" disabled={busyId === 'create-variant'}>
+                {busyId === 'create-variant' ? 'Saving…' : saveAsDraft ? 'Save private draft' : 'Publish to catalogue'}
+              </button>
+              <button
+                type="button"
+                className="sam-btn-secondary"
+                onClick={() => setShowCreateVariant(false)}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
+
+      {showCreateService && (
+        <section className="sam-card" aria-label="Publish service listing">
+          <h2>Create &amp; publish service listing</h2>
+          <form onSubmit={submitCreateService} className="sam-form-grid">
+            <label className="sam-field">
+              Provider workspace
+              <select value={svcOrgId} onChange={(e) => setSvcOrgId(e.target.value)} required>
+                {serviceCapWorkspaces.map((w) => (
+                  <option key={w.organization_id} value={w.organization_id}>
+                    {w.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="sam-field">
+              Service title
+              <input
+                required
+                placeholder="e.g. Document lamination"
+                value={newSvcTitle}
+                onChange={(e) => setNewSvcTitle(e.target.value)}
+              />
+            </label>
+            <label className="sam-field">
+              Service area
+              <input required value={newSvcArea} onChange={(e) => setNewSvcArea(e.target.value)} />
+            </label>
+            <label className="sam-field">
+              Indicative rate (₹, optional)
+              <input
+                type="number"
+                min="0"
+                value={newSvcIndicativeRs}
+                onChange={(e) => setNewSvcIndicativeRs(e.target.value)}
+              />
+            </label>
+            <label className="sam-field" style={{ gridColumn: '1 / -1' }}>
+              Scope summary
+              <input
+                placeholder="What is included before quoting?"
+                value={newSvcScope}
+                onChange={(e) => setNewSvcScope(e.target.value)}
+              />
+            </label>
+            <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 10 }}>
+              <button type="submit" className="sam-btn-primary" disabled={busyId === 'create-service'}>
+                {busyId === 'create-service' ? 'Publishing…' : 'Publish service'}
+              </button>
+              <button
+                type="button"
+                className="sam-btn-secondary"
+                onClick={() => setShowCreateService(false)}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
+
+      <section className="sam-card">
+        <div className="sam-form-grid" style={{ alignItems: 'end' }}>
+          <label className="sam-field">
+            Search English, हिंदी, मराठी or Roman aliases (e.g. “vahi”)
+            <div style={{ display: 'flex', gap: 8 }}>
+              <input
+                value={query}
+                onChange={(e) => { setPinnedSku(null); setQuery(e.target.value) }}
+                onBlur={() => void runTransliterate()}
+                placeholder="Search notebooks, oil, cement, binding…"
+              />
+              <button type="button" className="sam-btn-secondary" onClick={() => void runTransliterate()}>
+                <Search size={16} /> Find
+              </button>
+            </div>
+          </label>
+          <div className="sam-quick-chips" role="tablist" aria-label="Explore sections">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'products'}
+              className="sam-chip"
+              data-active={tab === 'products'}
+              onClick={() => setTab('products')}
+            >
+              Products ({productVariants.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'services'}
+              className="sam-chip"
+              data-active={tab === 'services'}
+              onClick={() => setTab('services')}
+            >
+              Services ({filteredServices.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'businesses'}
+              className="sam-chip"
+              data-active={tab === 'businesses'}
+              onClick={() => setTab('businesses')}
+            >
+              Businesses ({shops.length})
+            </button>
+          </div>
+        </div>
+        {aliasHint && (
+          <small style={{ color: 'var(--sam-forest)', display: 'flex', alignItems: 'center', gap: 6 }}>
+            <Sparkles size={14} /> Matching Roman alias via simulated transliteration: <b>{aliasHint}</b>
+          </small>
+        )}
+        {pinnedSku !== null && tab === 'products' && (
+          <p role="status">
+            {productVariants.length ? `Requested ${initialQty} × ${productVariants[0].name_en} (${productVariants[0].unit_label})` : 'This pack is unavailable.'}
+            {' '}<button type="button" className="conn-link" onClick={() => { setPinnedSku(null); setQuery('') }}>Clear selection</button>
+          </p>
+        )}
+        {pinnedSku === null && parsedQuery.qty && parsedQuery.term && tab === 'products' && productVariants.length > 0 && (
+          <div className="sam-context-strip">
+            <span>
+              Request detected: <strong>{parsedQuery.qty} × “{parsedQuery.term}”</strong> — choose a shop below or review in Market basket.
+            </span>
+            <Link href={`/market?ask=${encodeURIComponent(`${parsedQuery.qty} ${parsedQuery.term}`)}`} className="conn-link">
+              Review in Market basket <ArrowRight size={13} />
+            </Link>
+          </div>
+        )}
+        {tab === 'products' && (
+          <div className="sam-quick-chips">
+            <button
+              type="button"
+              className="sam-chip"
+              data-active={catSlug === 'all'}
+              onClick={() => setCatSlug('all')}
+            >
+              All categories
+            </button>
+            {categories
+              .filter((c) => c.item_kind !== 'service')
+              .map((c) => (
+                <button
+                  key={c.slug}
+                  type="button"
+                  className="sam-chip"
+                  data-active={catSlug === c.slug}
+                  onClick={() => setCatSlug(c.slug)}
+                >
+                  {c.name_en}
+                </button>
+              ))}
+          </div>
+        )}
+      </section>
+
+      {tab === 'products' && (
+        <div className="sam-grid-3">
+          {productVariants.map((v) => {
+            const vOffers = offers.filter((o) => o.sku === v.sku && o.active)
+            const vConvs = conversions.filter(
+              (c) => c.from_variant_sku === v.sku || c.to_variant_sku === v.sku,
+            )
+            return (
+              <article key={v.sku} className="sam-card">
+                <div className="sam-card-head">
+                  <div>
+                    <span className="sam-badge">SKU {v.sku} · {v.category_slug ?? 'catalog'}</span>
+                    <h3 style={{ marginTop: 6 }}>{v.name_en}</h3>
+                    <small>
+                      {v.unit_label}
+                      {v.name_mr && v.name_mr !== v.name_en ? ` · ${v.name_mr}` : ''}
+                    </small>
+                  </div>
+                </div>
+
+                {vConvs.length > 0 && (
+                  <small style={{ color: 'var(--sam-info)' }}>
+                    Unit pack: {vConvs[0].label}
+                  </small>
+                )}
+
+                {vOffers.length === 0 ? (
+                  <small>No active public retail offer published yet.</small>
+                ) : (
+                  <div>
+                    {vOffers.map((o) => (
+                      <div key={`${o.shop_org_id}-${o.sku}`} className="sam-row">
+                        <div>
+                          <b style={{ display: 'block', fontSize: 14 }}>{o.shop_name}</b>
+                          <small>
+                            {formatINR(o.retail_price_paise)} ·{' '}
+                            {o.availability_band.replaceAll('_', ' ')}
+                          </small>
+                        </div>
+                        <button
+                          type="button"
+                          className="sam-btn-secondary"
+                          style={{ minHeight: 36, padding: '0 12px', fontSize: 12 }}
+                          onClick={() => {
+                            setEnquiryTarget({
+                              sku: v.sku,
+                              name: v.name_en,
+                              unit: v.unit_label,
+                              shopOrgId: o.shop_org_id,
+                              shopName: o.shop_name,
+                            })
+                            setEnqQty(parsedQuery.qty || '')
+                            setEnqDate('')
+                            setEnqLoc('')
+                            setEnqNote('')
+                          }}
+                        >
+                          Enquire
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </article>
+            )
+          })}
+        </div>
+      )}
+
+      {tab === 'services' && (
+        <div className="sam-grid-2">
+          {filteredServices.length === 0 ? (
+            <div className="sam-empty">No matching services yet.</div>
+          ) : (
+            filteredServices.map((s) => (
+              <article key={s.id} className="sam-card">
+                <div className="sam-card-head">
+                  <div>
+                    <span className="sam-badge info">Service · Zero stock entries</span>
+                    <h3 style={{ marginTop: 6 }}>{s.title}</h3>
+                    <small>
+                      {s.provider_name} · {s.service_area}
+                    </small>
+                  </div>
+                  {s.indicative_price_paise !== null && (
+                    <strong>From {formatINR(s.indicative_price_paise)}</strong>
+                  )}
+                </div>
+                <p style={{ fontSize: 14 }}>{s.description || s.scope_text}</p>
+                <small>Timing: {s.timing_label}</small>
+                <div>
+                  <button
+                    type="button"
+                    className="sam-btn-primary"
+                    onClick={() => setSvcTarget(s)}
+                  >
+                    Request service quote
+                  </button>
+                </div>
+              </article>
+            ))
+          )}
+        </div>
+      )}
+
+      {tab === 'businesses' && (
+        <div className="sam-grid-3">
+          {shops.map((s) => (
+            <article key={s.shop_org_id} className="sam-card">
+              <Building2 size={20} color="var(--sam-forest)" />
+              <h3>{s.shop_name}</h3>
+              <p>{s.locality}</p>
+              <small>Window: {s.delivery_window_label}</small>
+              <Link href="/market" className="conn-link">
+                Compare quotes <ArrowRight size={13} />
+              </Link>
+            </article>
+          ))}
+        </div>
+      )}
+
+      {enquiryTarget && (
+        <div className="sam-sheet-backdrop" role="presentation" onClick={() => setEnquiryTarget(null)}>
+          <section className="sam-sheet" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+            <div className="sam-sheet-head">
+              <div>
+                <span className="sam-eyebrow">AVAILABILITY ENQUIRY · SHOP PICKUP ONLY</span>
+                <h2>
+                  {enquiryTarget.name} · {enquiryTarget.shopName}
+                </h2>
+              </div>
+            </div>
+            <p style={{ fontSize: 14 }}>
+              Sending an enquiry checks real stock with {enquiryTarget.shopName} for{' '}
+              <strong>shop pickup</strong> (shared delivery slots are quoted separately on{' '}
+              <Link href="/market" className="conn-link">Market</Link>). No order, stock
+              reservation or payment occurs until they offer retail pickup terms and you explicitly confirm.
+            </p>
+            <form onSubmit={submitProductEnquiry} className="sam-form-grid">
+              <label className="sam-field">
+                Quantity ({enquiryTarget.unit})
+                <input
+                  type="number"
+                  min="1"
+                  max="9999"
+                  required
+                  value={enqQty}
+                  onChange={(e) => setEnqQty(e.target.value)}
+                />
+              </label>
+              <label className="sam-field">
+                Needed by date
+                <input
+                  type="date"
+                  required
+                  value={enqDate}
+                  onChange={(e) => setEnqDate(e.target.value)}
+                />
+              </label>
+              <label className="sam-field" style={{ gridColumn: '1 / -1' }}>
+                Shop pickup area / note
+                <input required value={enqLoc} onChange={(e) => setEnqLoc(e.target.value)} />
+              </label>
+              <label className="sam-field" style={{ gridColumn: '1 / -1' }}>
+                Note for shop
+                <input value={enqNote} onChange={(e) => setEnqNote(e.target.value)} />
+              </label>
+              <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 10 }}>
+                <button type="submit" className="sam-btn-primary" disabled={busyId === 'enquiry'}>
+                  {busyId === 'enquiry' ? 'Sending…' : 'Send availability enquiry'}
+                </button>
+                <button
+                  type="button"
+                  className="sam-btn-secondary"
+                  onClick={() => setEnquiryTarget(null)}
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+
+      {svcTarget && (
+        <div className="sam-sheet-backdrop" role="presentation" onClick={() => setSvcTarget(null)}>
+          <section className="sam-sheet" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+            <div className="sam-sheet-head">
+              <div>
+                <span className="sam-eyebrow">SERVICE ENQUIRY · ZERO INVENTORY</span>
+                <h2>
+                  {svcTarget.title} · {svcTarget.provider_name}
+                </h2>
+              </div>
+            </div>
+            <form onSubmit={submitServiceEnquiry} className="sam-form-grid">
+              <label className="sam-field">
+                Preferred date
+                <input
+                  type="date"
+                  required
+                  value={svcDate}
+                  onChange={(e) => setSvcDate(e.target.value)}
+                />
+              </label>
+              <label className="sam-field">
+                Service area
+                <input required value={svcArea} onChange={(e) => setSvcArea(e.target.value)} />
+              </label>
+              <label className="sam-field" style={{ gridColumn: '1 / -1' }}>
+                Scope details
+                <input required value={svcScope} onChange={(e) => setSvcScope(e.target.value)} />
+              </label>
+              <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 10 }}>
+                <button
+                  type="submit"
+                  className="sam-btn-primary"
+                  disabled={busyId === 'service-enquiry'}
+                >
+                  {busyId === 'service-enquiry' ? 'Sending…' : 'Send service enquiry'}
+                </button>
+                <button
+                  type="button"
+                  className="sam-btn-secondary"
+                  onClick={() => setSvcTarget(null)}
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+    </main>
+  )
+}

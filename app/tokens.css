@@ -1,0 +1,106 @@
+/* SAMATVA Design System Tokens — Phase 5D
+ * Forest green, warm ivory, muted gold.
+ * 4px spacing system · Consistent curvature radii · Safe-area aware floating navigation.
+ */
+
+:root {
+  /* Semantic Brand Palette */
+  --sam-forest: #123d30;
+  --sam-forest-hover: #0e3126;
+  --sam-forest-deep: #0b261e;
+  --sam-forest-soft: #e8efe9;
+  --sam-forest-tint: #eef3ef;
+  --sam-ivory: #f6f4ee;
+  --sam-ivory-warm: #f2efe7;
+  --sam-surface: #ffffff;
+  --sam-surface-muted: #f9f8f4;
+  --sam-gold: #e8c474;
+  --sam-gold-deep: #856010;
+  --sam-gold-soft: #fbf3df;
+
+  /* Ink & Border Hierarchy */
+  --sam-ink: #17231e;
+  --sam-ink-secondary: #43544c;
+  --sam-ink-muted: #5d6f67;
+  --sam-line: #dfe5de;
+  --sam-line-strong: #c8d2c7;
+
+  /* Semantic Status */
+  --sam-ok: #1b6b46;
+  --sam-ok-soft: #e7f4ed;
+  --sam-warn: #8a5600;
+  --sam-warn-soft: #fdf2dd;
+  --sam-err: #a4262c;
+  --sam-err-soft: #fdeceb;
+  --sam-info: #1f5468;
+  --sam-info-soft: #e6f1f5;
+
+  /* Typography */
+  --sam-font-display: 'Fraunces', 'Noto Serif Devanagari', Georgia, serif;
+  --sam-font-sans: 'DM Sans', 'Noto Sans Devanagari', 'Kohinoor Devanagari', 'Devanagari Sangam MN', system-ui, -apple-system, sans-serif;
+
+  /* Type Scale */
+  --sam-text-xs: 0.75rem;
+  --sam-text-sm: 0.875rem;
+  --sam-text-base: 1rem;
+  --sam-text-lg: 1.125rem;
+  --sam-text-xl: 1.375rem;
+  --sam-text-2xl: 1.75rem;
+  --sam-text-3xl: clamp(1.75rem, 3.8vw, 2.5rem);
+
+  /* 4px Spacing Scale */
+  --sam-space-1: 4px;
+  --sam-space-2: 8px;
+  --sam-space-3: 12px;
+  --sam-space-4: 16px;
+  --sam-space-5: 20px;
+  --sam-space-6: 24px;
+  --sam-space-8: 32px;
+  --sam-space-10: 40px;
+  --sam-space-12: 48px;
+  --sam-space-16: 64px;
+
+  /* Consistent Curvature / Radii */
+  --sam-radius-sm: 12px;
+  --sam-radius-md: 16px;
+  --sam-radius-lg: 24px;
+  --sam-radius-xl: 32px;
+  --sam-radius-pill: 999px;
+
+  /* Elevation */
+  --sam-shadow-sm: 0 1px 2px rgba(18, 61, 48, 0.05);
+  --sam-shadow-md: 0 8px 24px -10px rgba(18, 61, 48, 0.14);
+  --sam-shadow-lg: 0 18px 44px -16px rgba(11, 38, 30, 0.24);
+  --sam-shadow-island: 0 14px 36px -8px rgba(11, 38, 30, 0.28), 0 0 0 1px rgba(18, 61, 48, 0.08);
+
+  /* Icon & Touch Sizes */
+  --sam-icon-sm: 16px;
+  --sam-icon-md: 20px;
+  --sam-icon-lg: 24px;
+  --sam-touch-min: 44px;
+
+  /* Motion */
+  --sam-dur-fast: 140ms;
+  --sam-dur-base: 220ms;
+  --sam-dur-slow: 320ms;
+  --sam-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Floating Island Clearance */
+  --sam-island-height: 68px;
+  --sam-island-offset: 14px;
+  --sam-island-clearance: calc(var(--sam-island-height) + var(--sam-island-offset) + env(safe-area-inset-bottom, 0px) + 20px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --sam-dur-fast: 0ms;
+    --sam-dur-base: 0ms;
+    --sam-dur-slow: 0ms;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

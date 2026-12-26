@@ -1,4 +1,6 @@
 import { type Draft, type Basket, products, lines } from './market.ts'
+import type { CatalogVariantDTO } from './types.ts'
+
 export const examples = [
   {
     label: 'Paneer bhaji',
@@ -22,14 +24,39 @@ export const examples = [
     ids: [1, 2, 3],
   },
 ] as const
+
 export function sample(i: number): Draft {
   const p = examples[i]
   return { language: p.language, question: p.question, items: p.ids.map((sku) => ({ sku, qty: 1 })) }
 }
-export function readback(b: Basket, d: Draft) {
-  const lang = d.language === 'mr-IN' ? 2 : d.language === 'hi-IN' ? 3 : 0
+
+/**
+ * Formats a human-readable localized readback summary.
+ * Resolves authenticated Postgres `variants` first (covering dynamic SKUs >= 10),
+ * then falls back to the 10-SKU sample table, and finally to a safe label so
+ * changed or removed catalogue records never crash summary playback.
+ */
+export function readback(b: Basket, d: Draft, variants?: CatalogVariantDTO[]) {
+  const langIdx = d.language === 'mr-IN' ? 2 : d.language === 'hi-IN' ? 3 : 0
+  const bySku = variants ? new Map(variants.map((v) => [v.sku, v])) : null
   const summary = lines(b)
-    .map(({ sku, qty }) => products[sku][lang] + ' × ' + qty)
+    .map(({ sku, qty }) => {
+      const dbVar = bySku?.get(sku)
+      if (dbVar) {
+        const localized =
+          d.language === 'mr-IN'
+            ? dbVar.name_mr || dbVar.name_en
+            : d.language === 'hi-IN'
+              ? dbVar.name_hi || dbVar.name_en
+              : dbVar.name_en
+        return `${localized} (${dbVar.unit_label}) × ${qty}`
+      }
+      const sampleRow = products[sku]
+      if (sampleRow) {
+        return `${sampleRow[langIdx]} × ${qty}`
+      }
+      return `Item #${sku} × ${qty}`
+    })
     .join(', ')
   return [d.question, summary].filter(Boolean).join(' ')
 }
