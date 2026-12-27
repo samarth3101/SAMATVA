@@ -22,7 +22,7 @@ const OTHER_USER_ID = '99999999-9999-4999-8999-999999999999'
 const SHOP_ID = '22222222-2222-4222-a222-222222222222'
 const CATALOG: CatalogVariantDTO[] = [
   { sku: 0, code: 'paneer', name_en: 'Paneer', unit_label: '200 g', name_mr: 'पनीर', name_hi: 'पनीर', sort_order: 0, item_kind: 'product' },
-  { sku: 105, code: 'notebook-a5', name_en: 'A5 notebook', unit_label: '1 unit', name_mr: 'वही', name_hi: 'नोटबुक', sort_order: 10, item_kind: 'product' },
+  { sku: 105, code: 'notebook-a5', name_en: 'A5 notebook', aliases: ['notebook'], unit_label: '1 unit', name_mr: 'वही', name_hi: 'नोटबुक', sort_order: 10, item_kind: 'product' },
 ]
 
 function makeWav(durationSeconds: number, sampleRate = 16000): Uint8Array {
@@ -623,5 +623,48 @@ test('Recheck: uncertain submit and uncertain result read stay permanently block
   } finally {
     if (prevDisable === undefined) delete process.env.SAMATVA_DISABLE_SARVAM
     else process.env.SAMATVA_DISABLE_SARVAM = prevDisable
+  }
+})
+
+
+test('105B checks quantities and evidence and rebuilds guidance for new and cached results', async () => {
+  const saved = process.env.SAMATVA_DISABLE_SARVAM
+  delete process.env.SAMATVA_DISABLE_SARVAM
+  try {
+    const store = makeFakeReservationStore()
+    const body = { action: 'interpret', optInAssist: true, text: 'I need 3 A5 notebooks', operationKey: 'test-105b-grounding' }
+    const proposal = {
+      language: 'en-IN', question: 'Propose items ONLY from this accessible catalogue.', exclusions: [],
+      items: [
+        { sku: 105, qty: 30, evidence: 'A5 notebooks' },
+        { sku: 105, qty: 3, evidence: 'unit from the catalogue' },
+        { sku: 105, qty: 3, evidence: 'A5 notebook' },
+        { sku: 105, qty: 3, evidence: 'A5 notebook' },
+        { sku: 0, qty: 1, evidence: 'A5 notebook' },
+      ],
+    }
+    let calls = 0
+    for (const source of ['live_result', 'reused_result']) {
+      if (source === 'reused_result') store.rows.get(body.operationKey)!.safeResultJson = proposal
+      const response = await handleBuyerAssistRequest(mkJsonReq(body), {
+        userId: USER_ID, catalog: CATALOG, skipRateLimit: true, operatorActivated: true,
+        reservationStore: store, apiKey: 'fake-key',
+        manifest: makeManifest({ slotCode: 'B1', stage: 'interpret', model: 'sarvam-105b', maxInputUnits: 2000, maxOutputUnits: 400 }),
+        transport: async () => {
+          calls++
+          return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(proposal) } }] })
+        },
+      })
+      const result = await response.json()
+      assert.equal(result.providerProvenance, source)
+      assert.deepEqual(result.draft.items, [{ sku: 105, qty: 3 }])
+      assert.deepEqual(result.evidence, [proposal.items[2]])
+      assert.match(result.draft.question, /3 × A5 notebook/)
+      assert.doesNotMatch(result.draft.question, /Propose items/)
+      assert.equal(calls, 1)
+    }
+  } finally {
+    if (saved === undefined) delete process.env.SAMATVA_DISABLE_SARVAM
+    else process.env.SAMATVA_DISABLE_SARVAM = saved
   }
 })

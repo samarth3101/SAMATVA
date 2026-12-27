@@ -45,7 +45,7 @@ export function sha256Hex(value: string | Uint8Array): string {
   return crypto.createHash('sha256').update(value).digest('hex')
 }
 
-function defaultFetchTransport(): ProviderTransport {
+export function defaultFetchTransport(): ProviderTransport {
   return async (req) => {
     if (isSarvamDisabled()) {
       throw new ProviderGateError('PROVIDER_DISABLED', 'Sarvam API calls are disabled in this runtime.', 503)

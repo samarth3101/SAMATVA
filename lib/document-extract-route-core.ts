@@ -39,6 +39,7 @@ export type DocExtractDeps = {
   reservationStore: ReservationStore | null
   docJobStore: DocJobStore | null
   manifest?: TrialManifest | null
+  slot?: (code: 'C1' | 'C2') => TrialManifest
   transport?: ProviderTransport
   operatorActivated?: boolean
   apiKey?: string | null
@@ -230,7 +231,8 @@ export async function handleMerchantDocExtractRequest(
         notice = sim.notice
         unresolved = sim.unresolved
       } else {
-        if (!deps.manifest) {
+        const manifest = deps.slot?.(docKindRaw === 'purchase_order' ? 'C1' : 'C2') ?? deps.manifest
+        if (!manifest) {
           return jsonNoStore(
             {
               error: 'No active trial manifest configured for document extraction; failing closed with zero outbound calls.',
@@ -241,7 +243,7 @@ export async function handleMerchantDocExtractRequest(
           )
         }
         const mCheck = validateManifestForCall({
-          manifest: deps.manifest,
+          manifest,
           environment: deps.environment ?? 'local',
           userId: deps.userId,
           workspaceOrgId: shopOrgId,
@@ -276,7 +278,7 @@ export async function handleMerchantDocExtractRequest(
 
         // Single durable reservation -> atomic job claim -> extract() (single submitter, single poll owner, <=10 polls, 1 result read)
         const resv = await deps.reservationStore.reserve({
-          trialId: deps.manifest.trialId,
+          trialId: manifest.trialId,
           operationKey: opKey,
           workspaceOrgId: shopOrgId,
           actingMode: 'sell_retail',

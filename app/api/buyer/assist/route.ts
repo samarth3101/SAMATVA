@@ -1,3 +1,4 @@
+import { trialFor } from '../../../../lib/provider-scope'
 import { getAuthContext, getCatalogVariants } from '../../../../lib/dal'
 import { handleBuyerAssistRequest } from '../../../../lib/buyer-assist-route-core'
 import { jsonNoStore } from '../../../../lib/http'
@@ -13,13 +14,15 @@ export async function POST(req: Request) {
   if (auth.state === 'unauthenticated') return jsonNoStore({ error: 'Sign in required.' }, 401)
 
   const accessibleCatalog = await getCatalogVariants(auth.ctx.supabase).catch(() => [])
+  const trial = trialFor(auth.ctx.user)
   return handleBuyerAssistRequest(req, {
     userId: auth.ctx.user.id,
     workspaceOrgId: auth.ctx.profile.last_workspace_id,
     actingMode: auth.ctx.profile.last_acting_mode ?? 'personal',
     catalog: accessibleCatalog,
     reservationStore: createSupabaseReservationStore(auth.ctx.supabase),
-    // Server manifest stays null unless operator explicitly provisions a server-owned manifest in future live trials.
-    manifest: null,
+    environment: 'production',
+    operatorActivated: Boolean(trial),
+    slot: trial ?? undefined,
   })
 }

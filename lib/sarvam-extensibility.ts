@@ -3,7 +3,6 @@
 // NEVER invents undocumented endpoints or model identifiers, and NEVER alters,
 // drops, duplicates or adds commercial tokens (order IDs, rupee amounts, pack sizes, quantities).
 import type { Lang } from './market.ts'
-import { isSarvamDisabled } from './config.ts'
 import { buildStageAccounting, type StageAccounting } from './provider-usage.ts'
 
 export type TranslationResult = {
@@ -172,8 +171,8 @@ export async function translateMessage(
     translatedText: clean,
     sourceLang,
     targetLang,
-    providerMode: isSarvamDisabled() ? 'simulated' : 'unavailable',
-    note: 'Live translation adapter is not enabled in this offline build; original text kept verbatim.',
+    providerMode: 'simulated',
+    note: 'No sample translation is available. Showing the original text.',
     providerAccounting: buildStageAccounting('translate', 'disabled', 1, 0, {
       resultLabel: 'unavailable',
     }),

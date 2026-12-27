@@ -1,3 +1,4 @@
+import { trialFor } from '../../../../../lib/provider-scope'
 import { getAuthContext } from '../../../../../lib/dal'
 import { handleMerchantDocExtractRequest } from '../../../../../lib/document-extract-route-core'
 import { jsonNoStore } from '../../../../../lib/http'
@@ -15,13 +16,15 @@ export async function POST(req: Request) {
   if (auth.state === 'unavailable') return jsonNoStore({ error: auth.reason }, 503)
   if (auth.state === 'unauthenticated') return jsonNoStore({ error: 'Sign in required.' }, 401)
 
+  const trial = trialFor(auth.ctx.user)
   return handleMerchantDocExtractRequest(req, {
     supabase: auth.ctx.supabase,
     userId: auth.ctx.user.id,
     shopOrgIds: new Set(auth.ctx.shopWorkspaces.map((w) => w.organization_id)),
     reservationStore: createSupabaseReservationStore(auth.ctx.supabase),
     docJobStore: createSupabaseDocJobStore(auth.ctx.supabase),
-    // Server manifest stays null unless operator explicitly provisions a single-page manifest in future live trials.
-    manifest: null,
+    environment: 'production',
+    operatorActivated: Boolean(trial),
+    slot: trial ?? undefined,
   })
 }

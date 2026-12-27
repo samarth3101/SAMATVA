@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { getAuthContext, getShopWorkspaceData } from '../../lib/dal'
-import { isSarvamEnabled } from '../../lib/config'
+import { trialFor } from '../../lib/provider-scope'
 import { ConnectedShell } from '../components/connected-shell'
 import { MerchantDashboard } from '../components/merchant-dashboard'
 import { ServiceUnavailable } from '../components/service-unavailable'
@@ -75,7 +75,7 @@ export default async function MerchantPage({
       preferenceVersion={auth.ctx.profile.preference_version}
       initialTab={parsedTab}
       initialFocus={initialFocus}
-      providerMode={isSarvamEnabled() ? 'live' : 'simulated'}
+      providerMode={Boolean(trialFor(auth.ctx.user)) ? 'live' : 'simulated'}
       workspaces={auth.ctx.workspaces}
       initialData={data}
     />

@@ -102,11 +102,13 @@ A customer can say *“कांदे घरी आहेत”* (“I have oni
 | Integration | What it does in SAMATVA |
 | --- | --- |
 | [Saaras v4](lib/sarvam.ts) | Transcribes spoken requests, including speech that mixes languages. |
-| [Sarvam 105B](lib/sarvam.ts) | Proposes grocery items and quantities. [Catalogue rules](lib/dynamic-catalog-assist.ts) check pack sizes and ask about ambiguous requests. |
+| [Sarvam 105B](lib/sarvam.ts) | Proposes catalogue items and quantities. [Catalogue rules](lib/dynamic-catalog-assist.ts) check pack sizes and ask about ambiguous requests. |
 | [Bulbul v3](lib/sarvam.ts) | Reads the reviewed basket back in Marathi, Hindi or English. |
 | [Document AI Extract](lib/document.ts) | Reads printed order and invoice lines into an editable draft. The merchant confirms what arrived. |
+| [Mayura translation](lib/language-trial.ts) | Translates short messages while preserving the original text and checking commercial terms. |
+| [Transliteration](lib/language-trial.ts) | Converts short search terms between Latin and Devanagari scripts. |
 
-The local walkthroughs use synthetic data and simulated AI. Earlier live checks used small samples. [Translation and transliteration](lib/sarvam-extensibility.ts) are simulated. Noisy shops, handwriting and phone cameras still need field testing.
+The public demo and local walkthroughs use synthetic data and simulated AI. A [private hosted test](docs/sarvam-verification.md) exercised all six capabilities with seven one-time submissions. Noisy shops, handwriting and phone cameras still need field testing.
 
 ## Run locally
 
@@ -186,7 +188,7 @@ Both runners start temporary databases and apps on dedicated ports and shut them
 
 </details>
 
-**Release scope** · [v0.6.0](https://github.com/samarth3101/SAMATVA/tree/v0.6.0) runs locally with synthetic accounts and prices. Live Sarvam APIs remain disabled in offline verification (`SAMATVA_DISABLE_SARVAM=1`); prior live checks used small synthetic samples only. Payments, courier dispatch, external notifications, physical-device camera/mic testing and hosted production deployment remain future work.
+**Release scope** · [v0.6.0](https://github.com/samarth3101/SAMATVA/tree/v0.6.0) runs locally with synthetic accounts and prices. The hosted evaluator demo uses the current main branch. Offline verification keeps `SAMATVA_DISABLE_SARVAM=1`. Payments, courier dispatch, external notifications and physical-device camera and microphone tests remain future work.
 
 [Architecture](docs/architecture.md) · [Catalogue rules](docs/phase-5-catalogue-integrity.md) · [Design system](docs/design-system.md) · [Operations](docs/phase-3-runbook.md) · [Roadmap](docs/plan.md)
 

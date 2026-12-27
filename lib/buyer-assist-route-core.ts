@@ -7,6 +7,7 @@ import { MAX_ENQUIRY_QTY, MAX_CHECKOUT_LINES } from './checkout-limits.ts'
 import { isSarvamDisabled, isSarvamEnabled } from './config.ts'
 import { validateAudioBuffer, MAX_AUDIO_BYTES, MAX_AUDIO_DURATION_SECONDS } from './audio-guard.ts'
 import {
+  defaultFetchTransport,
   executeGovernedTrialCall,
   sha256Hex,
   type ProviderTransport,
@@ -26,6 +27,7 @@ import {
   buildSpeakRequest,
   buildTranscribeRequest,
   validateDynamicInterpretResponse,
+  type DynamicInterpretOutput,
 } from './sarvam.ts'
 import { simulateInterpret } from './simulated-sarvam.ts'
 import { ITEM_PATTERNS, GENERIC_TEA_RE } from './buyer-assist-guard.ts'
@@ -67,6 +69,7 @@ export type BuyerAssistDeps = {
   catalog: CatalogVariantDTO[]
   reservationStore: ReservationStore | null
   manifest?: TrialManifest | null
+  slot?: (code: 'A' | 'B1' | 'B2') => TrialManifest
   transport?: ProviderTransport
   operatorActivated?: boolean
   apiKey?: string | null
@@ -144,18 +147,26 @@ function buildGuidance(
   return parts.join(' ')
 }
 
-function defaultThrowingTransport(): ProviderTransport {
-  return async (r) => {
-    if (isSarvamDisabled()) throw new Error('KILL_SWITCH_ACTIVE')
-    if (!r.url.startsWith('https://api.sarvam.ai/')) throw new Error('INVALID_HOST')
-    return fetch(r.url, {
-      method: r.method,
-      headers: r.headers,
-      body: r.body,
-      redirect: 'error',
-      signal: AbortSignal.timeout(r.timeoutMs),
-      cache: 'no-store',
-    })
+// Validate both fresh and saved proposals against the current catalogue.
+// A valid SKU alone does not prove the buyer asked for that product or quantity.
+function reviewProposal(
+  proposal: DynamicInterpretOutput, text: string, lang: Lang, catalog: CatalogVariantDTO[], excluded: number[],
+): DynamicInterpretOutput {
+  const dynamic = matchDynamicCatalogItems(text, catalog, excluded)
+  const grocery = simulateInterpret(text, null, excluded.filter(s => s < 10), lang)
+  const exclusions = new Set([...excluded, ...dynamic.excludedDynamicSkus, ...grocery.excludedSkus])
+  const matches = new Map([...grocery.draft.items, ...dynamic.items].map(item => [item.sku, item.qty]))
+  const seen = new Set<number>()
+  const items = proposal.items.filter(({ sku, qty, evidence }) => {
+    if (seen.has(sku) || exclusions.has(sku) || matches.get(sku) !== qty ||
+        !catalog.some(v => v.sku === sku) || !evidence.trim() ||
+        !text.toLowerCase().includes(evidence.toLowerCase())) return false
+    seen.add(sku)
+    return true
+  })
+  return {
+    language: lang, items, exclusions: [...exclusions],
+    question: buildGuidance(lang, items, dynamic.clarifications, [], catalog),
   }
 }
 
@@ -169,7 +180,7 @@ export async function handleBuyerAssistRequest(req: Request, deps: BuyerAssistDe
   const operatorActivated = deps.operatorActivated ?? (process.env.SAMATVA_TRIAL_ACTIVATED === '1' && isSarvamEnabled())
   const apiKey = deps.apiKey !== undefined ? deps.apiKey : process.env.SARVAM_API_KEY?.trim() ?? null
   const environment = deps.environment ?? 'local'
-  const transport = deps.transport ?? defaultThrowingTransport()
+  const transport = deps.transport ?? defaultFetchTransport()
   const slotA = getSlotPlan('A')!
   const slotB1 = getSlotPlan('B1')!
   const slotB2 = getSlotPlan('B2')!
@@ -243,7 +254,7 @@ export async function handleBuyerAssistRequest(req: Request, deps: BuyerAssistDe
       }
 
       const governed = await executeGovernedTrialCall<{ transcript: string }>({
-        manifest: deps.manifest ?? null,
+        manifest: deps.slot?.('A') ?? deps.manifest ?? null,
         environment,
         operatorActivated,
         apiKey,
@@ -352,7 +363,7 @@ export async function handleBuyerAssistRequest(req: Request, deps: BuyerAssistDe
 
       const opKey = operationKey ?? `tts-${deps.userId.slice(0, 8)}-${sha256Hex(text).slice(0, 12)}`
       const governed = await executeGovernedTrialCall<{ audio: string }>({
-        manifest: deps.manifest ?? null,
+        manifest: deps.slot?.('B2') ?? deps.manifest ?? null,
         environment,
         operatorActivated,
         apiKey,
@@ -426,13 +437,8 @@ export async function handleBuyerAssistRequest(req: Request, deps: BuyerAssistDe
       const built = buildInterpretDynamicRequest(apiKey, text, accessibleCatalog, targetLang)
       const estTokens = estimateTokensUpperBound(built.serializedSystemAndUser)
       const opKey = operationKey ?? `int-${deps.userId.slice(0, 8)}-${sha256Hex(text).slice(0, 12)}`
-      const governed = await executeGovernedTrialCall<{
-        language: Lang
-        question: string
-        items: Array<{ sku: number; qty: number; evidence: string }>
-        exclusions: number[]
-      }>({
-        manifest: deps.manifest ?? null,
+      const governed = await executeGovernedTrialCall<DynamicInterpretOutput>({
+        manifest: deps.slot?.('B1') ?? deps.manifest ?? null,
         environment,
         operatorActivated,
         apiKey,
@@ -460,7 +466,8 @@ export async function handleBuyerAssistRequest(req: Request, deps: BuyerAssistDe
           const rawJson = JSON.parse(choice.message.content)
           const checked = validateDynamicInterpretResponse(rawJson, built.allowedSkus)
           if (!checked.ok) throw new Error(checked.code)
-          return { data: checked.data, safeResultJson: checked.data as unknown as Record<string, unknown> }
+          const reviewed = reviewProposal(checked.data, text, targetLang, accessibleCatalog, excludedSkus)
+          return { data: reviewed, safeResultJson: reviewed }
         },
       })
 
@@ -483,22 +490,20 @@ export async function handleBuyerAssistRequest(req: Request, deps: BuyerAssistDe
         )
       }
 
-      const mergedExcluded = Array.from(new Set([...excludedSkus, ...governed.data.exclusions]))
-      const excludedSet = new Set(mergedExcluded)
-      const safeItems = governed.data.items
-        .filter((it) => !excludedSet.has(it.sku))
-        .map((it) => ({ sku: it.sku, qty: it.qty }))
+      const reviewed = governed.resultLabel === 'reused_result'
+        ? reviewProposal(governed.data, text, targetLang, accessibleCatalog, excludedSkus)
+        : governed.data
       return jsonNoStore({
         draft: {
-          language: governed.data.language,
-          items: safeItems,
-          question: governed.data.question,
+          language: reviewed.language,
+          items: reviewed.items.map(({ sku, qty }) => ({ sku, qty })),
+          question: reviewed.question,
         },
-        evidence: governed.data.items,
-        excludedSkus: mergedExcluded,
+        evidence: reviewed.items,
+        excludedSkus: reviewed.exclusions,
         unsupportedItems: [],
         ambiguousSkus: [],
-        supported: true,
+        supported: reviewed.items.length > 0,
         providerMode: governed.resultLabel === 'reused_result' ? 'simulated' : 'live',
         providerProvenance: governed.resultLabel,
         reservationId: governed.reservationId,

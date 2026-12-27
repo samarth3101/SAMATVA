@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 import { getAuthContext, getBuyerCatalog, getBuyerOrders } from '../../lib/dal'
-import { isSarvamEnabled } from '../../lib/config'
+import { trialFor } from '../../lib/provider-scope'
 import { BuyerDashboard } from '../components/buyer-dashboard'
 import { ServiceUnavailable } from '../components/service-unavailable'
 
@@ -28,7 +28,7 @@ export default async function ConnectedMarketPage({
       preferredLanguage={auth.ctx.profile.preferred_language}
       preferenceVersion={auth.ctx.profile.preference_version}
       emailVerified={Boolean(auth.ctx.user.email_confirmed_at)}
-      providerMode={isSarvamEnabled() ? 'live' : 'simulated'}
+      providerMode={Boolean(trialFor(auth.ctx.user)) ? 'live' : 'simulated'}
       workspaces={auth.ctx.workspaces}
       initialVariants={variants}
       initialOffers={offers}

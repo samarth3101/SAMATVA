@@ -1,5 +1,6 @@
 import { getAuthContext } from '../../../../lib/dal'
-import { isSarvamDisabled, isSarvamEnabled } from '../../../../lib/config'
+import { isSarvamDisabled } from '../../../../lib/config'
+import { trialFor } from '../../../../lib/provider-scope'
 import { jsonNoStore } from '../../../../lib/http'
 import { buildDryRunReport, DISABLED_TRIAL_MANIFEST } from '../../../../lib/provider-manifest'
 import { getProviderServerProof } from '../../../../lib/provider-store'
@@ -19,12 +20,13 @@ export async function GET() {
   if (auth.state === 'unauthenticated') return jsonNoStore({ error: 'Sign in required.' }, 401)
 
   const disabled = isSarvamDisabled()
-  const enabled = isSarvamEnabled()
+  const trial = trialFor(auth.ctx.user)
+  const enabled = Boolean(trial)
   const preventedCalls: Array<{ path: string; reason: string }> = []
   if (disabled) {
     preventedCalls.push({ path: 'ALL_SLOTS', reason: 'SAMATVA_DISABLE_SARVAM=1 kill switch active' })
   } else if (!enabled) {
-    preventedCalls.push({ path: 'ALL_SLOTS', reason: 'Explicit operator activation and manifest ID absent' })
+    preventedCalls.push({ path: 'ALL_SLOTS', reason: 'No live trial assigned to this account' })
   }
 
   let ledgerSummary: Record<string, unknown> | null = null
@@ -60,7 +62,11 @@ export async function GET() {
     runtimeKillSwitch: disabled,
     liveCallsEnabled: enabled,
     dryRun: buildDryRunReport(preventedCalls, observedDispatches),
-    manifest: DISABLED_TRIAL_MANIFEST,
+    manifest: trial ? {
+      ...DISABLED_TRIAL_MANIFEST, authorized: true,
+      note: 'One attempt per slot. Check the ledger for used slots.',
+      slots: DISABLED_TRIAL_MANIFEST.slots.map(s => trial(s.slotCode)),
+    } : DISABLED_TRIAL_MANIFEST,
     ledgerSummary,
     operatorSummary,
   })

@@ -123,7 +123,7 @@ export const PHASE7_SLOT_PLANS: readonly SlotPlanSpec[] = [
     trialId: 'plan-slot-d1-translate',
     slotCode: 'D1',
     stage: 'translate',
-    model: 'mayura-translate-planned',
+    model: 'mayura:v1',
     unitLabel: 'characters',
     maxInputUnits: 100,
     maxOutputUnits: 0,
@@ -134,14 +134,14 @@ export const PHASE7_SLOT_PLANS: readonly SlotPlanSpec[] = [
     deadlineSeconds: 20,
     estimatedMicroInr: 200_000, // 100 × ₹2 / 1000 = ₹0.200
     reserveMicroInr: 500_000, // ₹0.50
-    rateDescription: '100 chars × ₹2 / 1,000 (planned)',
+    rateDescription: '100 chars × ₹2 / 1,000',
     recommendedFirst: false,
   },
   {
     trialId: 'plan-slot-d2-translit',
     slotCode: 'D2',
     stage: 'transliterate',
-    model: 'transliterate-planned',
+    model: 'transliterate',
     unitLabel: 'characters',
     maxInputUnits: 100,
     maxOutputUnits: 0,
@@ -152,7 +152,7 @@ export const PHASE7_SLOT_PLANS: readonly SlotPlanSpec[] = [
     deadlineSeconds: 20,
     estimatedMicroInr: 200_000, // 100 × ₹2 / 1000 = ₹0.200
     reserveMicroInr: 500_000, // ₹0.50
-    rateDescription: '100 chars × ₹2 / 1,000 (planned)',
+    rateDescription: '100 chars × ₹2 / 1,000',
     recommendedFirst: false,
   },
 ] as const

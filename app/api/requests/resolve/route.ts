@@ -5,7 +5,8 @@ import {
   getProcurementBundle,
   getUnifiedActivity,
 } from '../../../../lib/dal'
-import { isSarvamDisabled, isSarvamEnabled } from '../../../../lib/config'
+import { isSarvamDisabled } from '../../../../lib/config'
+import { trialFor } from '../../../../lib/provider-scope'
 import { sha256Hex } from '../../../../lib/provider-executor'
 import { formatMicroInr, getSlotPlan } from '../../../../lib/provider-manifest'
 import { guardMutationRequest, HttpError, jsonNoStore, readJsonBody } from '../../../../lib/http'
@@ -383,7 +384,7 @@ export async function POST(req: Request) {
     }
 
     const disabled = isSarvamDisabled()
-    const liveActivated = isSarvamEnabled()
+    const liveActivated = Boolean(trialFor(auth.ctx.user))
     const slotB1 = getSlotPlan('B1')
     const unresolvedForOptionalAssist =
       draft.intent === 'commerce_request' && (draft.lines.length === 0 || draft.questions.length > 0)

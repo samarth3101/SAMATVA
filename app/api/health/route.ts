@@ -1,5 +1,6 @@
-import { getSupabasePublicConfig, isSarvamDisabled, isSarvamEnabled } from '../../../lib/config'
+import { getSupabasePublicConfig, isSarvamDisabled } from '../../../lib/config'
 import { jsonNoStore } from '../../../lib/http'
+import { activeScope } from '../../../lib/provider-scope'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -30,7 +31,7 @@ export async function GET() {
       supabaseReachable,
       authStatus,
       sarvamDisabled: isSarvamDisabled(),
-      sarvamLiveEnabled: isSarvamEnabled(),
+      sarvamLiveEnabled: Boolean(activeScope()),
       timestamp: new Date().toISOString(),
     },
     cfg ? (supabaseReachable ? 200 : 503) : 200,

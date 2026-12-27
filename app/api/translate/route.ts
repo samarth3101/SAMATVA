@@ -1,3 +1,6 @@
+import { runLanguageTrial } from '../../../lib/language-trial'
+import { trialFor } from '../../../lib/provider-scope'
+import { createSupabaseReservationStore } from '../../../lib/provider-store'
 import { z } from 'zod'
 import { getAuthContext } from '../../../lib/dal'
 import { guardMutationRequest, HttpError, jsonNoStore, readJsonBody } from '../../../lib/http'
@@ -15,13 +18,14 @@ const reqSchema = z.discriminatedUnion('mode', [
   }),
   z.object({
     mode: z.literal('transliterate'),
+    language: z.enum(['mr-IN', 'hi-IN']).default('mr-IN'),
     query: z.string().trim().min(1).max(120),
     targetScript: z.enum(['Devanagari', 'Latin']).optional().default('Devanagari'),
   }),
 ])
 
 export async function POST(req: Request) {
-  const blocked = guardMutationRequest(req, 'translate:mock', 40, 60)
+  const blocked = guardMutationRequest(req, 'translate', 40, 60)
   if (blocked) return blocked
 
   const auth = await getAuthContext()
@@ -33,6 +37,15 @@ export async function POST(req: Request) {
     const parsed = reqSchema.safeParse(body)
     if (!parsed.success) {
       return jsonNoStore({ error: 'Invalid translation or transliteration request.' }, 400)
+    }
+    const trial = trialFor(auth.ctx.user)
+    if (trial) {
+      return await runLanguageTrial(parsed.data, {
+        manifest: trial(parsed.data.mode === 'translate' ? 'D1' : 'D2'),
+        userId: auth.ctx.user.id, workspaceOrgId: auth.ctx.profile.last_workspace_id,
+        actingMode: auth.ctx.profile.last_acting_mode ?? 'personal',
+        store: createSupabaseReservationStore(auth.ctx.supabase),
+      })
     }
     if (parsed.data.mode === 'translate') {
       const result = await translateMessage(
