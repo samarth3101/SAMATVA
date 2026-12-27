@@ -1691,8 +1691,8 @@ dialog::backdrop {
 .sam-response[data-thinking] .sam-thinking { padding-top: 24px; }
 .sam-response[data-thinking]:not(:has(.sam-turn)) { align-content: center; }
 .sam-response:has(.sam-turn) .sam-thinking {
-  justify-items: start;
   display: flex;
+  align-items: center;
   gap: 12px;
   font-size: 14px;
   padding-top: 0;
@@ -1730,7 +1730,7 @@ dialog::backdrop {
   .sam-droplet { animation: sam-ripple 6s ease-in-out infinite alternate; }
   .sam-droplet::before { animation: sam-reflection 5s ease-in-out infinite alternate; }
   [data-speaking=true] .sam-droplet::after { animation: sam-voice 1.5s ease-in-out infinite alternate; }
-  .sam-thinking > span:last-child { animation: sam-intro 260ms 120ms ease-out backwards; }
+  .sam-thinking > span:last-child { animation: sam-thinking-fade 260ms 120ms ease-out backwards; }
   .sam-thinking .sam-droplet { animation: sam-flow 2.4s ease-in-out infinite; }
   .sam-thinking .sam-droplet::before { animation: sam-reflection 1.3s ease-in-out infinite alternate; }
   .sam-thinking .sam-droplet::after { animation: sam-voice 1.2s ease-in-out infinite alternate; }
@@ -1754,6 +1754,7 @@ dialog::backdrop {
 }
 @keyframes sam-reflection { to { rotate: -6deg; opacity: .84; } }
 @keyframes sam-voice { to { transform: translate(-2%, -3%) rotate(-17deg); } }
+@keyframes sam-thinking-fade { from { opacity: 0; } }
 @keyframes sam-intro { from { opacity: 0; translate: 0 8px; } }
 @keyframes sam-bubble {
   from { opacity: 0; clip-path: inset(0 calc(50% - 30px) round 40px); }
