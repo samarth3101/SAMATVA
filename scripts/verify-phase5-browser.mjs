@@ -7,7 +7,7 @@ import { chromium } from 'playwright-core'
 
 const BASE_URL = process.env.SAMATVA_BASE_URL || 'http://127.0.0.1:3527'
 const SEED_PW = process.env.SAMATVA_SEED_PASSWORD || 'SamatvaLocal#2026'
-const SHOT_DIR = path.resolve('docs/screenshots')
+const SHOT_DIR = path.resolve('docs/screenshots/phase-5')
 mkdirSync(SHOT_DIR, { recursive: true })
 
 function findChromium() {
@@ -97,7 +97,7 @@ try {
   // 430px Explore check + Roman alias transliteration ("vahi" -> "वही")
   await mob.setViewportSize({ width: 430, height: 932 })
   await mob.goto(`${BASE_URL}/explore`, { waitUntil: 'networkidle' })
-  await mob.fill('input[placeholder*="notebooks"]', 'vahi')
+  await mob.getByRole('searchbox').fill('vahi')
   await mob.click('button:has-text("Find")')
   await mob.waitForTimeout(500)
   await checkNoOverflow(mob, 'explore-430')

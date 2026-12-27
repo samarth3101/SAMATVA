@@ -61,7 +61,7 @@ export function PersonalizedHome({
 
   const businessHref = activeOrg
     ? businessDesk(activeOrg, actingMode)
-    : workspaces.length ? businessDesk(workspaces[0]) : '/onboarding'
+    : workspaces.length ? businessDesk(workspaces[0]) : '/account#workspaces'
 
   const contextCard = topTask && (
     <section
@@ -148,94 +148,53 @@ export function PersonalizedHome({
               initialDraft={initialDraft}
               initialServerRevision={initialServerRevision}
               initialShopOptionsBySku={initialShopOptionsBySku}
-              showExamples={!topTask}
             />
           </div>
         </DuskHero>
 
-        <nav className="sam-action-grid" aria-label="Quick destinations">
+        <nav className="sam-action-grid sam-home-actions" lang={lang} aria-label={t(lang, 'home_destinations')}>
           <PastelActionCard
             href="/explore"
             tone="indigo"
             art="bag"
-            title={lang === 'mr-IN' ? 'वस्तू खरेदी' : lang === 'hi-IN' ? 'सामान खरीदें' : 'Buy goods'}
-            subtitle={lang === 'mr-IN' ? 'स्थानिक साठा तपासा' : lang === 'hi-IN' ? 'स्थानीय स्टॉक देखें' : 'Check local availability'}
+            title={t(lang, 'home_buy')}
+            subtitle={t(lang, 'home_buy_hint')}
           />
           <PastelActionCard
             href="/explore?tab=services"
             tone="clay"
             art="tool"
-            title={lang === 'mr-IN' ? 'सेवा शोधा' : lang === 'hi-IN' ? 'सेवा खोजें' : 'Find services'}
-            subtitle={lang === 'mr-IN' ? 'दर आणि वेळ विचारा' : lang === 'hi-IN' ? 'कीमत और समय पूछें' : 'Request a price and time'}
+            title={t(lang, 'btn_find_service')}
+            subtitle={t(lang, 'home_service_hint')}
+          />
+          <PastelActionCard
+            href="/onboarding"
+            tone="leaf"
+            art="shop"
+            title={t(lang, 'home_start')}
+            subtitle={t(lang, 'home_start_hint')}
           />
           <PastelActionCard
             href={businessHref}
-            tone="leaf"
-            art="shop"
-            title={t(lang, 'btn_run_business')}
-            subtitle={workspaces.length > 0 ? 'Open your workspace' : 'Set up your workspace'}
+            tone="sky"
+            art="manage"
+            title={t(lang, 'home_manage')}
+            subtitle={t(lang, workspaces.length ? 'home_manage_hint' : 'home_access_hint')}
           />
-          {!isBusinessMode && (
-            <>
-              <PastelActionCard
-                href="/explore?tab=businesses"
-                tone="sky"
-                art="discover"
-                title={
-                  lang === 'mr-IN'
-                    ? 'व्यवसाय शोधा'
-                    : lang === 'hi-IN'
-                      ? 'व्यापार खोजें'
-                      : 'Discover businesses'
-                }
-                subtitle={
-                  lang === 'mr-IN'
-                    ? 'आसपासची दुकाने आणि सेवा पहा'
-                    : lang === 'hi-IN'
-                      ? 'आसपास की दुकानें और सेवाएँ देखें'
-                      : 'Explore nearby shops and service providers'
-                }
-              />
-              <PastelActionCard
-                href="/procurement"
-                tone="blush"
-                art="requests"
-                title={
-                  lang === 'mr-IN'
-                    ? 'माझ्या विनंत्या'
-                    : lang === 'hi-IN'
-                      ? 'मेरे अनुरोध'
-                      : 'My requests'
-                }
-                subtitle={
-                  lang === 'mr-IN'
-                    ? 'चौकशी आणि ऑफर्स पहा'
-                    : lang === 'hi-IN'
-                      ? 'पूछताछ और ऑफ़र देखें'
-                      : 'Review enquiries and offers'
-                }
-              />
-              <PastelActionCard
-                href="/activity"
-                tone="lavender"
-                art="track"
-                title={
-                  lang === 'mr-IN'
-                    ? 'ऑर्डर ट्रॅक करा'
-                    : lang === 'hi-IN'
-                      ? 'ऑर्डर ट्रैक करें'
-                      : 'Track orders'
-                }
-                subtitle={
-                  lang === 'mr-IN'
-                    ? 'ऑर्डर आणि प्रलंबित कामे पहा'
-                    : lang === 'hi-IN'
-                      ? 'ऑर्डर और बाकी काम देखें'
-                      : 'Follow orders and pending actions'
-                }
-              />
-            </>
-          )}
+          <PastelActionCard
+            href="/procurement"
+            tone="blush"
+            art="van"
+            title={t(lang, 'home_supply')}
+            subtitle={t(lang, 'home_supply_hint')}
+          />
+          <PastelActionCard
+            href="/explore?tab=businesses"
+            tone="lavender"
+            art="growth"
+            title={t(lang, 'home_grow')}
+            subtitle={t(lang, 'home_grow_hint')}
+          />
         </nav>
 
         {isBusinessMode && (

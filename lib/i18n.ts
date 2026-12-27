@@ -31,12 +31,26 @@ export type I18nKey =
   | 'buying'
   | 'services_mode'
   | 'home_prompt'
+  | 'home_request'
   | 'composer_placeholder'
   | 'btn_review'
   | 'btn_speak'
   | 'btn_photo'
   | 'btn_explore'
   | 'btn_find_service'
+  | 'home_destinations'
+  | 'home_buy'
+  | 'home_buy_hint'
+  | 'home_service_hint'
+  | 'home_start'
+  | 'home_start_hint'
+  | 'home_manage'
+  | 'home_manage_hint'
+  | 'home_access_hint'
+  | 'home_supply'
+  | 'home_supply_hint'
+  | 'home_grow'
+  | 'home_grow_hint'
   | 'btn_run_business'
   | 'continue_heading'
   | 'see_activity'
@@ -101,12 +115,26 @@ const STRINGS: Record<UiLang, Record<I18nKey, string>> = {
     buying: 'Buying',
     services_mode: 'Services',
     home_prompt: 'What do you need today?',
+    home_request: 'Ask, upload or type',
     composer_placeholder: 'Ask for goods, services or help with a task',
     btn_review: 'Review',
     btn_speak: 'Speak',
     btn_photo: 'Photo',
     btn_explore: 'Browse products',
-    btn_find_service: 'Find a service',
+    btn_find_service: 'Find services',
+    home_destinations: 'Quick destinations',
+    home_buy: 'Buy products',
+    home_buy_hint: 'Shop from local businesses',
+    home_service_hint: 'Find professionals and request quotes',
+    home_start: 'Start a business',
+    home_start_hint: 'Set up your business profile',
+    home_manage: 'Manage business',
+    home_manage_hint: 'Manage orders, stock and services',
+    home_access_hint: 'Check your workspace access',
+    home_supply: 'Source & supply',
+    home_supply_hint: 'Review requests and wholesale quotes',
+    home_grow: 'Grow business',
+    home_grow_hint: 'Find local business partners',
     btn_run_business: 'My business',
     continue_heading: 'Continue',
     see_activity: 'All activity',
@@ -170,12 +198,26 @@ const STRINGS: Record<UiLang, Record<I18nKey, string>> = {
     buying: 'खरीद',
     services_mode: 'सेवाएँ',
     home_prompt: 'आपको क्या चाहिए?',
+    home_request: 'पूछें, अपलोड करें या लिखें',
     composer_placeholder: 'जैसे “शनिवार को ३० कॉपियाँ”',
     btn_review: 'देखें',
     btn_speak: 'बोलें',
     btn_photo: 'फ़ोटो',
     btn_explore: 'सामान देखें',
     btn_find_service: 'सेवा खोजें',
+    home_destinations: 'मुख्य विकल्प',
+    home_buy: 'सामान खरीदें',
+    home_buy_hint: 'आसपास की दुकानों से खरीदें',
+    home_service_hint: 'सेवा देने वालों से दर पूछें',
+    home_start: 'व्यवसाय शुरू करें',
+    home_start_hint: 'अपने व्यवसाय की प्रोफ़ाइल बनाएँ',
+    home_manage: 'व्यवसाय सँभालें',
+    home_manage_hint: 'ऑर्डर, स्टॉक और सेवाएँ सँभालें',
+    home_access_hint: 'अपने कार्यक्षेत्र और अनुमतियाँ देखें',
+    home_supply: 'खरीद और आपूर्ति',
+    home_supply_hint: 'माँग और थोक दरें देखें',
+    home_grow: 'व्यवसाय बढ़ाएँ',
+    home_grow_hint: 'स्थानीय व्यावसायिक साझेदार खोजें',
     btn_run_business: 'व्यवसाय चलाएँ',
     continue_heading: 'आगे बढ़ाएँ',
     see_activity: 'सारी गतिविधि',
@@ -239,12 +281,26 @@ const STRINGS: Record<UiLang, Record<I18nKey, string>> = {
     buying: 'खरेदी',
     services_mode: 'सेवा',
     home_prompt: 'तुम्हाला काय हवे आहे?',
+    home_request: 'विचारा, अपलोड करा किंवा लिहा',
     composer_placeholder: 'उदा. “शनिवारी ३० वह्या”',
     btn_review: 'तपासा',
     btn_speak: 'बोला',
     btn_photo: 'फोटो',
     btn_explore: 'वस्तू पहा',
     btn_find_service: 'सेवा शोधा',
+    home_destinations: 'मुख्य पर्याय',
+    home_buy: 'वस्तू खरेदी',
+    home_buy_hint: 'जवळच्या दुकानांतून खरेदी करा',
+    home_service_hint: 'सेवा पुरवठादारांकडून दर मागवा',
+    home_start: 'व्यवसाय सुरू करा',
+    home_start_hint: 'व्यवसायाची प्रोफाइल तयार करा',
+    home_manage: 'व्यवसाय सांभाळा',
+    home_manage_hint: 'ऑर्डर, साठा आणि सेवा सांभाळा',
+    home_access_hint: 'तुमची कार्यक्षेत्रे आणि परवानग्या पहा',
+    home_supply: 'खरेदी व पुरवठा',
+    home_supply_hint: 'मागण्या आणि घाऊक दर पहा',
+    home_grow: 'व्यवसाय वाढवा',
+    home_grow_hint: 'स्थानिक व्यावसायिक भागीदार शोधा',
     btn_run_business: 'व्यवसाय चालवा',
     continue_heading: 'पुढे चालू ठेवा',
     see_activity: 'सर्व हालचाली',

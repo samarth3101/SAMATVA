@@ -9,6 +9,7 @@ import { ConnectedShell } from './connected-shell'
 import { DuskHero, PastelActionCard } from './design-primitives'
 
 export function ScanClient({
+  userId,
   displayName,
   workspaces,
   activeWorkspaceId,
@@ -17,6 +18,7 @@ export function ScanClient({
   preferenceVersion,
   hasShop,
 }: {
+  userId: string
   displayName: string
   workspaces: WorkspaceDTO[]
   activeWorkspaceId?: string
@@ -38,6 +40,7 @@ export function ScanClient({
   return (
     <>
       <ConnectedShell
+        userId={userId}
         active="scan"
         workspaces={workspaces}
         activeWorkspaceId={activeWorkspaceId}
@@ -47,33 +50,34 @@ export function ScanClient({
         displayName={displayName}
         onLanguageChange={setLang}
       />
-      <main className="p6-home-main" style={{ maxWidth: 1020 }}>
-        <DuskHero tone={hasShop ? 'retail' : 'personal'}>
-          <span className="sam-dusk-hero-meta">
-            {hasShop ? 'Private business documents' : 'Scan or type'}
-          </span>
-          <h1 data-lang={lang}>{t(lang, 'scan_title')}</h1>
-          <p style={{ margin: 0, color: 'rgb(255 255 255 / 88%)', fontSize: 16, maxWidth: '52ch' }}>
-            {t(lang, 'scan_subtitle')}
-          </p>
-        </DuskHero>
+      <main className="p6-home-main sam-split sam-scan">
+        <div className="sam-split-intro">
+          <DuskHero showArcs={false}>
+            <span className="sam-dusk-hero-meta">
+              {hasShop ? 'Private business documents' : 'Scan or type'}
+            </span>
+            <h1 data-lang={lang}>{t(lang, 'scan_title')}</h1>
+            <p>{t(lang, 'scan_subtitle')}</p>
+          </DuskHero>
+          {hasShop && shopOrgs.length > 1 && (
+            <select
+              className="sam-ws-trigger"
+              aria-label="Business workspace"
+              value={chosenOrgId}
+              onChange={(e) => setChosenOrgId(e.target.value)}
+            >
+              {shopOrgs.map((w) => (
+                <option key={w.organization_id} value={w.organization_id}>
+                  {w.name}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
 
         {hasShop ? (
-          <section className="sam-card" style={{ gap: 'var(--sam-space-4)', borderRadius: 24 }}>
-            {shopOrgs.length > 1 && (
-              <label className="sam-field" style={{ maxWidth: 360 }}>
-                Business workspace
-                <select value={chosenOrgId} onChange={(e) => setChosenOrgId(e.target.value)}>
-                  {shopOrgs.map((w) => (
-                    <option key={w.organization_id} value={w.organization_id}>
-                      {w.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-
-            <div className="sam-action-grid">
+          <section className="sam-card sam-scan-business">
+            <div className="sam-scan-actions">
               <PastelActionCard
                 href={`/merchant?org=${encodeURIComponent(chosenOrgId)}&tab=1&sheet=order`}
                 tone="indigo"
@@ -106,13 +110,11 @@ export function ScanClient({
             </div>
           </section>
         ) : (
-          <section className="sam-card" style={{ gap: 'var(--sam-space-3)', borderRadius: 24 }}>
+          <section className="sam-card sam-scan-personal">
             <strong style={{ color: 'var(--sam-ink)', fontSize: 18 }}>
               Personal shopping lists
             </strong>
-            <p style={{ margin: 0, fontSize: 14.5, color: 'var(--sam-ink-secondary)' }}>
-              {t(lang, 'scan_personal_note')}
-            </p>
+            <p>{t(lang, 'scan_personal_note')}</p>
             <div className="p6-route-links">
               <Link href="/home" className="p6-primary-btn">
                 Type your request <ArrowRight size={15} aria-hidden="true" />

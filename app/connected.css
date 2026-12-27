@@ -1,25 +1,5 @@
 /* Connected SAMATVA styles — strictly extends existing Fraunces + DM Sans warm forest palette */
 
-.conn-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: var(--sam-mist);
-  color: var(--sam-indigo);
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.conn-pill.warn {
-  background: #fff2dc;
-  color: #75401a;
-}
-.conn-pill.err {
-  background: #fbe8e4;
-  color: #8f2d18;
-}
 .conn-link {
   color: var(--dark);
   font-weight: 700;
@@ -340,13 +320,6 @@
   padding-left: 10px;
 }
 
-.conn-bar {
-  height: auto;
-  min-height: 78px;
-  padding: 12px 0;
-  flex-wrap: wrap;
-}
-
 .assist-meta-row {
   display: flex;
   align-items: center;
@@ -379,9 +352,6 @@
 }
 
 @media (max-width: 780px) {
-  .conn-bar {
-    gap: 10px;
-  }
   .auth-card {
     padding: 22px 18px;
   }

@@ -314,6 +314,7 @@ export function ProcurementConsole({
   return (
     <>
       <ConnectedShell
+        userId={userId}
         active="procurement"
         workspaces={workspaces}
         activeWorkspaceId={activeWorkspaceId}

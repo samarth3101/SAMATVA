@@ -32,7 +32,8 @@ async function login(page, email, nextPath = '/home') {
   await page.goto(`${BASE_URL}/login?next=${encodeURIComponent(nextPath)}`, { waitUntil: 'networkidle' })
   assert.equal(await page.locator('a[href="/sample"], .sam-evaluator').count(), 0,
     'Regular sign-in must not expose a demo or shared evaluator account')
-  assert.equal(await page.locator('.sam-auth-header').evaluate(el => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)')
+  assert.equal(await page.locator('.sam-login > .sam-brand-link').getAttribute('href'), '/')
+  assert.equal(await page.locator('.sam-auth-header, .sam-auth-aside').count(), 0)
   await page.fill('#signin-email', email)
   await page.fill('#signin-password', SEED_PW)
   await Promise.all([
@@ -58,25 +59,135 @@ async function fresh() {
   return page
 }
 
+async function checkAskDock(page, trigger) {
+  const dialog = page.getByRole('dialog')
+  const bar = dialog.locator('.p6-composer-card')
+  const input = dialog.locator('#p6-ask-input')
+  await trigger.click()
+  await input.waitFor()
+  const start = await bar.boundingBox()
+  await input.fill('30 A5 notebooks and binding for 2 reports on Saturday')
+  await input.press('Shift+Enter')
+  assert.deepEqual(await bar.boundingBox(), start, 'Typing moved the Ask Sam bar')
+  const endpoint = '**/api/requests/resolve'
+  let release
+  const gate = new Promise(resolve => { release = resolve })
+  const preview = async route => {
+    await gate
+    // Use the real request resolver without storing a test draft.
+    await route.continue({ postData: JSON.stringify({ ...route.request().postDataJSON(), persist: false }) })
+  }
+  await page.route(endpoint, preview)
+  try {
+    await input.press('Enter')
+    await dialog.locator('.sam-thinking').waitFor()
+    await bar.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)))
+    const dock = await bar.boundingBox()
+    assert.ok(dock.y > start.y && Math.abs(dock.y + dock.height - page.viewportSize().height + 24) < 1)
+    release()
+    await dialog.locator('.p6-review-panel').waitFor()
+    assert.deepEqual(await bar.boundingBox(), dock, 'Response moved the docked bar')
+    assert.equal(await dialog.locator('.p6-review-panel').evaluate(el =>
+      getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)')
+    const firstReply = await dialog.locator('.sam-reply').innerText()
+    assert.ok(firstReply)
+    await dialog.locator('.sam-review-controls > summary').click()
+    assert.ok(await dialog.locator('.p6-correction-form').isVisible())
+    await input.fill('hello')
+    await input.press('Enter')
+    await dialog.locator('.sam-turn').waitFor()
+    await dialog.locator('.sam-thinking').waitFor({ state: 'hidden' })
+    assert.deepEqual(await dialog.locator('.sam-message').allTextContents(),
+      ['30 A5 notebooks and binding for 2 reports on Saturday', 'hello'])
+    assert.equal(await dialog.locator('.sam-turn .sam-reply').innerText(), firstReply)
+    assert.equal(await dialog.locator('.sam-turn button').count(), 0)
+    assert.equal(await dialog.locator('.sam-reply').count(), 2)
+    assert.deepEqual(await bar.boundingBox(), dock, 'Follow-up moved the docked bar')
+    await page.mouse.click(4, 4)
+    await page.keyboard.press('Escape')
+    assert.ok(await dialog.isVisible())
+    await dialog.getByRole('button', { name: /close request sheet/i }).click()
+    await dialog.waitFor({ state: 'hidden' })
+    await trigger.waitFor()
+    await page.locator('.sam-island-wrap').evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)))
+  } finally {
+    release()
+    await page.unroute(endpoint, preview)
+  }
+}
+
+// Exercise persistence against the real, isolated database as well as the
+// non-persisting layout checks. Keep other suites' seeded drafts untouched.
+async function checkChatHistory(otherAccount) {
+  const buyer = await fresh()
+  const ids = []
+  try {
+    await login(buyer, 'buyer1@samatva.local')
+    const ask = buyer.getByRole('button', { name: 'Ask Sam', exact: true })
+    const dialog = buyer.getByRole('dialog', { name: 'Ask Sam' })
+    const input = dialog.locator('#p6-ask-input')
+    const messages = ['30 A5 notebooks', 'Two reports for spiral binding']
+    await ask.click()
+    for (const message of messages) {
+      await input.fill(message)
+      const [response] = await Promise.all([
+        buyer.waitForResponse(r => r.url().endsWith('/api/requests/resolve') &&
+          r.request().postDataJSON()?.text === message),
+        input.press('Enter'),
+      ])
+      const { persistedId } = await response.json()
+      assert.ok(persistedId)
+      ids.push(persistedId)
+      await dialog.locator('.sam-thinking').waitFor({ state: 'hidden' })
+    }
+    const replies = await dialog.locator('.sam-reply').allTextContents()
+    assert.equal(replies.length, 2)
+    assert.ok(await buyer.evaluate(() => !JSON.stringify(localStorage).includes('30 A5 notebooks')))
+    await dialog.getByRole('button', { name: /close request sheet/i }).click()
+    await buyer.reload({ waitUntil: 'networkidle' })
+    const [history] = await Promise.all([
+      buyer.waitForResponse(r => r.url().includes('/api/requests/history?')),
+      ask.click(),
+    ])
+    assert.deepEqual((await history.json()).turns.map(turn => turn.id), ids)
+    await dialog.getByRole('button', { name: 'Continue chat' }).click()
+    await dialog.locator('.sam-turn').first().waitFor()
+    assert.deepEqual(await dialog.locator('.sam-message').allTextContents(), messages)
+    assert.deepEqual(await dialog.locator('.sam-reply').allTextContents(), replies)
+    assert.equal(await dialog.locator('.sam-turn button').count(), 0)
+    const otherHistory = await otherAccount.request.get(history.url())
+    assert.equal(otherHistory.status(), 200)
+    assert.deepEqual((await otherHistory.json()).turns, [])
+    console.log('PASS · Ask Sam restores sent messages and replies, scoped to their owner')
+  } finally {
+    for (const id of ids) {
+      const removed = await buyer.evaluate(async id =>
+        (await fetch('/api/requests/draft?id=' + encodeURIComponent(id), { method: 'DELETE' })).ok, id)
+      assert.ok(removed)
+    }
+    await buyer.close()
+  }
+}
+
 async function checkFocus(page, trigger, closeName) {
   const dialog = page.getByRole('dialog')
-  for (const dismiss of ['keyboard', 'button', 'backdrop']) {
-    await trigger.click()
-    await dialog.waitFor()
-    if (dismiss === 'keyboard') {
-      for (const key of ['Tab', 'Shift+Tab']) {
-        for (let i = 0; i < 14; i++) {
-          assert.ok(await dialog.evaluate(el => el.contains(document.activeElement)), key + ' escaped dialog')
-          await page.keyboard.press(key)
-        }
-      }
-      await page.keyboard.press('Escape')
-    } else if (dismiss === 'button') {
-      await dialog.getByRole('button', { name: closeName }).click()
-    } else await page.mouse.click(4, 4)
-    await dialog.waitFor({ state: 'hidden' })
-    await page.waitForFunction(el => el === document.activeElement, await trigger.elementHandle(), { timeout: 1800 })
+  await trigger.click()
+  await dialog.waitFor()
+  for (const key of ['Tab', 'Shift+Tab']) {
+    for (let i = 0; i < 14; i++) {
+      assert.ok(await dialog.evaluate(el => el.contains(document.activeElement)), key + ' escaped dialog')
+      await page.keyboard.press(key)
+    }
   }
+  const input = dialog.locator('#p6-ask-input')
+  await input.fill('Keep my request')
+  await page.keyboard.press('Escape')
+  await page.mouse.click(4, 4)
+  assert.ok(await dialog.isVisible())
+  assert.equal(await input.inputValue(), 'Keep my request')
+  await dialog.getByRole('button', { name: closeName }).click()
+  await dialog.waitFor({ state: 'hidden' })
+  await page.waitForFunction(el => el === document.activeElement, await trigger.elementHandle(), { timeout: 1800 })
 }
 
 try {
@@ -97,9 +208,21 @@ try {
       await ask.click()
       await page.getByRole('dialog').waitFor()
       assert.equal(await island.getAttribute('data-selected'), '2')
+      await page.getByRole('button', { name: 'Stop greeting' }).waitFor()
+      assert.ok(await page.locator('.ask-plane').evaluate(el =>
+        el.clientWidth === innerWidth && el.clientHeight === innerHeight))
+      assert.ok(await island.evaluate(el => !!el.closest('[inert]')))
+      assert.equal(await page.locator('.sam-orb > :not(.sam-droplet), .ask-plane details').count(), 0)
+      assert.deepEqual(await page.locator('.ask-plane a').allTextContents(), ['Activity'])
+      await page.locator('#p6-ask-input').fill('Test request')
+      const replay = page.getByRole('button', { name: 'Play greeting' })
+      await replay.click()
+      await page.getByRole('button', { name: 'Stop greeting' }).waitFor()
+      await page.locator('#p6-ask-input').fill('')
+      await page.getByRole('dialog').getByRole('link', { name: 'Activity' }).click()
+    } else {
+      await island.locator('a[href="' + path + '"]').click()
     }
-    const tab = island.locator('a[href="' + path + '"]')
-    await tab.click()
     await island.locator('a[href="' + path + '"][aria-current="page"]').waitFor()
     await page.getByRole('dialog').waitFor({ state: 'hidden' })
     assert.ok(await original.evaluate(el => el.isConnected && el === document.querySelector('.sam-island')),
@@ -113,6 +236,15 @@ try {
   assert.equal(await page.locator('.sam-dusk-hero-arcs').count(), 0)
   for (const [width, height] of [[1440,960],[1200,820],[1024,768],[402,874],[390,844],[320,740]]) {
     await page.setViewportSize({ width, height })
+    const cards = page.locator('.sam-action-grid a')
+    const grid = await cards.evaluateAll(nodes => nodes.map(node => {
+      const { x, y } = node.getBoundingClientRect()
+      return { x, y, art: node.querySelector('img')?.naturalWidth, fits: node.scrollWidth <= node.clientWidth }
+    }))
+    assert.equal(grid.length, 6)
+    assert.equal(new Set(grid.map(c => c.x)).size, 3)
+    assert.equal(new Set(grid.map(c => c.y)).size, 2)
+    assert.ok(grid.every(c => c.art && c.fits))
     const avatar = page.locator('.sam-header-avatar')
     assert.equal(await page.locator('.sam-app-bar button:visible').count(), 1)
     await avatar.click()
@@ -123,19 +255,38 @@ try {
     await page.keyboard.press('Escape')
     await panel.waitFor({ state: 'hidden' })
     assert.ok(await avatar.evaluate(el => document.activeElement === el))
+    // The island may still be sliding back into place after closing Ask Sam.
+    await page.locator('.sam-island-wrap').evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)))
     const box = await island.boundingBox()
     if (width === 1440 || width === 402) {
       assert.deepEqual(box, width === 1440
         ? { x:472, y:22, width:496, height:62 }
         : { x:20, y:790, width:362, height:64 })
+      await checkAskDock(page, ask)
       await checkFocus(page, island.getByRole('button', { name: 'Ask Sam' }), /close request sheet/i)
     }
     const tabs = await island.locator('.sam-tab').evaluateAll(els => els.map(el => el.getBoundingClientRect().toJSON()))
     assert.equal(tabs.length, 5)
     assert.ok(tabs.every(t => t.width >= 44 && t.height >= 44))
     assert.ok(Math.abs(tabs[2].x + tabs[2].width / 2 - width / 2) < 1)
-    assert.ok(await page.locator('.request-entry[data-resting=true] form').evaluate(el =>
-      el.clientHeight <= 64 && el.scrollWidth <= el.clientWidth + 1), 'Idle input should stay on one row at ' + width)
+    const input = page.locator('#p6-home-input')
+    const bar = page.locator('.sam-home-hero-composer form.p6-composer-card')
+    const hero = page.locator('.p6-home-main .sam-dusk-hero')
+    const heightOf = el => el.evaluate(node => node.offsetHeight)
+    const barHeight = await heightOf(bar)
+    const heroHeight = await heightOf(hero)
+    assert.ok(barHeight <= 64)
+    assert.equal(await input.getAttribute('placeholder'), 'Ask, upload or type')
+    await input.click()
+    for (const value of ['', '30 notebooks and binding for two reports on Saturday', '']) {
+      await input.fill(value)
+      assert.equal(await heightOf(bar), barHeight, 'Home input resized at ' + width)
+      assert.equal(await heightOf(hero), heroHeight, 'Home hero resized at ' + width)
+      assert.ok(await bar.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && !el.innerText.trim()))
+      assert.equal(await page.locator('.sam-home-hero-composer .p6-example-chips').count(), 0)
+      assert.ok(await bar.getByRole('button', { name: value ? 'Review' : 'Speak' }).isVisible())
+    }
+    await input.blur()
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   }
   console.log('PASS · Welcome page, six layout sizes and Ask focus')
@@ -150,17 +301,70 @@ try {
     title: el.querySelector('strong')?.textContent?.trim(),
   })))
   assert.deepEqual(homeActions, [
-    { href: '/explore', title: 'Buy goods' },
+    { href: '/explore', title: 'Buy products' },
     { href: '/explore?tab=services', title: 'Find services' },
-    { href: '/onboarding', title: 'My business' },
-    { href: '/explore?tab=businesses', title: 'Discover businesses' },
-    { href: '/procurement', title: 'My requests' },
-    { href: '/activity', title: 'Track orders' },
+    { href: '/onboarding', title: 'Start a business' },
+    { href: '/account#workspaces', title: 'Manage business' },
+    { href: '/procurement', title: 'Source & supply' },
+    { href: '/explore?tab=businesses', title: 'Grow business' },
   ])
   console.log('PASS · Personal Home renders exact 6-card 3x2 grid')
 
   // Directory map pins and listing links continue to work on Explore
   await page.goto(`${BASE_URL}/explore`, { waitUntil: 'networkidle' })
+  const directory = page.locator('.sam-map-list')
+  const stage = page.locator('.sam-map-stage')
+  const filters = page.locator('.sam-explore-filters')
+  assert.equal(await stage.locator('.sam-map-pin').count(), 3)
+  assert.equal(await page.locator('.sam-explore-top .sam-dusk-hero-meta, .sam-explore-top .sam-dusk-hero-arcs').count(), 0)
+  const directoryRows = directory.getByRole('link')
+  assert.ok(await directoryRows.count() > 3)
+  assert.equal(await filters.getByRole('tablist').count(), 0)
+  assert.equal(await page.locator('#explore-panel').count(), 0)
+  const categories = filters.getByRole('navigation', { name: 'Product categories' })
+  const shortcuts = categories.getByRole('link')
+  assert.deepEqual(await shortcuts.allTextContents(), [
+    'Grocery & pantry', 'Stationery & office', 'Construction materials', 'Restaurant procurement',
+  ])
+  for (const width of [1440, 1024, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    const positions = await shortcuts.evaluateAll(nodes => nodes.map(n => n.offsetTop))
+    assert.equal(new Set(positions).size, width < 600 ? 2 : 1)
+    const mapPosition = await stage.boundingBox()
+    assert.ok(await directory.evaluate(el => {
+      el.scrollTop = el.scrollHeight
+      return el.scrollTop > 0 && getComputedStyle(el).overflowY === 'auto'
+    }))
+    assert.deepEqual(await stage.boundingBox(), mapPosition)
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    const searchBar = await page.getByRole('search').boundingBox()
+    const hero = await page.locator('.sam-explore-top .sam-dusk-hero').boundingBox()
+    const mapCard = await page.locator('.sam-map-card').boundingBox()
+    assert.equal(searchBar.x, hero.x)
+    assert.equal(searchBar.width, hero.width)
+    if (width > 980) {
+      assert.equal(searchBar.y + searchBar.height, mapCard.y + mapCard.height)
+    } else {
+      assert.ok(searchBar.y >= mapCard.y + mapCard.height)
+    }
+    await directory.evaluate(el => { el.scrollTop = 0 })
+  }
+  const search = page.getByRole('searchbox')
+  assert.equal(await search.getAttribute('placeholder'), 'Ask in your language')
+  await search.fill('notebooks')
+  await page.locator('#explore-panel article').first().waitFor()
+  await search.fill('')
+  await categories.waitFor()
+  for (const slug of ['grocery', 'stationery', 'construction', 'restaurant']) {
+    await categories.locator(`a[href*="category=${slug}"]`).click()
+    const badges = page.locator('#explore-panel article .sam-badge')
+    await badges.first().waitFor()
+    assert.ok((await badges.allTextContents()).every(label => label === slug))
+    await filters.getByRole('link', { name: 'All categories' }).click()
+    await categories.waitFor()
+    assert.equal(await page.locator('#explore-panel').count(), 0)
+  }
+  console.log('PASS · Explore directory, search and four category destinations')
   const pin = page.locator('a[href*="#shop-"]').first()
   const hash = new URL(await pin.getAttribute('href'), BASE_URL).hash
   await pin.click()
@@ -179,7 +383,7 @@ try {
 
   const service = await fresh()
   await login(service, 'bindery@samatva.local')
-  await service.locator('.sam-action-grid a', { hasText: 'My business' }).click()
+  await service.locator('.sam-action-grid a', { hasText: 'Manage business' }).click()
   await service.locator('#services:focus').waitFor()
   assert.equal(new URL(service.url()).hash, '#services')
   assert.equal(new URL(service.url()).searchParams.get('mode'), 'service_provider')
@@ -202,6 +406,7 @@ try {
   assert.equal(await seller.locator('.sam-pack-compare').count(), 0)
   await sel.selectOption('10')
   await seller.locator('.count').filter({ hasText: /notebook/i }).waitFor()
+  await checkChatHistory(seller)
   assert.deepEqual(pageErrors, [])
   assert.deepEqual(external, [])
   console.log('PASS · Unrelated pack stays separate and notebook count renders without a page error')

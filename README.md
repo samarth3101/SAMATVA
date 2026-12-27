@@ -27,6 +27,14 @@ SAMATVA brings customers, shops, suppliers and service providers into one local 
   </picture>
 </p>
 
+## Ask Sam
+
+Open **Ask Sam** from the navigation bar and type a request. Your messages stay beside Sam’s replies. Open **Review your request** to check quantities and suppliers before you confirm. Earlier replies are read-only.
+
+Choose **Continue chat** to return to saved exchanges in the same browser profile, account and workspace role. The browser keeps a conversation identifier. The text is stored with your account’s request drafts. The chat displays previous exchanges without sending them as context for new requests.
+
+[Try the four-role walkthrough](docs/phase-7-demo-guide.md)
+
 ## Follow a request
 
 > **“३० वह्या हव्या आहेत.”** &nbsp; I need 30 notebooks.
@@ -111,7 +119,7 @@ node scripts/build-local.mjs
 node scripts/start-local-server.mjs
 ```
 
-Open [SAMATVA](http://127.0.0.1:3000/), choose **Experience** and sign in with a [local demo account](docs/phase-5-demo-guide.md#seeded-synthetic-accounts). Personal Home offers six actions covering goods, services, business setup, discovery, requests and orders. The [grocery basket](http://127.0.0.1:3000/market) remains available after sign-in.
+Open [SAMATVA](http://127.0.0.1:3000/), choose **Experience** and sign in with a [local demo account](docs/phase-5-demo-guide.md#seeded-synthetic-accounts). Personal Home offers six actions for buying products, finding services, starting, managing and growing a business, and sourcing supplies. The [grocery basket](http://127.0.0.1:3000/market) remains available after sign-in.
 
 If the connection settings change, rebuild before restarting. Next.js embeds the public URL and public key at build time. Never put a secret or service role key in a public variable.
 
@@ -155,7 +163,7 @@ git diff --check
 
 The [v0.6.0 verification record](docs/engineering-and-verification.md) covers migrations `0001–0016`, 72 passing unit tests, 16 independent catalogue checks, `verify-draft-recovery.mjs`, type checking, the secret scan, PG17 restore, the ₹2,400 Phase 4 demo, all Phase 6 Chromium suites and all seven Phase 5 and legacy regression suites.
 
-The Phase 7 runner checks the upgrade through migration `0019`, provider accounting, backup and restore, and the four-role browser journey. It requires Docker, `psql` and Chromium or Chrome. Set `CHROME_EXECUTABLE` if needed.
+The Phase 7 runner checks the upgrade through migration `0019`, provider accounting, backup and restore, chat history, microphone behavior and the four-role browser journey. It requires Docker, `psql` and Chromium or Chrome. Set `CHROME_EXECUTABLE` if needed.
 
 ```sh
 SAMATVA_DISABLE_SARVAM=1 env -u SARVAM_API_KEY node scripts/run-phase7-acceptance.mjs

@@ -47,6 +47,15 @@ export function SamatvaLogo({
   )
 }
 
+export function AuthScreen({ children }: { children: React.ReactNode }) {
+  return (
+    <main className="sam-login">
+      <SamatvaLogo href="/" />
+      {children}
+    </main>
+  )
+}
+
 /** Dusk hero container with optional clipped Pune panorama (desktop) and orbital arcs. */
 export function DuskHero({
   tone = 'personal',
@@ -96,7 +105,7 @@ export function DuskHero({
   )
 }
 
-/** Pastel illustrated action card matching approved Buy goods / Find services / My business. */
+/** Illustrated action card shared by Home, Explore and Scan. */
 export function PastelActionCard({
   href,
   tone,
@@ -106,9 +115,9 @@ export function PastelActionCard({
 }: {
   href: string
   tone: 'indigo' | 'clay' | 'leaf' | 'sky' | 'blush' | 'lavender'
-  art: 'bag' | 'tool' | 'shop' | 'discover' | 'requests' | 'track' | 'books' | 'bind' | 'van' | 'plant' | 'binders'
+  art: 'bag' | 'tool' | 'shop' | 'manage' | 'growth' | 'books' | 'bind' | 'van' | 'plant' | 'binders' | 'bricks' | 'restaurant'
   title: string
-  subtitle: string
+  subtitle?: string
 }) {
   return (
     <Link href={href} className="sam-pastel-card" data-tone={tone}>
@@ -122,7 +131,7 @@ export function PastelActionCard({
       />
       <span className="sam-pastel-body">
         <strong>{title}</strong>
-        <small>{subtitle}</small>
+        {subtitle && <small>{subtitle}</small>}
       </span>
       <ArrowUpRight size={18} aria-hidden="true" className="sam-pastel-arrow" />
     </Link>
@@ -191,7 +200,7 @@ export function AroundYouMapCard({
     { left: '74%', top: '38%' },
     { left: '52%', top: '72%' },
   ]
-  const visible = items.slice(0, 3)
+  const pins = items.slice(0, pinPositions.length)
 
   return (
     <div className="sam-map-card">
@@ -205,15 +214,15 @@ export function AroundYouMapCard({
           aria-hidden="true"
           className="sam-map-svg"
         />
-        {visible.length > 0 && (
+        {pins.length > 0 && (
           <div className="sam-map-pins" aria-hidden="true">
-            {visible.map((item, idx) => (
+            {pins.map((item, idx) => (
               <Link
                 key={item.id}
                 href={item.href}
                 onNavigate={onSelect ? event => { event.preventDefault(); onSelect(item.href) } : undefined}
                 className="sam-map-pin"
-                style={pinPositions[idx % pinPositions.length]}
+                style={pinPositions[idx]}
                 tabIndex={-1}
               >
                 <img
@@ -229,14 +238,14 @@ export function AroundYouMapCard({
           </div>
         )}
       </div>
-      <div className="sam-map-list" aria-label="Nearby directory list">
-        {visible.length === 0 ? (
+      <div className="sam-map-list" role="region" aria-label="Nearby directory list">
+        {items.length === 0 ? (
           <div className="sam-map-list-row">
             <span style={{ color: 'var(--sam-ink-muted)', fontSize: 13.5 }}>{emptyText}</span>
             <Link href="/explore" className="sam-section-link">Explore</Link>
           </div>
         ) : (
-          visible.map((item) => (
+          items.map((item) => (
             <Link key={item.id} href={item.href} className="sam-map-list-row"
               onNavigate={onSelect ? event => { event.preventDefault(); onSelect(item.href) } : undefined}>
               <span>

@@ -94,7 +94,7 @@ export async function signUpAction(
 
   return {
     message:
-      'Account created. Check the local Mailpit inbox (http://127.0.0.1:54324) to verify your email before signing in.',
+      'Account created. Check the local Mailpit inbox to verify your email before signing in.',
   }
 }
 

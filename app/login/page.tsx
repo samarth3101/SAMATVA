@@ -3,7 +3,7 @@ import { evaluatorPreviewEnabled } from '../../lib/evaluator-preview'
 import { getAuthContext } from '../../lib/dal'
 import { safeInternalPath } from '../../lib/config'
 import { SignInForm } from '../components/auth-forms'
-import { SamatvaLogo } from '../components/design-primitives'
+import { AuthScreen, SamatvaLogo } from '../components/design-primitives'
 import { ServiceUnavailable } from '../components/service-unavailable'
 
 export const dynamic = 'force-dynamic'
@@ -45,21 +45,8 @@ export default async function LoginPage({
       : undefined
 
   return (
-    <>
-      <header className="sam-auth-header">
-        <SamatvaLogo href="/" variant="indigo" size={32} />
-      </header>
-      <main className="sam-auth-layout" data-split="true">
-        <SignInForm next={params.next} banner={banner} evaluatorEnabled={evaluatorPreviewEnabled()} />
-        <aside className="sam-auth-aside" aria-hidden="true">
-          <img src="/design/pune.png" alt="" width={2172} height={724} />
-          <div className="sam-auth-aside-scrim" />
-          <div className="sam-auth-aside-copy">
-            <h2>One identity across every workspace.</h2>
-            <p>Shop for yourself, run a business or supply one. Switch between them with a single account.</p>
-          </div>
-        </aside>
-      </main>
-    </>
+    <AuthScreen>
+      <SignInForm next={params.next} banner={banner} evaluatorEnabled={evaluatorPreviewEnabled()} />
+    </AuthScreen>
   )
 }

@@ -130,7 +130,14 @@ export function reconcileDraftPendingOps(
   return out
 }
 
+export const samThreadSchema = z.string().regex(/^[0-9a-f]{32}$/)
+const samChatSchema = z.object({
+  thread: samThreadSchema,
+  reply: z.string().max(2400),
+})
+
 export type RequestDraft = {
+  samChat?: z.infer<typeof samChatSchema>
   id: string
   revision: number
   scope: { workspaceId: string | null; actingAs: string }
@@ -155,6 +162,7 @@ export type RequestDraft = {
 }
 
 export const requestDraftSchema = z.object({
+  samChat: samChatSchema.optional(),
   id: z.string().min(1).max(80),
   revision: z.number().int().min(1),
   scope: z.object({

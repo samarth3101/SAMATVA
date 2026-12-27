@@ -8,11 +8,10 @@ import {
   Building2,
   PackagePlus,
   Search,
-  Sparkles,
   Wrench,
 } from 'lucide-react'
 import Produce from '../produce'
-import { AroundYouMapCard, DuskHero } from './design-primitives'
+import { AroundYouMapCard, DuskHero, PastelActionCard } from './design-primitives'
 import type {
   CatalogCategoryDTO,
   CatalogVariantDTO,
@@ -21,6 +20,13 @@ import type {
   UnitConversionDTO,
   WorkspaceDTO,
 } from '../../lib/types'
+
+const productShortcuts = [
+  { slug: 'grocery', art: 'bag', tone: 'indigo' },
+  { slug: 'stationery', art: 'books', tone: 'clay' },
+  { slug: 'construction', art: 'bricks', tone: 'sky' },
+  { slug: 'restaurant', art: 'restaurant', tone: 'leaf' },
+] as const
 
 function formatINR(paise: number) {
   return `₹${(paise / 100).toFixed(paise % 100 === 0 ? 0 : 2)}`
@@ -58,6 +64,7 @@ export function ExploreClient({
   workspaces,
   initialQuery = '',
   initialTab = 'products',
+  initialCategory,
   initialQty = '',
 }: {
   userId?: string
@@ -78,25 +85,30 @@ export function ExploreClient({
   workspaces: WorkspaceDTO[]
   initialQuery?: string
   initialTab?: string
+  initialCategory?: string
   initialQty?: string
 }) {
   const router = useRouter()
-  const [tab, setTab] = useState<'products' | 'services' | 'businesses'>(
-    initialTab === 'services' || initialTab === 'businesses' ? initialTab : 'products',
-  )
-  const [catSlug, setCatSlug] = useState<string>('all')
+  const category = initialSku === null
+    ? categories.find(c => c.item_kind !== 'service' && c.slug === initialCategory)
+    : undefined
+  const catSlug = category?.slug
   const [pinnedSku, setPinnedSku] = useState(initialSku)
   const [query, setQuery] = useState(initialQuery)
   // App Router uses pushState, which can leave the browser's :target unchanged.
   // Resolve only visible directory records and focus after the chosen tab mounts.
   const [selection, setSelection] = useState<{ id: string } | null>(null)
+  const tab = selection
+    ? (selection.id.startsWith('shop-') ? 'businesses' : 'services')
+    : (initialTab === 'services' || initialTab === 'businesses' ? initialTab : 'products')
+  const showProducts = tab === 'products' && Boolean(catSlug || query.trim() || pinnedSku !== null)
+
   function selectListing(hash: string) {
     const id = hash.slice(1)
     if (!/^(shop|service)-[0-9a-f-]{36}$/i.test(id)) {
       setSelection(null)
       return
     }
-    setTab(id.startsWith('shop-') ? 'businesses' : 'services')
     setQuery('')
     setSelection({ id })
   }
@@ -125,7 +137,8 @@ export function ExploreClient({
     return () => cancelAnimationFrame(frame)
   }, [selection])
 
-  const [aliasHint, setAliasHint] = useState('')
+  const [alias, setAlias] = useState<{ query: string; text: string } | null>(null)
+  const aliasHint = alias?.query === query.trim() ? alias.text : ''
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
 
@@ -247,7 +260,7 @@ export function ExploreClient({
     const expanded = aliasHint.trim().toLowerCase()
     return variants
       .filter((v) => (v.item_kind ?? 'product') === 'product')
-      .filter((v) => catSlug === 'all' || v.category_slug === catSlug)
+      .filter((v) => !catSlug || v.category_slug === catSlug)
       .filter((v) => {
         if (pinnedSku !== null) return v.sku === pinnedSku
         if (!rawTerm) return true
@@ -280,6 +293,32 @@ export function ExploreClient({
     })
   }, [services, query])
 
+  const shopQuery = query.trim().toLowerCase()
+  const filteredShops = shops.filter(shop =>
+    !shopQuery || [shop.shop_name, shop.locality].some(value => value?.toLowerCase().includes(shopQuery)),
+  )
+  // The first two shops and first service keep their original map positions.
+  const shopRows = shops.map(shop => ({
+    id: `exp-shop-${shop.shop_org_id}`,
+    label: shop.shop_name,
+    subtitle: [shop.locality, shop.delivery_window_label].filter(Boolean).join(' · '),
+    href: `/explore?tab=businesses#shop-${shop.shop_org_id}`,
+    art: 'shop' as const,
+  }))
+  const serviceRows = services.map(service => ({
+    id: `exp-svc-${service.id}`,
+    label: service.provider_name || service.title,
+    subtitle: [service.title, service.service_area].filter(Boolean).join(' · '),
+    href: `/explore?tab=services#service-${service.id}`,
+    art: 'bind' as const,
+  }))
+  const directory = [
+    ...shopRows.slice(0, 2),
+    ...serviceRows.slice(0, 1),
+    ...shopRows.slice(2),
+    ...serviceRows.slice(1),
+  ]
+
   async function runTransliterate() {
     if (!query.trim()) return
     try {
@@ -294,12 +333,12 @@ export function ExploreClient({
       })
       const data = await res.json()
       if (res.ok && data.transliteratedText && data.transliteratedText !== query.trim()) {
-        setAliasHint(data.transliteratedText)
+        setAlias({ query: query.trim(), text: data.transliteratedText })
       } else {
-        setAliasHint('')
+        setAlias(null)
       }
     } catch {
-      setAliasHint('')
+      setAlias(null)
     }
   }
 
@@ -495,17 +534,12 @@ export function ExploreClient({
 
   return (
     <main className="p6-home-main">
-      <div className={shops.length > 0 || services.length > 0 ? 'sam-explore-top' : undefined}>
-        <DuskHero tone="personal">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap' }}>
-            <div style={{ display: 'grid', gap: 6 }}>
-              <span className="sam-dusk-hero-meta">LOCAL CATALOGUE</span>
-              <h1>Explore products, services &amp; businesses</h1>
-              <p style={{ margin: 0, color: 'rgb(255 255 255 / 88%)', maxWidth: '58ch', fontSize: 15 }}>
-                Browse local shops across grocery, stationery, construction, restaurant supplies and quote-based services.
-              </p>
-            </div>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+      <div className="sam-explore-top">
+        <DuskHero showArcs={false}>
+          <h1>Explore products, services &amp; businesses</h1>
+          <p>Browse local shops across grocery, stationery, construction, restaurant supplies and quote-based services.</p>
+          {(manageShopWorkspaces.length > 0 || serviceCapWorkspaces.length > 0) && (
+            <div className="sam-explore-publish">
               {manageShopWorkspaces.length > 0 && (
                 <button
                   type="button"
@@ -527,30 +561,27 @@ export function ExploreClient({
                 </button>
               )}
             </div>
-          </div>
+          )}
         </DuskHero>
-
-        {(shops.length > 0 || services.length > 0) && (
-          <AroundYouMapCard
-            onSelect={visitDirectoryListing}
-            items={[
-              ...shops.slice(0, 2).map((s) => ({
-                id: `exp-shop-${s.shop_org_id}`,
-                label: s.shop_name,
-                subtitle: `${s.locality} · ${s.delivery_window_label}`,
-                href: `/explore?tab=businesses#shop-${s.shop_org_id}`,
-                art: 'shop' as const,
-              })),
-              ...services.slice(0, 1).map((sv) => ({
-                id: `exp-svc-${sv.id}`,
-                label: sv.provider_name || sv.title,
-                subtitle: `${sv.title} · ${sv.service_area}`,
-                href: `/explore?tab=services#service-${sv.id}`,
-                art: 'bind' as const,
-              })),
-            ].slice(0, 3)}
+        {directory.length > 0 && <AroundYouMapCard onSelect={visitDirectoryListing} items={directory} />}
+        <form
+          role="search"
+          className="sam-explore-search"
+          onSubmit={event => { event.preventDefault(); void runTransliterate() }}
+        >
+          <Search size={19} aria-hidden />
+          <input
+            type="search"
+            aria-label="Search products, services and businesses"
+            placeholder="Ask in your language"
+            value={query}
+            onChange={event => { setPinnedSku(null); setQuery(event.target.value) }}
+            onBlur={event => {
+              if (!event.currentTarget.form?.contains(event.relatedTarget)) void runTransliterate()
+            }}
           />
-        )}
+          <button type="submit">Find</button>
+        </form>
       </div>
 
       {feedback && (
@@ -755,59 +786,9 @@ export function ExploreClient({
         </section>
       )}
 
-      <section className="sam-card">
-        <div className="sam-form-grid" style={{ alignItems: 'end' }}>
-          <label className="sam-field">
-            Search English, हिंदी, मराठी or Roman aliases (e.g. “vahi”)
-            <div style={{ display: 'flex', gap: 8 }}>
-              <input
-                value={query}
-                onChange={(e) => { setPinnedSku(null); setQuery(e.target.value) }}
-                onBlur={() => void runTransliterate()}
-                placeholder="Search notebooks, oil, cement, binding…"
-              />
-              <button type="button" className="sam-btn-secondary" onClick={() => void runTransliterate()}>
-                <Search size={16} /> Find
-              </button>
-            </div>
-          </label>
-          <div id="explore-results" className="sam-quick-chips" role="tablist" aria-label="Explore sections">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'products'}
-              className="sam-chip"
-              data-active={tab === 'products'}
-              onClick={() => setTab('products')}
-            >
-              Products ({productVariants.length})
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'services'}
-              className="sam-chip"
-              data-active={tab === 'services'}
-              onClick={() => setTab('services')}
-            >
-              Services ({filteredServices.length})
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'businesses'}
-              className="sam-chip"
-              data-active={tab === 'businesses'}
-              onClick={() => setTab('businesses')}
-            >
-              Businesses ({shops.length})
-            </button>
-          </div>
-        </div>
-        {aliasHint && (
-          <small style={{ color: 'var(--sam-forest)', display: 'flex', alignItems: 'center', gap: 6 }}>
-            <Sparkles size={14} /> Matching Roman alias via simulated transliteration: <b>{aliasHint}</b>
-          </small>
+      <section id="explore-results" className="sam-explore-filters" aria-label="Explore filters">
+        {aliasHint && tab === 'products' && (
+          <small role="status">Also matching “{aliasHint}” (simulated transliteration)</small>
         )}
         {pinnedSku !== null && tab === 'products' && (
           <p role="status">
@@ -833,35 +814,33 @@ export function ExploreClient({
             </Link>
           </div>
         )}
-        {tab === 'products' && (
-          <div className="sam-quick-chips">
-            <button
-              type="button"
-              className="sam-chip"
-              data-active={catSlug === 'all'}
-              onClick={() => setCatSlug('all')}
-            >
-              All categories
-            </button>
-            {categories
-              .filter((c) => c.item_kind !== 'service')
-              .map((c) => (
-                <button
-                  key={c.slug}
-                  type="button"
-                  className="sam-chip"
-                  data-active={catSlug === c.slug}
-                  onClick={() => setCatSlug(c.slug)}
-                >
-                  {c.name_en}
-                </button>
-              ))}
+        {tab === 'products' && category && (
+          <div className="sam-category-heading">
+            <h2>{category.name_en}</h2>
+            <Link href="/explore#explore-results" className="conn-link">All categories</Link>
           </div>
+        )}
+        {tab === 'products' && !showProducts && (
+          <nav className="sam-explore-categories" aria-label="Product categories">
+            {productShortcuts.map(({ slug, art, tone }) => {
+              const item = categories.find(c => c.slug === slug)
+              return item && (
+                <PastelActionCard
+                  key={slug}
+                  href={`/explore?category=${slug}#explore-results`}
+                  tone={tone}
+                  art={art}
+                  title={item.name_en}
+                />
+              )
+            })}
+          </nav>
         )}
       </section>
 
-      {tab === 'products' && (
-        <div className="sam-grid-3">
+      {showProducts && (
+        <div className="sam-grid-3" id="explore-panel" role="region" aria-label="Products">
+          {productVariants.length === 0 && pinnedSku === null && <div className="sam-empty">No matching products.</div>}
           {productVariants.map((v) => {
             const vOffers = offers.filter((o) => o.sku === v.sku && o.active)
             const vConvs = conversions.filter(
@@ -933,7 +912,7 @@ export function ExploreClient({
       )}
 
       {tab === 'services' && (
-        <div className="sam-grid-2">
+        <div className="sam-grid-2" id="explore-panel" role="region" aria-label="Services">
           {filteredServices.length === 0 ? (
             <div className="sam-empty">No matching services yet.</div>
           ) : (
@@ -971,8 +950,9 @@ export function ExploreClient({
       )}
 
       {tab === 'businesses' && (
-        <div className="sam-grid-3">
-          {shops.map((s) => (
+        <div className="sam-grid-3" id="explore-panel" role="region" aria-label="Businesses">
+          {filteredShops.length === 0 && <div className="sam-empty">No matching businesses.</div>}
+          {filteredShops.map((s) => (
             <article key={s.shop_org_id} id={`shop-${s.shop_org_id}`} data-picked={selection?.id === `shop-${s.shop_org_id}`} className="sam-card directory-target" tabIndex={-1}>
               <Building2 size={20} color="var(--sam-forest)" />
               <h3>{s.shop_name}</h3>

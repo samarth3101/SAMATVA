@@ -247,6 +247,7 @@ async function main() {
   })
   await waitForServer(BASE_URL)
   await runAsync('node', ['scripts/verify-ui-handoff.mjs'], { env: safeEnv })
+  await runAsync('node', ['scripts/verify-phase7-mic-lifecycle.mjs'], { env: safeEnv })
   await runAsync('node', ['scripts/verify-phase7-browser.mjs'], { env: safeEnv })
 
   console.log('\nALL Phase 7 acceptance suites PASSED cleanly (build copy had NO .env.local)!')

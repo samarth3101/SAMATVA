@@ -1,11 +1,12 @@
 'use client'
 
-import { useLayoutEffect, useId, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import { useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { useModalFocus } from './use-modal-focus'
 import Link, { useLinkStatus } from 'next/link'
-import { Activity, Compass, Home, ScanLine, X } from 'lucide-react'
+import { Activity, Compass, Home, ScanLine } from 'lucide-react'
 import { t, type UiLang } from '../../lib/i18n'
 import { SamatvaBrandMark } from './design-primitives'
+import { SamWelcome, startWelcome } from './sam-welcome'
 import { RequestComposer } from './request-composer'
 
 export type NavSection =
@@ -110,6 +111,34 @@ function useIslandMotion(selected: number, language: UiLang) {
   return island
 }
 
+// The island persists across routes. Only a committed screen change should
+// move the page, never a pending click, a filter update or an Ask Sam toggle.
+function useScreenMotion(active: NavSection, index: number) {
+  const previous = useRef({ active, index })
+  useLayoutEffect(() => {
+    const from = previous.current
+    previous.current = { active, index }
+    if (from.active === active) return
+
+    const page = document.querySelector<HTMLElement>('#sam-page-content main')
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+    if (!page || reduced.matches) return
+
+    const direction = Math.sign(index - from.index)
+    const offset = direction ? `${direction * 16}px 0` : '0 10px'
+    const entrance = page.animate(
+      [{ opacity: 0.3, translate: offset }, { opacity: 1, translate: '0 0' }],
+      { id: 'sam-screen-enter', duration: 320, easing: 'cubic-bezier(.22,.8,.25,1)' },
+    )
+    const cancel = () => entrance.cancel()
+    reduced.addEventListener('change', cancel)
+    return () => {
+      reduced.removeEventListener('change', cancel)
+      cancel()
+    }
+  }, [active, index])
+}
+
 export function FloatingIslandNav({
   active,
   language = 'en-IN',
@@ -123,21 +152,24 @@ export function FloatingIslandNav({
   actingMode?: string
   userId?: string
 }) {
-  const titleId = useId()
   const [pending, setPending] = useState<number | null>(null)
   const scope = JSON.stringify([active, userId, activeWorkspaceId, actingMode])
-  const [openFor, setOpenFor] = useState<string | null>(null)
-  const open = openFor === scope
-  const close = () => setOpenFor(null)
+  const [welcome, setWelcome] = useState<(ReturnType<typeof startWelcome> & { scope: string }) | null>(null)
+  const open = welcome?.scope === scope
+  const close = () => setWelcome(null)
   useLayoutEffect(() => {
-    if (openFor && !open) setOpenFor(null)
-  }, [openFor, open])
+    if (!welcome) return
+    if (!open) setWelcome(null)
+    // The persistent island owns playback across the dialog's development remount.
+    return () => welcome.audio.pause()
+  }, [welcome, open])
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const modal = useModalFocus(open, triggerRef)
   const current = active === 'explore' || active === 'market' ? 1
     : active === 'activity' || active === 'procurement' ? 3 : active === 'scan' ? 4 : 0
   const selected = open ? 2 : pending ?? current
   const island = useIslandMotion(selected, language)
+  useScreenMotion(active, current)
 
   const tabs = [
     {href:'/home', label:t(language, 'nav_home'), icon:Home},
@@ -148,17 +180,12 @@ export function FloatingIslandNav({
   ]
   return (
     <div ref={modal} className="sam-island-layer"
+      data-navigating={pending !== null && pending !== current ? 'true' : undefined}
       role={open ? 'dialog' : undefined}
       aria-modal={open || undefined}
-      aria-labelledby={open ? titleId : undefined}
-      onKeyDown={event => {
-        if (open && event.key === 'Escape' && !event.defaultPrevented) {
-          event.preventDefault()
-          close()
-        }
-      }}
+      aria-label={open ? t(language, 'nav_ask') : undefined}
     >
-      <nav className="sam-island-wrap" aria-label="Primary navigation">
+      <nav inert={open} className="sam-island-wrap" aria-label="Primary navigation">
         <div className="sam-island contour" ref={island} data-selected={selected}>
           <span className="sam-lens" aria-hidden="true" />
           {tabs.map(({href, label, icon: Icon}, index) => Icon ? (
@@ -171,7 +198,7 @@ export function FloatingIslandNav({
           ) : (
             <button key="ask" ref={triggerRef} type="button" className="sam-tab sam-island-voice"
               data-selected={open} aria-label={label} title={label} aria-expanded={open}
-              aria-haspopup="dialog" onClick={() => setOpenFor(open ? null : scope)}>
+              aria-haspopup="dialog" onClick={event => !open && setWelcome({ scope, ...startWelcome(event.currentTarget, language) })}>
               <SamatvaBrandMark variant="indigo" size={27} />
               <SamLabel language={language} label={label} />
             </button>
@@ -180,42 +207,17 @@ export function FloatingIslandNav({
       </nav>
 
       {open && (
-        <div className="sam-sheet-backdrop modal-plane ask-plane" onClick={close}>
-          <section
-            className="sam-sheet"
-            aria-labelledby={titleId}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="sam-sheet-head">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <SamatvaBrandMark variant="indigo" size={26} />
-                <h2 id={titleId} style={{ margin: 0 }}>
-                  {t(language, 'nav_ask')}
-                </h2>
-              </div>
-              <button
-                type="button"
-                className="sam-icon-btn"
-                aria-label="Close request sheet"
-                onClick={close}
-              >
-                <X size={20} aria-hidden="true" />
-              </button>
-            </div>
-
-            <RequestComposer
-              userId={userId}
-              language={language}
-              activeWorkspaceId={activeWorkspaceId}
-              actingMode={actingMode}
-              isPersonal={!activeWorkspaceId || actingMode === 'personal'}
-              showExamples
-              autoFocus
-              compact
-              onClose={close}
-            />
-          </section>
-        </div>
+        <SamWelcome origin={welcome} language={language} close={close}>
+          <RequestComposer
+            userId={userId}
+            language={language}
+            activeWorkspaceId={activeWorkspaceId}
+            actingMode={actingMode}
+            isPersonal={!activeWorkspaceId || actingMode === 'personal'}
+            compact
+            onClose={close}
+          />
+        </SamWelcome>
       )}
     </div>
   )

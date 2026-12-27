@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 640" fill="none">
+  <defs>
+    <filter id="mist" x="-96" y="-96" width="992" height="832" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="28" result="haze"/>
+      <feTurbulence type="fractalNoise" baseFrequency=".009 .012" numOctaves="4" seed="17"/>
+      <feDisplacementMap in="haze" scale="155" xChannelSelector="R" yChannelSelector="G" result="wisps"/>
+      <feTurbulence type="fractalNoise" baseFrequency=".68" numOctaves="2" seed="8"/>
+      <feColorMatrix type="matrix" values="0 0 0 0 1
+                                           0 0 0 0 1
+                                           0 0 0 0 1
+                                           2.3 0 0 0 -.49"/>
+      <feComposite in2="wisps" operator="in"/>
+    </filter>
+    <linearGradient id="powder" x2="1" y2=".5">
+      <stop stop-color="white" stop-opacity=".98"/>
+      <stop offset=".56" stop-color="white" stop-opacity=".62"/>
+      <stop offset="1" stop-color="white" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <g stroke="url(#powder)" filter="url(#mist)">
+    <path d="M-120 441C113 404 38 152 340 118S500 34 666-91" stroke-width="158"/>
+    <path d="M-104 325C125 271 19 75 307 61S429 43 623-107" stroke-width="46"/>
+    <path d="M-114 579C203 453 107 259 401 196S646 82 754-97" stroke-width="44"/>
+  </g>
+</svg>

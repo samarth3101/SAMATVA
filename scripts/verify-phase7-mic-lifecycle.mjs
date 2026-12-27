@@ -206,10 +206,10 @@ try {
     assistUploads = 0
     await resetMediaInstr(page)
     await page.evaluate(() => { window.__delayMic = true })
-    const mic = page.locator('.p6-composer-left button').last()
+    const mic = page.locator('.sam-home-hero-composer .p6-composer-card button[type="button"]')
     await mic.click()
     await page.waitForTimeout(140)
-    const labelDuringWait = await mic.innerText()
+    const labelDuringWait = await mic.getAttribute('aria-label') || ''
     // Second tap while permission is pending must NOT trigger a second getUserMedia!
     if (/Speak/i.test(labelDuringWait) && await mic.isEnabled()) {
       await mic.click()
@@ -247,7 +247,7 @@ try {
     await page.goto(`${BASE_URL}/home`, { waitUntil: 'networkidle' })
     await resetMediaInstr(page)
     await page.evaluate(() => { window.__delayMic = true })
-    const mic = page.locator('.p6-composer-left button').last()
+    const mic = page.locator('.sam-home-hero-composer .p6-composer-card button[type="button"]')
     await mic.click()
     await page.waitForTimeout(150)
     // Click Cancel (or mic button while pending)
@@ -285,22 +285,25 @@ try {
     assistUploads = 0
     await page.goto(`${BASE_URL}/home`, { waitUntil: 'networkidle' })
     await resetMediaInstr(page)
-    const mic = page.locator('.p6-composer-left button').last()
+    const mic = page.locator('.sam-home-hero-composer .p6-composer-card button[type="button"]')
     await mic.click()
     await page.getByRole('button', { name: /^Stop$/i }).first().waitFor()
     await page.waitForTimeout(300)
     await page.fill('#p6-home-input', '24 notebooks')
     await page.waitForTimeout(350)
     const snapAfterEdit = await mediaSnap(page)
-    const btnText = await mic.innerText()
+    // The Home field swaps Speak for Review until the user clears the typed draft.
+    const submit = page.getByRole('button', { name: /^Review$/i })
     assert.equal(snapAfterEdit.liveTracks, 0, `Edit while listening left live track: ${JSON.stringify(snapAfterEdit)}`)
     assert.equal(snapAfterEdit.recordingRecs, 0, `Edit while listening left recording recorder: ${JSON.stringify(snapAfterEdit)}`)
-    assert.match(btnText, /Speak/i, `Button stuck on "${btnText}" after edit while listening`)
+    assert.ok(await submit.isEnabled())
     assert.equal(snapAfterEdit.inputVal, '24 notebooks')
     assert.equal(snapAfterEdit.inputDisabled, false)
     assert.equal(assistUploads, 0)
 
-    // Second fresh recording without reload works cleanly!
+    // Clearing the typed draft restores voice input without reloading.
+    await page.fill('#p6-home-input', '')
+    assert.equal(await mic.getAttribute('aria-label'), 'Speak')
     await mic.click()
     await page.getByRole('button', { name: /^Stop$/i }).first().waitFor()
     await page.waitForTimeout(850)
@@ -322,7 +325,7 @@ try {
     await page.goto(`${BASE_URL}/home`, { waitUntil: 'networkidle' })
     await resetMediaInstr(page)
     await page.evaluate(() => { window.__delayDecode = true })
-    const mic = page.locator('.p6-composer-left button').last()
+    const mic = page.locator('.sam-home-hero-composer .p6-composer-card button[type="button"]')
     await mic.click()
     await page.getByRole('button', { name: /^Stop$/i }).first().waitFor()
     await page.waitForTimeout(800)
@@ -335,7 +338,9 @@ try {
     assert.equal(snap.liveTracks, 0)
     assert.equal(snap.recordingRecs, 0)
     assert.equal(snap.inputVal, 'edit during decode')
-    assert.match(await mic.innerText(), /Speak/i)
+    assert.ok(await page.getByRole('button', { name: /^Review$/i }).isEnabled())
+    await page.fill('#p6-home-input', '')
+    assert.equal(await mic.getAttribute('aria-label'), 'Speak')
     assert.equal(await page.getByRole('button', { name: /Use recording/i }).count(), 0)
     assert.equal(assistUploads, 0)
     await cleanupTracks(page)
@@ -389,7 +394,7 @@ try {
         }
         return route.continue()
       })
-      const mic = page.locator('.p6-composer-left button').last()
+      const mic = page.locator('.sam-home-hero-composer .p6-composer-card button[type="button"]')
       await mic.click()
       await page.getByRole('button', { name: /^Stop$/i }).first().waitFor()
       await page.waitForTimeout(850)
@@ -454,7 +459,7 @@ try {
     await page.goto(`${BASE_URL}/home`, { waitUntil: 'networkidle' })
     await resetMediaInstr(page)
     await page.evaluate(() => { window.__denyMic = true })
-    const mic = page.locator('.p6-composer-left button').last()
+    const mic = page.locator('.sam-home-hero-composer .p6-composer-card button[type="button"]')
     await mic.click()
     await page.getByText(/permission was denied/i).waitFor({ timeout: 5_000 })
     assert.equal((await mediaSnap(page)).liveTracks, 0)
@@ -481,7 +486,7 @@ try {
     assistUploads = 0
     await page.goto(`${BASE_URL}/home`, { waitUntil: 'networkidle' })
     await resetMediaInstr(page)
-    const mic = page.locator('.p6-composer-left button').last()
+    const mic = page.locator('.sam-home-hero-composer .p6-composer-card button[type="button"]')
     await mic.click()
     await page.getByRole('button', { name: /^Stop$/i }).first().waitFor()
     await page.getByRole('button', { name: /Use recording/i }).waitFor({ timeout: 14_500 })
@@ -504,7 +509,7 @@ try {
   await runCase('9. 5 consecutive Home WAV preview cycles succeed with diagnostics', async () => {
     assistUploads = 0
     await page.goto(`${BASE_URL}/home`, { waitUntil: 'networkidle' })
-    const mic = page.locator('.p6-composer-left button').last()
+    const mic = page.locator('.sam-home-hero-composer .p6-composer-card button[type="button"]')
     for (let i = 0; i < 5; i++) {
       await resetMediaInstr(page)
       const t0 = Date.now()

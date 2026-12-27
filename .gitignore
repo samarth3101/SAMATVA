@@ -7,3 +7,7 @@ node_modules/
 *.tsbuildinfo
 next-env.d.ts
 .vercel/
+
+# Local browser test captures. Published Phase 6 screenshots remain tracked.
+/docs/screenshots/phase-5/
+/docs/screenshots/phase-7/

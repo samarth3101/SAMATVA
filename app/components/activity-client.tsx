@@ -11,6 +11,7 @@ import { ConnectedShell } from './connected-shell'
 import { DuskHero } from './design-primitives'
 
 export function ActivityClient({
+  userId,
   displayName,
   workspaces,
   activeWorkspaceId,
@@ -19,6 +20,7 @@ export function ActivityClient({
   preferenceVersion,
   items,
 }: {
+  userId: string
   displayName: string
   workspaces: WorkspaceDTO[]
   activeWorkspaceId?: string
@@ -59,6 +61,7 @@ export function ActivityClient({
   return (
     <>
       <ConnectedShell
+        userId={userId}
         active="activity"
         workspaces={workspaces}
         activeWorkspaceId={activeWorkspaceId}
@@ -68,29 +71,27 @@ export function ActivityClient({
         displayName={displayName}
         onLanguageChange={setLang}
       />
-      <main className="p6-home-main" style={{ maxWidth: 1020 }}>
-        <DuskHero tone="personal">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap' }}>
-            <div style={{ display: 'grid', gap: 6 }}>
-              <span className="sam-dusk-hero-meta">{t(lang, 'nav_activity')}</span>
-              <h1 data-lang={lang}>{t(lang, 'activity_title')}</h1>
-            </div>
-            <select
-              className="sam-ws-trigger"
-              aria-label="Filter by workspace"
-              value={wsFilter}
-              onChange={(e) => setWsFilter(e.target.value)}
-            >
-              <option value="all">{t(lang, 'activity_all_workspaces')}</option>
-              <option value="personal">{t(lang, 'personal')}</option>
-              {workspaces.map((w) => (
-                <option key={w.organization_id} value={w.organization_id}>
-                  {w.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        </DuskHero>
+      <main className="p6-home-main sam-split sam-activity">
+        <div className="sam-split-intro">
+          <DuskHero showArcs={false}>
+            <span className="sam-dusk-hero-meta">{t(lang, 'nav_activity')}</span>
+            <h1 data-lang={lang}>{t(lang, 'activity_title')}</h1>
+          </DuskHero>
+          <select
+            className="sam-ws-trigger"
+            aria-label="Filter by workspace"
+            value={wsFilter}
+            onChange={(e) => setWsFilter(e.target.value)}
+          >
+            <option value="all">{t(lang, 'activity_all_workspaces')}</option>
+            <option value="personal">{t(lang, 'personal')}</option>
+            {workspaces.map((w) => (
+              <option key={w.organization_id} value={w.organization_id}>
+                {w.name}
+              </option>
+            ))}
+          </select>
+        </div>
 
         <div className="p6-example-chips" role="tablist" aria-label="Task buckets">
           <button
@@ -127,7 +128,7 @@ export function ActivityClient({
 
         {filtered.length === 0 ? (
           <section className="sam-empty" style={{ background: 'var(--sam-surface)' }}>
-            {bucket === 'needs_you' ? <CheckCircle2 size={28} color="var(--sam-leaf)" aria-hidden="true" /> : <Clock size={28} color="var(--sam-indigo)" aria-hidden="true" />}
+            {bucket === 'needs_you' ? <CheckCircle2 size={28} color="var(--sam-forest)" aria-hidden="true" /> : <Clock size={28} color="var(--sam-forest)" aria-hidden="true" />}
             <strong style={{ color: 'var(--sam-ink)', fontSize: 18 }}>
               {t(lang, 'caught_up')}
             </strong>

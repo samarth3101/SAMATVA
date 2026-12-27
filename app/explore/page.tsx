@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic'
 export default async function ExplorePage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; tab?: string; qty?: string; sku?: string; create?: string; org?: string; draft?: string; line?: string }>
+  searchParams: Promise<{ q?: string; tab?: string; category?: string; qty?: string; sku?: string; create?: string; org?: string; draft?: string; line?: string }>
 }) {
   const auth = await getAuthContext()
   if (auth.state === 'unavailable') return <ServiceUnavailable reason={auth.reason} />
@@ -66,7 +66,7 @@ export default async function ExplorePage({
         displayName={auth.ctx.profile.display_name}
       />
       <ExploreClient
-        key={JSON.stringify([params.tab, resolvedSku, params.q, resolvedQty, params.create, params.org, initialBackDraftId])}
+        key={JSON.stringify([params.tab, params.category, resolvedSku, params.q, resolvedQty, params.create, params.org, initialBackDraftId])}
         userId={auth.ctx.user.id}
         initialSku={resolvedSku}
         initialCreate={params.create === 'variant' || params.create === 'service' ? params.create : undefined}
@@ -85,6 +85,7 @@ export default async function ExplorePage({
         workspaces={auth.ctx.workspaces}
         initialQuery={params.q ?? ''}
         initialTab={params.tab ?? 'products'}
+        initialCategory={params.category}
         initialQty={resolvedQty}
       />
     </>

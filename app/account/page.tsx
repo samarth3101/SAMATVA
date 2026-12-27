@@ -55,7 +55,7 @@ export default async function AccountPage() {
           </div>
         </div>
 
-        <section className="sam-card">
+        <section className="sam-card" id="workspaces">
           <div className="sam-card-head">
             <h2 style={{ display: 'flex', alignItems: 'center', gap: 8, margin: 0 }}>
               <ShieldCheck size={20} color="var(--sam-indigo)" aria-hidden="true" /> Verified memberships &amp; workspaces

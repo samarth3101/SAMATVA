@@ -16,6 +16,7 @@ import {
   buildDraftReadbackText,
   reconcileDraftPendingOps,
   requestDraftSchema,
+  samThreadSchema,
   resolveRequestDraft,
   type DraftPendingOp,
 } from '../../../../lib/request-draft'
@@ -25,6 +26,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 const resolveBodySchema = z.object({
+  samThread: samThreadSchema.optional(),
   text: z.string().trim().max(650).optional().default(''),
   lookupSkus: z.array(z.number().int().min(0).max(999_999)).max(20).optional(),
   lookupQtyBySku: z.record(z.string(), z.number().int().min(1).max(9999)).optional(),
@@ -320,6 +322,13 @@ export async function POST(req: Request) {
       if (l.count && l.count > 0) qtyBySku[l.sku!] = l.count
     }
     const shopOptionsBySku = await buildOffersMap(goodsSkus, qtyBySku)
+
+    // Keep a read-only reply alongside its own draft, never the entire chat in a draft.
+    if (d.samThread) {
+      const details = draft.questions.map(question => question.message)
+      const reply = [...new Set([readbackText, ...details].filter(Boolean))].join('\n')
+      draft.samChat = { thread: d.samThread, reply: reply.slice(0, 2400) }
+    }
 
     let persistedId: string | null = null
     let persistedRevision: number | null = null

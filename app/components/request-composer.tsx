@@ -1,20 +1,18 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { createClient as draftClient } from '../../lib/supabase/client'
 import { SamatvaBrandMark } from './design-primitives'
 import { useRouter } from 'next/navigation'
 import {
   ArrowRight,
   Camera,
   History,
-  ScanLine,
-  FileText,
   CheckCircle2,
   Mic,
   MicOff,
   Package,
+  Paperclip,
   Play,
   Square,
   Trash2,
@@ -32,7 +30,44 @@ import {
   type DraftLine,
   type RequestDraft,
 } from '../../lib/request-draft'
+import { useSamHistory } from './use-sam-history'
 import { useConsentAudioRecorder } from './use-consent-audio-recorder'
+
+const chatLabels = {
+  'en-IN': { you: 'You', resume: 'Continue chat', older: 'Earlier messages', retry: 'Retry history', loading: 'Loading…' },
+  'hi-IN': { you: 'आप', resume: 'चैट जारी रखें', older: 'पुराने संदेश', retry: 'फिर से लोड करें', loading: 'लोड हो रहा है…' },
+  'mr-IN': { you: 'तुम्ही', resume: 'चॅट सुरू ठेवा', older: 'आधीचे संदेश', retry: 'पुन्हा लोड करा', loading: 'लोड होत आहे…' },
+}
+
+function UserMessage({ message, language }: { message: string; language: UiLang }) {
+  return <p className="sam-message" aria-label={chatLabels[language].you} dir="auto">{message}</p>
+}
+
+function RequestReview({ language, reply, expandable, children }: {
+  language: UiLang
+  reply?: string
+  expandable: boolean
+  children: React.ReactNode
+}) {
+  const heading = t(language, 'review_heading')
+  return (
+    <section className="p6-review-panel" aria-label={heading}>
+      {reply && (
+        <>
+          <strong className="sam-speaker">Sam</strong>
+          <p className="sam-reply" dir="auto" role="status">{reply}</p>
+        </>
+      )}
+      {expandable ? (
+        <details className="sam-review-controls">
+          <summary>{heading}</summary>
+          {children}
+        </details>
+      ) : children}
+      {reply && <small className="sam-disclosure">{t(language, 'sim_notice')}</small>}
+    </section>
+  )
+}
 
 export type ShopOpt = {
   shopOrgId: string
@@ -153,8 +188,6 @@ export function RequestComposer({
   initialDraft = null,
   initialServerRevision = null,
   initialShopOptionsBySku = {},
-  showExamples = false,
-  autoFocus = false,
   compact = false,
   onClose,
 }: {
@@ -167,29 +200,11 @@ export function RequestComposer({
   initialDraft?: RequestDraft | null
   initialServerRevision?: number | null
   initialShopOptionsBySku?: Record<number, ShopOpt[]>
-  showExamples?: boolean
-  autoFocus?: boolean
   compact?: boolean
   onClose?: () => void
 }) {
   const router = useRouter()
   const initialScopeKey = `${activeWorkspaceId ?? 'personal'}::${actingMode}`
-  const [recent, setRecent] = useState<{ scope: string; id: string } | null>(null)
-  const recentScope = userId + ':' + initialScopeKey
-  useEffect(() => {
-    if (!compact || !userId) return
-    const controller = new AbortController()
-    const query = draftClient().from('request_drafts').select('id')
-      .eq('user_id', userId).eq('acting_mode', actingMode)
-    const scoped = activeWorkspaceId
-      ? query.eq('workspace_org_id', activeWorkspaceId)
-      : query.is('workspace_org_id', null)
-    void scoped.order('updated_at', { ascending: false }).limit(1)
-      .abortSignal(controller.signal).maybeSingle().then(({ data }: { data: { id: string } | null }) => {
-        if (!controller.signal.aborted) setRecent(data ? { scope: recentScope, id: data.id } : null)
-      })
-    return () => controller.abort()
-  }, [compact, userId, activeWorkspaceId, actingMode, recentScope])
   const initialDraftId = initialDraft && /^[0-9a-f-]{36}$/i.test(initialDraft.id) ? initialDraft.id : initialDraft?.id ?? 'local'
   const [text, setText] = useState(initialText || initialDraft?.originalText || '')
   const [correction, setCorrection] = useState('')
@@ -231,8 +246,6 @@ export function RequestComposer({
     serverRevision: number | null
   } | null>(null)
   const [saveNotice, setSaveNotice] = useState('')
-  const [editingRequest, setEditingRequest] = useState(false)
-  const [showSimDetails, setShowSimDetails] = useState(false)
   const [speaking, setSpeaking] = useState(false)
   const [sentByLine, setSentByLine] = useState<Record<string, { ok: boolean; text: string }>>({})
   const [sendBusyLine, setSendBusyLine] = useState<string | null>(null)
@@ -394,6 +407,9 @@ export function RequestComposer({
     const nextKey = `${activeWorkspaceId ?? 'personal'}::${actingMode}`
     if (scopeKeyRef.current !== nextKey) {
       scopeKeyRef.current = nextKey
+      setResumed(false)
+      setSending('')
+      setBusy(false)
       seqRef.current += 1
       abortRef.current?.abort()
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
@@ -715,6 +731,56 @@ export function RequestComposer({
     }
   }
 
+  const history = useSamHistory(compact ? userId : undefined, activeWorkspaceId, actingMode)
+  const labels = chatLabels[language]
+  const [resumed, setResumed] = useState(false)
+  const [sending, setSending] = useState('')
+  const docked = compact && Boolean(resumed || busy || draft || error || conflictMsg)
+  const message = sending || draft?.originalText
+  const older = history.turns.filter(turn => turn.id !== draft?.id || Boolean(sending))
+  const currentRef = useRef<HTMLDivElement>(null)
+  const composerRef = useRef<HTMLFormElement>(null)
+  const responseRef = useRef<HTMLDivElement>(null)
+  const startPosition = useRef<{ bar: number; drop?: number } | null>(null)
+  const revealAfter = useRef(0)
+
+  // Measure before changing layout, then animate only the translation to the new position.
+  useLayoutEffect(() => {
+    const bar = composerRef.current
+    const response = responseRef.current
+    if (!docked || !bar || !response) return
+    const start = startPosition.current
+    startPosition.current = null
+    const current = currentRef.current
+    if (current) {
+      // Keep the start of a long reply visible; short exchanges settle at the bottom.
+      response.scrollTop += current.getBoundingClientRect().top - response.getBoundingClientRect().top - 8
+    }
+    // Keep focus in the dialog when the touch keyboard or send button disappears.
+    if (busy && (matchMedia('(pointer: coarse)').matches || document.activeElement === document.body)) {
+      response.focus({ preventScroll: true })
+    }
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (start) {
+      const glide = (element: HTMLElement, from: number) => {
+        const distance = from - element.getBoundingClientRect().top
+        element.animate([{ translate: `0 ${distance}px` }, { translate: '0 0' }], {
+          duration: 540, easing: 'cubic-bezier(.22,.75,.2,1)',
+        })
+      }
+      glide(bar, start.bar)
+      revealAfter.current = performance.now() + 320
+      const drop = response.querySelector<HTMLElement>('.sam-orb')
+      if (drop && start.drop !== undefined) glide(drop, start.drop)
+    }
+    if (!busy && current) {
+      current.querySelector('.sam-feedback')?.animate([{ opacity: 0, translate: '0 12px' }, { opacity: 1, translate: '0 0' }], {
+        duration: 360, easing: 'cubic-bezier(.22,.75,.2,1)',
+        delay: Math.max(0, revealAfter.current - performance.now()), fill: 'backwards',
+      })
+    }
+  }, [busy, docked, draft?.id])
+
   async function runResolve(
     inputText: string,
     source: 'typed' | 'transcript' | 'reviewed_document',
@@ -730,6 +796,14 @@ export function RequestComposer({
     abortRef.current?.abort()
     const ctrl = new AbortController()
     abortRef.current = ctrl
+    if (compact && !docked && composerRef.current) {
+      const bar = composerRef.current
+      startPosition.current = {
+        bar: bar.getBoundingClientRect().top,
+        drop: bar.closest('.sam-ask-content')?.querySelector('.sam-orb')?.getBoundingClientRect().top,
+      }
+    }
+    if (compact && !previous) setSending(trimmed)
     setBusy(true)
     setError('')
     setConflictMsg('')
@@ -740,11 +814,12 @@ export function RequestComposer({
       setBusy(false)
       return
     }
-    if (previous && saveTimerRef.current) {
+    if ((previous || compact) && saveTimerRef.current && draft) {
       clearTimeout(saveTimerRef.current)
       saveTimerRef.current = null
-      const flushed = await persistDraftOrdered(previous)
-      if (flushed.status === 'conflict') {
+      const flushed = await persistDraftOrdered(previous ?? draft)
+      if (flushed.status === 'conflict' || (compact && flushed.status !== 'ok')) {
+        setSending('')
         setBusy(false)
         return
       }
@@ -759,6 +834,7 @@ export function RequestComposer({
         signal: ctrl.signal,
         body: JSON.stringify({
           text: trimmed,
+          samThread: history.thread.current,
           source,
           language,
           activeWorkspaceId,
@@ -786,6 +862,10 @@ export function RequestComposer({
         serverIdRef.current = data.persistedId
         serverRevRef.current = data.persistedRevision
         syncOpaqueDraftUrl(data.persistedId)
+      } else if (!previous) {
+        serverIdRef.current = null
+        serverRevRef.current = null
+        syncOpaqueDraftUrl(null)
       }
       cancelAllLookups()
       const currentScope = scopeKeyRef.current
@@ -808,7 +888,17 @@ export function RequestComposer({
           }
         }
       }
+      if (compact) {
+        history.remember({
+          id: nextDraft.id,
+          message: nextDraft.originalText,
+          reply: nextDraft.samChat?.reply ?? data.readbackText ?? nextDraft.questions[0]?.message ?? '',
+        })
+        setResumed(true)
+        setOptionalAssistNote('')
+      }
       setDraft(nextDraft)
+      if (compact && !previous) setText(value => value.trim() === trimmed ? '' : value)
       setReadbackText(data.readbackText ?? '')
       setLookupByLine(nextLookup)
       setTaskSummary(data.taskSummary ?? [])
@@ -842,7 +932,10 @@ export function RequestComposer({
       if ((e as Error)?.name === 'AbortError' || seqRef.current !== seq) return
       setError('Could not reach the server. Check your connection and try again.')
     } finally {
-      if (seqRef.current === seq) setBusy(false)
+      if (seqRef.current === seq) {
+        setSending('')
+        setBusy(false)
+      }
     }
   }
 
@@ -851,6 +944,10 @@ export function RequestComposer({
     stopMediaAndSpeech()
     cancelAllLookups()
     const idToDelete = serverIdRef.current
+    if (compact && draft) {
+      history.forget(draft.id)
+      setResumed(history.turns.some(turn => turn.id !== draft.id))
+    }
     if (draft) {
       for (const l of draft.lines) {
         clearStoredOp(opStorageKey(userId, idToDelete ?? draft.id, l.lineId))
@@ -1307,99 +1404,94 @@ export function RequestComposer({
         ? `${count ?? ''} यूनिट के बारे में पूछें`
         : `Ask about ${count ?? ''} units`
 
-  function chooseExample(example: 'example_project' | 'example_meal') {
-    setText(t(language, example))
-    document.getElementById(compact ? 'p6-ask-input' : 'p6-home-input')?.focus()
+  const recording = recorder.isListening || recorder.isRequesting
+  const micLabel = recorder.isListening ? t(language, 'btn_stop_audio') : recorder.isRequesting ? 'Cancel' : t(language, 'btn_speak')
+  const micButton = (
+    <button
+      type="button"
+      className="p6-tool-btn"
+      aria-label={micLabel}
+      disabled={recorder.isBusy || (compact && busy)}
+      onClick={() => void recorder.toggleRecord()}
+    >
+      {recording ? <Square size={15} aria-hidden /> : <Mic size={16} aria-hidden />}
+    </button>
+  )
+
+  function editRequest(value: string) {
+    recorder.onInputEdited()
+    setText(value)
   }
 
-  const resting = (compact || !editingRequest) && !showSimDetails && !busy && !draft && !text && !photoNote &&
-    !error && !recorder.micMessage && recorder.micState === 'idle'
-  return (
-    <div
-        onBlur={event => {
-          if (!event.currentTarget.contains(event.relatedTarget)) setEditingRequest(false)
-        }}
-        className="request-entry" data-resting={resting} data-guide={compact && resting} style={{ display: 'grid', gap: 'var(--sam-space-3)' }}>
-      <form
-        className="p6-composer-card"
-        onSubmit={(e) => {
-          e.preventDefault()
-          void runResolve(text, 'typed', null)
-        }}
-      >
-        <div style={{ display: resting ? 'none' : 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-          <label
-            htmlFor={compact ? 'p6-ask-input' : 'p6-home-input'}
-            style={{ fontSize: 13, fontWeight: 700, color: 'var(--sam-ink-secondary)' }}
-          >
-            {t(language, 'home_prompt')}
-          </label>
-          <button
-            type="button"
-            className="p6-sim-pill"
-            onClick={() => setShowSimDetails((v) => !v)}
-            aria-expanded={showSimDetails}
-          >
-            {t(language, 'sim_badge')}
-          </button>
-        </div>
-
-        {showSimDetails && (
-          <p style={{ margin: 0, fontSize: 12.5, color: 'var(--sam-ink-muted)' }}>
-            {t(language, 'sim_notice')}
-          </p>
-        )}
-
-        {resting && <SamatvaBrandMark size={26} />}
-        <textarea
-          onFocus={() => setEditingRequest(true)}
-          aria-label={t(language, 'home_prompt')}
-          id={compact ? 'p6-ask-input' : 'p6-home-input'}
-          className="p6-composer-input"
-          rows={2}
-          autoFocus={autoFocus}
-          placeholder={resting
-            ? (language === 'hi-IN' ? 'अपनी भाषा में पूछें' : language === 'mr-IN' ? 'तुमच्या भाषेत विचारा' : 'Ask in your language')
-            : t(language, 'composer_placeholder')}
-          value={text}
-          onChange={(e) => {
-            recorder.onInputEdited()
-            setText(e.target.value)
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault()
-              void runResolve(text, 'typed', null)
-            }
-          }}
-        />
-
-        <div className="p6-composer-actions">
-          <div className="p6-composer-left">
-            <button type="button" className="p6-tool-btn" onClick={handlePhotoTap}>
-              <Camera size={16} aria-hidden /> {t(language, 'btn_photo')}
+  const composer = (
+    <form
+      ref={composerRef}
+      className="p6-composer-card"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (busy || recorder.isBusy || !text.trim() || recording) return
+        void runResolve(text, 'typed', null)
+      }}
+    >
+      {!compact ? (
+        <>
+          {isPersonal ? <SamatvaBrandMark size={26} /> : (
+            <Link className="sam-request-upload" href="/scan" aria-label={t(language, 'scan_title')} title={t(language, 'scan_title')}>
+              <Paperclip size={21} aria-hidden />
+            </Link>
+          )}
+          <input
+            id="p6-home-input"
+            type="text"
+            enterKeyHint="go"
+            className="p6-composer-input"
+            aria-label={t(language, 'home_prompt')}
+            placeholder={t(language, 'home_request')}
+            value={text}
+            onChange={(e) => editRequest(e.target.value)}
+          />
+          {text.trim() && !recording ? (
+            <button type="submit" className="p6-tool-btn" aria-label={t(language, 'btn_review')} disabled={busy || recorder.isBusy}>
+              {busy ? '…' : <ArrowRight size={20} aria-hidden />}
             </button>
-            <button
-              type="button"
-              className="p6-tool-btn"
-              aria-label={resting ? t(language, 'btn_speak') : undefined}
-              disabled={recorder.isBusy}
-              onClick={() => void recorder.toggleRecord()}
-            >
-              {recorder.isListening || recorder.isRequesting ? <Square size={15} aria-hidden /> : <Mic size={16} aria-hidden />}
-              <span>{recorder.isListening
-                ? t(language, 'btn_stop_audio')
-                : recorder.isRequesting
-                  ? 'Cancel'
-                  : t(language, 'btn_speak')}</span>
-            </button>
-          </div>
-          <button type="submit" className="p6-primary-btn" disabled={busy || recorder.isBusy || !text.trim()}>
-            {busy ? '…' : t(language, 'btn_review')} <ArrowRight size={15} aria-hidden />
+          ) : micButton}
+        </>
+      ) : (
+        <>
+          <button type="button" className="sam-attach" disabled={busy} onClick={handlePhotoTap}
+            aria-label={t(language, 'btn_photo')} title={t(language, 'btn_photo')}>
+            <Camera size={21} aria-hidden />
           </button>
-        </div>
-      </form>
+          <textarea
+            aria-label={t(language, 'home_prompt')}
+            id="p6-ask-input"
+            enterKeyHint="send"
+            className="p6-composer-input"
+            rows={1}
+            placeholder={language === 'hi-IN' ? 'अपनी भाषा में पूछें' : language === 'mr-IN' ? 'तुमच्या भाषेत विचारा' : 'Ask in your language'}
+            value={text}
+            onChange={(e) => editRequest(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault()
+                e.currentTarget.form?.requestSubmit()
+              }
+            }}
+          />
+          <div className="p6-composer-left">{micButton}</div>
+          {text.trim() && !recording && (
+            <button type="submit" className="sam-send" disabled={busy || recorder.isBusy}
+              aria-label={t(language, 'btn_review')} title={t(language, 'btn_review')}>
+              {busy ? '…' : <ArrowRight size={20} aria-hidden />}
+            </button>
+          )}
+        </>
+      )}
+    </form>
+  )
 
+  const feedback = (
+    <>
       {recorder.micMessage && (
         <div className="p6-question-box" role="status" aria-live="polite" style={{ display: 'grid', gap: 8 }}>
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
@@ -1494,51 +1586,31 @@ export function RequestComposer({
         </div>
       )}
 
-      {compact && resting && (
-        <div className="ask-context">
-          <span>{language === 'mr-IN' ? 'उदाहरणे' : language === 'hi-IN' ? 'उदाहरण' : 'Try a request'}</span>
-          <button type="button" className="p6-sim-pill" onClick={() => setShowSimDetails(true)}>
-            {t(language, 'sim_badge')}
-          </button>
-        </div>
-      )}
-
-      {showExamples && !draft && (!resting || compact) && !text && !recorder.isListening && !recorder.isBusy && (
-        <div className="p6-example-chips" aria-label="Example requests">
-          <button type="button" className="p6-chip" onClick={() => chooseExample('example_project')}>
-            {t(language, 'example_project')}
-          </button>
-          <button type="button" className="p6-chip" onClick={() => chooseExample('example_meal')}>
-            {t(language, 'example_meal')}
-          </button>
-        </div>
-      )}
-
-      {compact && !draft && !text && !busy && !showSimDetails && recorder.micState === 'idle' && (
+      {compact && !docked && recorder.micState === 'idle' && (
         <div className="ask-tools">
-          {recent?.scope === recentScope && (
-            <a href={`/home?draft=${encodeURIComponent(recent.id)}`}>
-              <FileText size={20} aria-hidden />
-              {language === 'hi-IN' ? 'पिछला ड्राफ़्ट खोलें' : language === 'mr-IN' ? 'मागचा मसुदा उघडा' : 'Resume your latest draft'}
-            </a>
+          {history.turns.length > 0 && (
+            <button type="button" className="sam-resume" onClick={() => setResumed(true)}>
+              {labels.resume}
+            </button>
           )}
-          <Link href="/scan" onClick={onClose}>
-            <ScanLine size={20} aria-hidden />
-            {language === 'hi-IN' ? 'दस्तावेज़ स्कैन करें' : language === 'mr-IN' ? 'कागदपत्र स्कॅन करा' : 'Scan a document'}
-          </Link>
           <Link href="/activity" onClick={onClose}>
-            <History size={20} aria-hidden />
-            {language === 'hi-IN' ? 'हाल की गतिविधि देखें' : language === 'mr-IN' ? 'अलीकडील व्यवहार पाहा' : 'Review recent activity'}
+            <History size={17} aria-hidden />
+            {t(language, 'nav_activity')}
           </Link>
         </div>
       )}
 
       {draft && (
-        <section className="p6-review-panel" aria-label={t(language, 'review_heading')}>
+        <RequestReview
+          key={draft.id}
+          language={language}
+          reply={compact ? draft.samChat?.reply || readbackText || buildDraftReadbackText(draft, []) : undefined}
+          expandable={compact && Boolean(draft.lines.length || draft.quoteDraft || taskSummary.length)}
+        >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <h2 style={{ margin: 0, fontFamily: 'var(--sam-font-display)', fontSize: 19, color: 'var(--sam-forest)' }}>
+            {!compact && <h2 style={{ margin: 0, fontFamily: 'var(--sam-font-display)', fontSize: 19, color: 'var(--sam-forest)' }}>
               {t(language, 'review_heading')}
-            </h2>
+            </h2>}
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               {(draft.lines.length > 0 || taskSummary.length > 0 || Boolean(draft.quoteDraft)) && (
                 <button type="button" className="p6-tool-btn" onClick={toggleReadSummary}>
@@ -1566,52 +1638,55 @@ export function RequestComposer({
             </div>
           </div>
 
-          <div className="p6-diff-note" style={{ display: 'grid', gap: 2 }}>
-            <small>
-              <strong>
-                {language === 'mr-IN'
-                  ? `ऐकलेले (${draft.source === 'transcript' ? 'नमुना मसुदा' : draft.source}):`
-                  : language === 'hi-IN'
-                    ? `जो सुना (${draft.source === 'transcript' ? 'सैंपल टेक्स्ट' : draft.source}):`
-                    : `What was heard (${draft.source === 'transcript' ? 'sample transcript' : draft.source}):`}
-              </strong>{' '}
-              {draft.originalText}
-            </small>
-            <small>
-              <strong>
-                {language === 'mr-IN'
-                  ? 'SAMATVA ला समजलेले:'
-                  : language === 'hi-IN'
-                    ? 'SAMATVA ने क्या समझा:'
-                    : 'What SAMATVA understood:'}
-              </strong>{' '}
-              {draft.intent === 'supplier_quote_draft' && draft.quoteDraft
-                ? draft.quoteDraft.priceBasis === 'ambiguous'
-                  ? `${draft.quoteDraft.cartons} packs × ${draft.quoteDraft.unitsPerCarton} (${language === 'mr-IN' ? 'खाली प्रति नग किंवा प्रति पॅक निवडा' : language === 'hi-IN' ? 'नीचे प्रति इकाई या प्रति पैक चुनें' : 'confirm per unit or per pack below'})`
-                  : `${draft.quoteDraft.cartons} packs × ${draft.quoteDraft.unitsPerCarton} (${formatRupees(draft.quoteDraft.deliveredTotalPaise)} total)`
-                : draft.lines.length > 0
-                  ? draft.lines.map((l) => (l.kind === 'goods' ? `${l.count ?? '?'} × ${l.label}` : l.scopeText || l.title)).join('; ')
-                  : language === 'mr-IN'
-                    ? 'खाली स्पष्टीकरण आवश्यक'
+          {!compact && (
+            <div className="p6-diff-note" style={{ display: 'grid', gap: 2 }}>
+              <small>{t(language, 'sim_notice')}</small>
+              <small>
+                <strong>
+                  {language === 'mr-IN'
+                    ? `ऐकलेले (${draft.source === 'transcript' ? 'नमुना मसुदा' : draft.source}):`
                     : language === 'hi-IN'
-                      ? 'नीचे स्पष्टीकरण आवश्यक'
-                      : 'Needs clarification below'}
-            </small>
-            <small>
-              <strong>
+                      ? `जो सुना (${draft.source === 'transcript' ? 'सैंपल टेक्स्ट' : draft.source}):`
+                      : `What was heard (${draft.source === 'transcript' ? 'sample transcript' : draft.source}):`}
+                </strong>{' '}
+                {draft.originalText}
+              </small>
+              <small>
+                <strong>
+                  {language === 'mr-IN'
+                    ? 'SAMATVA ला समजलेले:'
+                    : language === 'hi-IN'
+                      ? 'SAMATVA ने क्या समझा:'
+                      : 'What SAMATVA understood:'}
+                </strong>{' '}
+                {draft.intent === 'supplier_quote_draft' && draft.quoteDraft
+                  ? draft.quoteDraft.priceBasis === 'ambiguous'
+                    ? `${draft.quoteDraft.cartons} packs × ${draft.quoteDraft.unitsPerCarton} (${language === 'mr-IN' ? 'खाली प्रति नग किंवा प्रति पॅक निवडा' : language === 'hi-IN' ? 'नीचे प्रति इकाई या प्रति पैक चुनें' : 'confirm per unit or per pack below'})`
+                    : `${draft.quoteDraft.cartons} packs × ${draft.quoteDraft.unitsPerCarton} (${formatRupees(draft.quoteDraft.deliveredTotalPaise)} total)`
+                  : draft.lines.length > 0
+                    ? draft.lines.map((l) => (l.kind === 'goods' ? `${l.count ?? '?'} × ${l.label}` : l.scopeText || l.title)).join('; ')
+                    : language === 'mr-IN'
+                      ? 'खाली स्पष्टीकरण आवश्यक'
+                      : language === 'hi-IN'
+                        ? 'नीचे स्पष्टीकरण आवश्यक'
+                        : 'Needs clarification below'}
+              </small>
+              <small>
+                <strong>
+                  {language === 'mr-IN'
+                    ? 'पुष्टी केल्यावर काय होईल:'
+                    : language === 'hi-IN'
+                      ? 'पुष्टि करने पर क्या होगा:'
+                      : 'What will happen on confirmation:'}
+                </strong>{' '}
                 {language === 'mr-IN'
-                  ? 'पुष्टी केल्यावर काय होईल:'
+                  ? 'तुम्ही खालील स्वतंत्र पाठवा किंवा मंजूर करा बटण दाबेपर्यंत कोणतीही ऑर्डर, कोट किंवा बदल केला जात नाही.'
                   : language === 'hi-IN'
-                    ? 'पुष्टि करने पर क्या होगा:'
-                    : 'What will happen on confirmation:'}
-              </strong>{' '}
-              {language === 'mr-IN'
-                ? 'तुम्ही खालील स्वतंत्र पाठवा किंवा मंजूर करा बटण दाबेपर्यंत कोणतीही ऑर्डर, कोट किंवा बदल केला जात नाही.'
-                : language === 'hi-IN'
-                  ? 'जब तक आप नीचे अलग से भेजने या पुष्टि का बटन नहीं दबाते, कोई ऑर्डर, कोट या बदलाव नहीं होता।'
-                  : 'Nothing is ordered, quoted, or changed until you tap a specific send or confirm button below.'}
-            </small>
-          </div>
+                    ? 'जब तक आप नीचे अलग से भेजने या पुष्टि का बटन नहीं दबाते, कोई ऑर्डर, कोट या बदलाव नहीं होता।'
+                    : 'Nothing is ordered, quoted, or changed until you tap a specific send or confirm button below.'}
+              </small>
+            </div>
+          )}
 
           {optionalAssistNote && (
             <div className="p6-question-box" role="status" aria-live="polite">
@@ -1619,7 +1694,7 @@ export function RequestComposer({
             </div>
           )}
 
-          {speaking && readbackText && (
+          {speaking && readbackText && !compact && (
             <div className="p6-diff-note" role="status" aria-live="polite">
               {readbackText}
             </div>
@@ -1648,11 +1723,11 @@ export function RequestComposer({
                   <span>Show tasks across all my workspaces</span>
                 </label>
               )}
-              {taskSummary.length === 0 ? (
+              {taskSummary.length === 0 ? (!compact && (
                 <p style={{ margin: 0, fontSize: 14, color: 'var(--sam-ink-secondary)' }}>
                   {readbackText || t(language, 'caught_up')}
                 </p>
-              ) : (
+              )) : (
                 taskSummary.map((item) => (
                   <div key={item.id} className="p6-line-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
                     <div>
@@ -1722,7 +1797,7 @@ export function RequestComposer({
           )}
 
           {/* Clarifying questions with one-tap choices */}
-          {draft.questions.map((q, idx) => (
+          {draft.questions.map((q, idx) => compact && !q.choices?.length && draft.samChat?.reply.includes(q.message) ? null : (
             <div key={`${q.field}-${idx}`} className="p6-question-box" role="status" aria-live="polite">
               <span>{q.message}</span>
               {q.choices && q.choices.length > 0 && (
@@ -2054,8 +2129,41 @@ export function RequestComposer({
               </button>
             </form>
           )}
-        </section>
+        </RequestReview>
       )}
+    </>
+  )
+
+  return (
+    <div className="request-entry" data-resting={!compact} data-recording={recording}
+      data-docked={docked || undefined} style={{ display: 'grid', gap: 'var(--sam-space-3)' }}>
+      {composer}
+      {compact ? (
+        <div ref={responseRef} tabIndex={-1} className="sam-response" data-thinking={busy || undefined}>
+          {((docked && history.hasMore) || history.failed) && (
+            <button type="button" className="sam-older" disabled={history.loading} onClick={history.loadOlder}>
+              {history.loading ? labels.loading : history.failed ? labels.retry : labels.older}
+            </button>
+          )}
+          {docked && older.map(turn => (
+            <div className="sam-turn" key={turn.id}>
+              <UserMessage message={turn.message} language={language} />
+              <strong className="sam-speaker">Sam</strong>
+              <p className="sam-reply" dir="auto">{turn.reply}</p>
+            </div>
+          ))}
+          <div className="sam-current" ref={currentRef}>
+            {message && <UserMessage message={message} language={language} />}
+            {busy && (
+              <div className="sam-thinking" role="status">
+                <span className="sam-orb" aria-hidden="true"><span className="sam-droplet" /></span>
+                <span>{language === 'hi-IN' ? 'सैम सोच रही है…' : language === 'mr-IN' ? 'सॅम विचार करत आहे…' : 'Sam is thinking…'}</span>
+              </div>
+            )}
+            <div className="sam-feedback" hidden={busy}>{feedback}</div>
+          </div>
+        </div>
+      ) : feedback}
     </div>
   )
 }

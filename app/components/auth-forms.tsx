@@ -29,13 +29,14 @@ function PasswordField({
 }) {
   const [show, setShow] = useState(false)
   return (
-    <label className="auth-field" htmlFor={id}>
-      {label}
+    <div className="auth-field">
+      <label htmlFor={id}>{label}</label>
       <div className="auth-pw-row">
         <input
           id={id}
           name={name}
           type={show ? 'text' : 'password'}
+          aria-describedby={autoComplete === 'new-password' ? `${id}-hint` : undefined}
           autoComplete={autoComplete}
           required
           minLength={autoComplete === 'new-password' ? 8 : 1}
@@ -51,7 +52,10 @@ function PasswordField({
           {show ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
         </button>
       </div>
-    </label>
+      {autoComplete === 'new-password' && (
+        <small id={`${id}-hint`}>8+ characters with a letter and a number.</small>
+      )}
+    </div>
   )
 }
 
@@ -63,7 +67,7 @@ export function SignInForm({ next, banner, evaluatorEnabled }: {
   const [preview, startPreview, entering] = useActionState(openEvaluatorPreview, initial)
   const [state, action, pending] = useActionState(signInAction, initial)
   return (
-    <section className="auth-card sam-fade-in sam-login-card">
+    <section className="sam-fade-in sam-login-card">
       <div>
         <h1>Welcome back</h1>
         <p>Sign in to pick up where you left off.</p>
@@ -114,7 +118,6 @@ export function SignInForm({ next, banner, evaluatorEnabled }: {
               {entering ? 'Opening demo…' : 'Continue as evaluator'}
             </button>
           </form>
-          <small>Shared workspace · Sample data only</small>
           {preview.error && <p className="auth-error" role="alert">{preview.error}</p>}
         </div>
       )}
@@ -125,14 +128,10 @@ export function SignInForm({ next, banner, evaluatorEnabled }: {
 export function SignUpForm() {
   const [state, action, pending] = useActionState(signUpAction, initial)
   return (
-    <section className="auth-card sam-fade-in">
+    <section className="sam-fade-in sam-login-card">
       <div>
-        <div className="eyebrow">CONNECTED MODE</div>
-        <h1>Create your account</h1>
-        <p>
-          New accounts start as buyer profiles. After verifying your email, you can also create a
-          shop, supplier or service workspace.
-        </p>
+        <h1>Create account</h1>
+        <p>Start as a buyer. Add a business after you verify your email.</p>
       </div>
       {state.error && (
         <p className="auth-error" role="alert">
@@ -173,7 +172,7 @@ export function SignUpForm() {
         <PasswordField
           id="signup-password"
           name="password"
-          label="Password (8+ chars, letter and number)"
+          label="Password"
           autoComplete="new-password"
         />
         <button className="sam-pill-dark" type="submit" disabled={pending} style={{ width: '100%' }}>
@@ -192,11 +191,10 @@ export function SignUpForm() {
 export function ForgotPasswordForm() {
   const [state, action, pending] = useActionState(forgotPasswordAction, initial)
   return (
-    <section className="auth-card sam-fade-in">
+    <section className="sam-fade-in sam-login-card">
       <div>
-        <div className="eyebrow">ACCOUNT RECOVERY</div>
-        <h1>Recover access</h1>
-        <p>We will send a recovery link to your local Mailpit inbox if the email is registered.</p>
+        <h1>Forgot password?</h1>
+        <p>Enter your email to get a password reset link.</p>
       </div>
       {state.error && (
         <p className="auth-error" role="alert">
@@ -237,11 +235,10 @@ export function ForgotPasswordForm() {
 export function ResetPasswordForm() {
   const [state, action, pending] = useActionState(resetPasswordAction, initial)
   return (
-    <section className="auth-card sam-fade-in">
+    <section className="sam-fade-in sam-login-card">
       <div>
-        <div className="eyebrow">ACCOUNT RECOVERY</div>
         <h1>New password</h1>
-        <p>Enter a new password for your connected SAMATVA account.</p>
+        <p>Choose a new password for your account.</p>
       </div>
       {state.error && (
         <p className="auth-error" role="alert">
@@ -260,7 +257,7 @@ export function ResetPasswordForm() {
         <PasswordField
           id="reset-password"
           name="password"
-          label="New password (8+ chars, letter and number)"
+          label="New password"
           autoComplete="new-password"
         />
         <button className="sam-pill-dark" type="submit" disabled={pending} style={{ width: '100%' }}>

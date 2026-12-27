@@ -19,6 +19,7 @@ export default async function ActivityPage() {
 
   return (
     <ActivityClient
+      userId={auth.ctx.user.id}
       displayName={auth.ctx.profile.display_name}
       workspaces={auth.ctx.workspaces}
       activeWorkspaceId={savedWs?.organization_id}

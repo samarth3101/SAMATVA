@@ -90,6 +90,7 @@ try {
   const enqPage = await buyerCtx.newPage()
   guard(enqPage, 'buyer-explore')
   await enqPage.goto(`${BASE_URL}/explore`, { waitUntil: 'networkidle' })
+  await enqPage.getByRole('link', { name: 'Stationery & office' }).click()
   await enqPage.locator('article:has-text("A5 ruled notebook")').first().getByRole('button', { name: 'Enquire' }).click()
   await enqPage.locator('section[role="dialog"]').getByText('SHOP PICKUP ONLY').waitFor()
   await enqPage.locator('section[role="dialog"]').getByLabel(/Quantity/i).fill('30')

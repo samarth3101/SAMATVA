@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 
-// The island and sheet share one focus scope, so tabs stay interactive while Ask is open.
+// Skip the island while it slides offscreen. Its trigger gets focus back on close.
 // Explicit wrapping also keeps Tab away from browser chrome at either end.
 export function useModalFocus(open: boolean, trigger: RefObject<HTMLButtonElement | null>) {
   const ref = useRef<HTMLDivElement>(null)
@@ -16,9 +16,10 @@ export function useModalFocus(open: boolean, trigger: RefObject<HTMLButtonElemen
     if (page) page.inert = true
     document.body.style.overflow = 'hidden'
     const focusables = () => Array.from(modal.querySelectorAll<HTMLElement>(
-      'a[href],button,input,select,textarea,[tabindex]',
-    )).filter(el => el.tabIndex >= 0 && !el.matches(':disabled') && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden')
-    const initial = modal.querySelector<HTMLElement>('textarea') ?? focusables()[0]
+      'a[href],button,input,select,textarea,summary,[tabindex]',
+    )).filter(el => el.tabIndex >= 0 && !el.closest('[inert]') && !el.matches(':disabled, details:not([open]) > :not(summary) *') && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden')
+    // Avoid covering the welcome and controls with the touch keyboard on open.
+    const initial = modal.querySelector<HTMLElement>(matchMedia('(pointer: coarse)').matches ? '[data-initial-focus]' : 'textarea') ?? focusables()[0]
     initial?.focus({ preventScroll: true })
     const wrap = (event: KeyboardEvent) => {
       if (event.key !== 'Tab') return

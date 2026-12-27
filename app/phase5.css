@@ -62,14 +62,6 @@ html, body {
   color: var(--sam-forest);
   margin-top: 2px;
 }
-.sam-icon-btn {
-  width: var(--sam-touch-min);
-  height: var(--sam-touch-min);
-  border-radius: var(--sam-radius-pill);
-  border: 1px solid var(--sam-line);
-  background: var(--sam-surface-muted);
-  color: var(--sam-ink);
-}
 
 /* Shared Phase 5 Layout Primitives */
 .sam-eyebrow {
@@ -154,11 +146,6 @@ html, body {
   .sam-grid-3 {
     grid-template-columns: 1fr;
   }
-}
-.sam-quick-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sam-space-2);
 }
 .sam-chip {
   min-height: 36px;

@@ -141,16 +141,6 @@
   color: var(--sam-ink-muted);
 }
 
-.p6-composer-actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sam-space-2);
-  flex-wrap: wrap;
-  border-top: 1px solid var(--sam-line);
-  padding-top: var(--sam-space-3);
-}
-
 .p6-composer-left {
   display: flex;
   align-items: center;
@@ -437,10 +427,6 @@
 
 /* Ensure narrow 320px screens never clip labels or overflow */
 @media (max-width: 360px) {
-  .p6-composer-actions {
-    flex-direction: column;
-    align-items: stretch;
-  }
   .p6-composer-left {
     justify-content: flex-start;
   }
