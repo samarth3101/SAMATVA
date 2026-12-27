@@ -7,6 +7,7 @@
 <p align="center"><strong>One identity. One connected ecosystem. Equal opportunity to grow.</strong></p>
 
 <p align="center">
+  <a href="https://samatva-market.vercel.app/"><strong>Try SAMATVA</strong></a> &nbsp;·&nbsp;
   <a href="#follow-a-request">How it works</a> &nbsp;·&nbsp;
   <a href="#the-invoice-challenge">Invoice challenge</a> &nbsp;·&nbsp;
   <a href="#run-locally">Run locally</a>
@@ -26,6 +27,12 @@ SAMATVA brings customers, shops, suppliers and service providers into one local 
     <img src="docs/screenshots/phase-6/home-1440.png" alt="SAMATVA task-first Home with multilingual request composer, acting-capability workspace switcher and caught-up status">
   </picture>
 </p>
+
+## Try the hosted demo
+
+Open [SAMATVA](https://samatva-market.vercel.app/) and choose **Experience → Continue as evaluator**. Each guest gets a separate buyer session. Try asking for “30 A5 notebooks” or browse **Buy products → Stationery & office**. Use sample data only. Signing out ends access to that guest’s history.
+
+The demo uses a synthetic catalogue and simulated AI. The local walkthrough accounts work only in the local setup.
 
 ## Ask Sam
 

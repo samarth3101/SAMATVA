@@ -12,6 +12,7 @@ export async function GET() {
   if (cfg) {
     try {
       const res = await fetch(`${cfg.url}/auth/v1/health`, {
+        headers: { apikey: cfg.anonKey },
         signal: AbortSignal.timeout(3000),
         cache: 'no-store',
       })

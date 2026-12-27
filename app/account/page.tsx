@@ -35,9 +35,9 @@ export default async function AccountPage() {
               {profile.display_name}
             </h1>
             <p style={{ margin: '4px 0 0', fontSize: 14.5, color: 'var(--sam-ink-secondary)' }}>
-              {user.email} ·{' '}
+              {user.is_anonymous ? 'Guest session' : user.email} ·{' '}
               <span className="sam-status-pill" data-tone={user.email_confirmed_at ? 'leaf' : 'clay'}>
-                {user.email_confirmed_at ? 'Email verified' : 'Verification pending'}
+                {user.is_anonymous ? 'Sample data only' : user.email_confirmed_at ? 'Email verified' : 'Verification pending'}
               </span>
             </p>
           </div>

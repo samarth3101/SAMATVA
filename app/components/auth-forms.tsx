@@ -59,12 +59,34 @@ function PasswordField({
   )
 }
 
-export function SignInForm({ next, banner, evaluatorEnabled }: {
+// Use the visitor's browser so Supabase can apply its per-IP guest limits.
+async function openGuestSession(): Promise<AuthActionState> {
+  try {
+    const { createClient } = await import('../../lib/supabase/client')
+    const { auth } = createClient()
+    const { data } = await auth.getSession()
+    if (!data.session) {
+      const { error } = await auth.signInAnonymously({ options: { data: { display_name: 'Evaluator' } } })
+      if (error) {
+        return { error: error.status === 429
+          ? 'Too many demo visits. Please try again later.'
+          : 'Could not open the demo. Please try again.' }
+      }
+    }
+    window.location.replace('/home')
+    return {}
+  } catch {
+    return { error: 'Could not connect. Please check your connection and try again.' }
+  }
+}
+
+export function SignInForm({ next, banner, evaluatorEnabled, guestEnabled }: {
   next?: string
   banner?: string
   evaluatorEnabled: boolean
+  guestEnabled: boolean
 }) {
-  const [preview, startPreview, entering] = useActionState(openEvaluatorPreview, initial)
+  const [preview, startPreview, entering] = useActionState(guestEnabled ? openGuestSession : openEvaluatorPreview, initial)
   const [state, action, pending] = useActionState(signInAction, initial)
   return (
     <section className="sam-fade-in sam-login-card">
@@ -110,7 +132,7 @@ export function SignInForm({ next, banner, evaluatorEnabled }: {
           Create account
         </Link>
       </div>
-      {evaluatorEnabled && (
+      {(evaluatorEnabled || guestEnabled) && (
         <div className="sam-evaluator">
           <form action={startPreview}>
             <button className="sam-evaluator-button" disabled={entering || pending}>

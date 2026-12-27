@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation'
-import { evaluatorPreviewEnabled } from '../../lib/evaluator-preview'
+import { evaluatorGuestsEnabled, evaluatorPreviewEnabled } from '../../lib/evaluator-preview'
 import { getAuthContext } from '../../lib/dal'
 import { safeInternalPath } from '../../lib/config'
 import { SignInForm } from '../components/auth-forms'
@@ -46,7 +46,12 @@ export default async function LoginPage({
 
   return (
     <AuthScreen>
-      <SignInForm next={params.next} banner={banner} evaluatorEnabled={evaluatorPreviewEnabled()} />
+      <SignInForm
+        next={params.next}
+        banner={banner}
+        evaluatorEnabled={evaluatorPreviewEnabled()}
+        guestEnabled={evaluatorGuestsEnabled()}
+      />
     </AuthScreen>
   )
 }

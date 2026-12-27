@@ -1,14 +1,21 @@
 # SAMATVA architecture
 
-## Current implementation (Phase 7, local verification)
+## Current implementation (Phase 7)
 
-Next.js 16.5 App Router, React 19, TypeScript 5.9, and local Supabase (PostgreSQL 17, Auth, RLS, Storage, Realtime). The public welcome page at `/` sends signed-in users to `/home` and visitors to sign-in. Old `/sample` links resolve to Home through the same access checks. Connected universal commerce spans `/home`, `/explore`, `/market`, `/procurement`, `/activity`, `/scan`, `/merchant`, `/supplier`, `/account` and `/onboarding` with migrations `0001–0019` and synthetic seed fixtures across Grocery, Stationery, Construction, Restaurant procurement and Services.
+Next.js 16.5 App Router, React 19, TypeScript 5.9, and Supabase (PostgreSQL 17, Auth, RLS, Storage, Realtime). The public welcome page at `/` sends signed-in users to `/home` and visitors to sign-in. Old `/sample` links resolve to Home through the same access checks. Connected universal commerce spans `/home`, `/explore`, `/market`, `/procurement`, `/activity`, `/scan`, `/merchant`, `/supplier`, `/account` and `/onboarding` with migrations `0001–0019` and synthetic seed fixtures across Grocery, Stationery, Construction, Restaurant procurement and Services.
 
 ### Entry and navigation
 
 - Sign-in and email confirmation default to Home. Explicit internal destinations such as `/market` still open directly. A failed connection offers a retry and a link to the welcome page.
 - The shared island stays mounted as users switch pages. Ask Sam uses the active workspace and language. Personal Home has six shortcuts. Business workspaces retain their task lists.
-- One-click evaluator access is limited to the explicitly enabled, isolated local tour with Sarvam disabled. The server selects the synthetic account. Ordinary sign-in never grants shared access.
+- The isolated local tour uses a server-selected synthetic buyer. The [hosted evaluator demo](https://samatva-market.vercel.app/) creates a separate anonymous Supabase buyer in each fresh browser session. Both modes require disabled Sarvam calls.
+
+### Hosted evaluator setup
+
+- Use a dedicated Supabase project. Apply migrations 0001–0019 to an empty database. Run `node scripts/evaluator-seed.mjs` and apply the resulting SQL once. It rejects nonempty projects and leaves the synthetic accounts without login passwords. Keep the ordinary local seed out of hosted deployments.
+- Enable anonymous sign-ins and configure the public origin and callback redirects for `/auth/callback?next=/home` and `/auth/callback?next=/reset-password`. Create the private `supplier-docs` bucket for JPEG and PNG files up to 5 MiB.
+- Configure the Vercel project with `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, a random server-only `RATE_LIMIT_SALT`, `SAMATVA_DISABLE_SARVAM=1` and `SAMATVA_EVALUATOR_PROJECT` matching the dedicated Supabase project reference. Leave local tour flags, seed credentials and provider keys unset.
+- Verify the public deployment with `node scripts/verify-evaluator.mjs https://samatva-market.vercel.app` using a Playwright Chromium installation. This creates two guest accounts and a synthetic request. Signing out ends access to the guest session but does not erase stored records.
 - Migrations `0017–0019` add usage reservations, an append-only attempt history and document job coordination. Run `node scripts/run-phase7-acceptance.mjs` against disposable fixtures to check the upgrade, restoration and browser flow.
 
 ### Phase 6 experience updates (`0014_phase6_workspace_context.sql`)
