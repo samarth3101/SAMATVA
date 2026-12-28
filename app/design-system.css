@@ -1704,29 +1704,22 @@ dialog::backdrop {
 }
 
 .sam-older:hover { text-decoration: underline; }
-.sam-response[data-thinking] .sam-thinking { padding-top: 24px; }
-.sam-response[data-thinking]:not(:has(.sam-turn)) { align-content: center; }
-.sam-response:has(.sam-turn) .sam-thinking {
+.sam-thinking {
   display: flex;
   align-items: center;
+  justify-self: start;
   gap: 12px;
   font-size: 14px;
-  padding-top: 0;
-}
-.sam-response:has(.sam-turn) .sam-thinking .sam-orb {
-  margin: 0;
-  width: 46px;
-  height: 46px;
-}
-.sam-thinking {
-  display: grid;
-  justify-items: center;
-  gap: 24px;
-  font-size: 16px;
   font-weight: 500;
   color: #394572;
 }
-.sam-thinking .sam-orb { cursor: default; }
+.sam-thinking .sam-orb {
+  flex: none;
+  margin: 0;
+  width: 46px;
+  height: 46px;
+  cursor: default;
+}
 /* Vary the distance without restarting the float when playback changes. */
 @property --sam-lift {
   syntax: '<percentage>';
@@ -1735,7 +1728,6 @@ dialog::backdrop {
 }
 @media (max-height: 420px) {
   .ask-plane:has([data-docked]) { padding-block: 60px 10px; }
-  .sam-thinking { gap: 2px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   body:has(.sam-island-layer[data-navigating]) #sam-page-content main {
@@ -1751,7 +1743,7 @@ dialog::backdrop {
   .sam-droplet[data-mode="listening"] { --sam-lift: 3%; }
   .sam-droplet[data-mode="speaking"] { --sam-lift: 4%; }
   .sam-droplet[data-mode="thinking"] { --sam-lift: 5%; }
-  .sam-thinking > span:last-child { animation: sam-thinking-fade 260ms 120ms ease-out backwards; }
+  .sam-thinking { animation: sam-thinking-fade 200ms ease-out; }
   .sam-welcome-orb h2, .sam-dismiss {
     animation: sam-intro 570ms 370ms cubic-bezier(.22,.7,.25,1) backwards;
   }

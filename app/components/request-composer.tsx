@@ -749,7 +749,7 @@ export function RequestComposer({
   const currentRef = useRef<HTMLDivElement>(null)
   const composerRef = useRef<HTMLFormElement>(null)
   const responseRef = useRef<HTMLDivElement>(null)
-  const startPosition = useRef<{ bar: number; drop?: number } | null>(null)
+  const startBarTop = useRef<number | null>(null)
   const revealAfter = useRef(0)
 
   // Measure before changing layout, then animate only the translation to the new position.
@@ -757,8 +757,8 @@ export function RequestComposer({
     const bar = composerRef.current
     const response = responseRef.current
     if (!docked || !bar || !response) return
-    const start = startPosition.current
-    startPosition.current = null
+    const start = startBarTop.current
+    startBarTop.current = null
     const current = currentRef.current
     if (current) {
       // Keep the start of a long reply visible; short exchanges settle at the bottom.
@@ -769,17 +769,12 @@ export function RequestComposer({
       response.focus({ preventScroll: true })
     }
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    if (start) {
-      const glide = (element: HTMLElement, from: number) => {
-        const distance = from - element.getBoundingClientRect().top
-        element.animate([{ translate: `0 ${distance}px` }, { translate: '0 0' }], {
-          duration: 540, easing: 'cubic-bezier(.22,.75,.2,1)',
-        })
-      }
-      glide(bar, start.bar)
+    if (start !== null) {
+      const distance = start - bar.getBoundingClientRect().top
+      bar.animate([{ translate: `0 ${distance}px` }, { translate: '0 0' }], {
+        duration: 540, easing: 'cubic-bezier(.22,.75,.2,1)',
+      })
       revealAfter.current = performance.now() + 320
-      const drop = response.querySelector<HTMLElement>('.sam-orb')
-      if (drop && start.drop !== undefined) glide(drop, start.drop)
     }
     if (!busy && current) {
       current.querySelector('.sam-feedback')?.animate([{ opacity: 0, translate: '0 12px' }, { opacity: 1, translate: '0 0' }], {
@@ -793,7 +788,7 @@ export function RequestComposer({
     inputText: string,
     source: 'typed' | 'transcript' | 'reviewed_document',
     previous: RequestDraft | null,
-    allWsFlag = includeAllWorkspaces,
+    scopeOverride?: boolean,
   ) {
     const trimmed = inputText.trim()
     if (!trimmed) {
@@ -805,37 +800,32 @@ export function RequestComposer({
     const ctrl = new AbortController()
     abortRef.current = ctrl
     if (compact && !docked && composerRef.current) {
-      const bar = composerRef.current
-      startPosition.current = {
-        bar: bar.getBoundingClientRect().top,
-        drop: bar.closest('.sam-ask-content')?.querySelector('.sam-orb')?.getBoundingClientRect().top,
-      }
+      startBarTop.current = composerRef.current.getBoundingClientRect().top
     }
-    if (compact && !previous) setSending(trimmed)
+    const newMessage = compact && !previous && scopeOverride === undefined
+    const submittedVersion = inputVersionRef.current
+    let delivered = false
+    if (newMessage) {
+      setSending(trimmed)
+      setText('')
+    }
     setBusy(true)
     setError('')
     setConflictMsg('')
     cancelSpeechNow()
 
-    // Flush any pending debounced local edit BEFORE resolving a follow-up correction against the server!
-    if (previous && conflictRef.current) {
-      setBusy(false)
-      return
-    }
-    if ((previous || compact) && saveTimerRef.current && draft) {
-      clearTimeout(saveTimerRef.current)
-      saveTimerRef.current = null
-      const flushed = await persistDraftOrdered(previous ?? draft)
-      if (flushed.status === 'conflict' || (compact && flushed.status !== 'ok')) {
-        setSending('')
-        setBusy(false)
-        return
-      }
-    } else {
-      await saveChainRef.current
-    }
-
     try {
+      // Preserve pending edits before submitting a follow-up or correction.
+      if (previous && conflictRef.current) return
+      if ((previous || compact) && saveTimerRef.current && draft) {
+        clearTimeout(saveTimerRef.current)
+        saveTimerRef.current = null
+        const flushed = await persistDraftOrdered(previous ?? draft)
+        if (flushed.status === 'conflict' || (compact && flushed.status !== 'ok')) return
+      } else {
+        await saveChainRef.current
+      }
+      if (seqRef.current !== seq) return
       const res = await fetch('/api/requests/resolve', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -847,7 +837,7 @@ export function RequestComposer({
           language,
           activeWorkspaceId,
           actingMode,
-          includeAllWorkspaces: allWsFlag,
+          includeAllWorkspaces: scopeOverride ?? includeAllWorkspaces,
           draftId: previous ? (serverIdRef.current ?? previous.id) : undefined,
           expectedServerRevision: previous ? serverRevRef.current : null,
           previousDraft: previous,
@@ -906,7 +896,7 @@ export function RequestComposer({
         setOptionalAssistNote('')
       }
       setDraft(nextDraft)
-      if (compact && !previous) setText(value => value.trim() === trimmed ? '' : value)
+      delivered = true
       setReadbackText(data.readbackText ?? '')
       setLookupByLine(nextLookup)
       setTaskSummary(data.taskSummary ?? [])
@@ -941,6 +931,10 @@ export function RequestComposer({
       setError('Could not reach the server. Check your connection and try again.')
     } finally {
       if (seqRef.current === seq) {
+        // Restore a failed send only if the user hasn't started another message.
+        if (newMessage && !delivered && inputVersionRef.current === submittedVersion) {
+          setText(value => value || inputText)
+        }
         setSending('')
         setBusy(false)
       }
@@ -2171,7 +2165,7 @@ export function RequestComposer({
           requestAnimationFrame(() => composerRef.current?.querySelector('textarea')?.focus())
         }} />}
       {compact ? (
-        <div ref={responseRef} tabIndex={-1} className="sam-response" data-thinking={busy || undefined}>
+        <div ref={responseRef} tabIndex={-1} className="sam-response">
           {(docked && (history.hasMore || history.failed)) && (
             <button type="button" className="sam-older" disabled={history.loading} onClick={history.loadOlder}>
               {history.loading ? labels.loading : history.failed ? labels.retry : labels.older}

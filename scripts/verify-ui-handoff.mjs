@@ -13,7 +13,18 @@ async function checkAskDock(page, trigger) {
   assert.deepEqual(await bar.boundingBox(), start, 'Typing moved the Ask Sam bar')
   const endpoint = '**/api/requests/resolve'
   let release
-  const gate = new Promise(resolve => { release = resolve })
+  let gate = new Promise(resolve => { release = resolve })
+  async function checkPending() {
+    const row = dialog.locator('.sam-thinking')
+    await row.waitFor()
+    assert.equal(await input.inputValue(), '', 'Sent text must clear before the response arrives')
+    const orb = await row.locator('.sam-orb').boundingBox()
+    const label = await row.locator(':scope > span:last-child').boundingBox()
+    const current = await dialog.locator('.sam-current').boundingBox()
+    assert.ok(orb.x - current.x <= 17 && orb.width <= 48, 'Expected a small, left-aligned bubble')
+    assert.ok(label.x > orb.x + orb.width && label.x - orb.x - orb.width <= 16)
+    assert.ok(Math.abs((orb.y + orb.height / 2) - (label.y + label.height / 2)) < 1)
+  }
   const preview = async route => {
     await gate
     // Use the real request resolver without storing a test draft.
@@ -23,15 +34,17 @@ async function checkAskDock(page, trigger) {
   try {
     await input.press('Enter')
     const bubble = dialog.locator('.sam-thinking .sam-droplet[data-mode="thinking"]')
-    await bubble.waitFor()
+    await checkPending()
     assert.equal(await bubble.locator('*').count(), 0)
     assert.ok(await bubble.evaluate(el => matchMedia('(prefers-reduced-motion: reduce)').matches ||
       el.getAnimations().some(animation => animation.animationName === 'sam-float')))
     await bar.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)))
     const dock = await bar.boundingBox()
     assert.ok(dock.y > start.y && Math.abs(dock.y + dock.height - page.viewportSize().height + 24) < 1)
+    await input.fill('hello')
     release()
     await dialog.locator('.p6-review-panel').waitFor()
+    assert.equal(await input.inputValue(), 'hello', 'Reply overwrote a new message')
     assert.deepEqual(await bar.boundingBox(), dock, 'Response moved the docked bar')
     assert.equal(await dialog.locator('.p6-review-panel').evaluate(el =>
       getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)')
@@ -39,9 +52,12 @@ async function checkAskDock(page, trigger) {
     assert.ok(firstReply)
     await dialog.locator('.sam-review-controls > summary').click()
     assert.ok(await dialog.locator('.p6-correction-form').isVisible())
-    await input.fill('hello')
-    await input.press('Enter')
+    gate = new Promise(resolve => { release = resolve })
+    await dialog.locator('.sam-send').click()
+    await checkPending()
     await dialog.locator('.sam-turn').waitFor()
+    await input.fill('hello')
+    release()
     await dialog.locator('.sam-thinking').waitFor({ state: 'hidden' })
     assert.deepEqual(await dialog.locator('.sam-message').allTextContents(),
       ['30 A5 notebooks and binding for 2 reports on Saturday', 'hello'])
@@ -49,6 +65,11 @@ async function checkAskDock(page, trigger) {
     assert.equal(await dialog.locator('.sam-turn button').count(), 0)
     assert.equal(await dialog.locator('.sam-reply').count(), 2)
     assert.deepEqual(await bar.boundingBox(), dock, 'Follow-up moved the docked bar')
+    assert.equal(await input.inputValue(), 'hello', 'Even repeated text is a new message')
+    await page.route(endpoint, route => route.fulfill({ status: 503, json: { error: 'Test unavailable' } }), { times: 1 })
+    await input.press('Enter')
+    await dialog.getByText('Test unavailable').waitFor()
+    assert.equal(await input.inputValue(), 'hello', 'Failed message should be available to retry')
     await page.mouse.click(4, 4)
     await page.keyboard.press('Escape')
     assert.ok(await dialog.isVisible())
