@@ -198,7 +198,7 @@ export function FloatingIslandNav({
           ) : (
             <button key="ask" ref={triggerRef} type="button" className="sam-tab sam-island-voice"
               data-selected={open} aria-label={label} title={label} aria-expanded={open}
-              aria-haspopup="dialog" onClick={event => !open && setWelcome({ scope, ...startWelcome(event.currentTarget, language) })}>
+              aria-haspopup="dialog" onClick={event => !open && setWelcome({ scope, ...startWelcome(event.currentTarget, language, userId) })}>
               <SamatvaBrandMark variant="indigo" size={27} />
               <SamLabel language={language} label={label} />
             </button>

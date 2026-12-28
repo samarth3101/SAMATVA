@@ -390,7 +390,7 @@ export async function POST(req: Request) {
       draft.intent === 'commerce_request' && (draft.lines.length === 0 || draft.questions.length > 0)
     // Phase 7 resolver always runs local deterministic rules first; live 105B requires explicit slot B1 activation.
     const providerMode = 'simulated' as const
-    const providerProvenance = draft.intent === 'show_tasks' || draft.intent === 'invoice_balance' ? 'local_rules' : 'simulated_result'
+    const providerProvenance = draft.intent === 'greeting' || draft.intent === 'show_tasks' || draft.intent === 'invoice_balance' ? 'local_rules' : 'simulated_result'
 
     return jsonNoStore({
       draft,

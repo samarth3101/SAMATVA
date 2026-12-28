@@ -6,9 +6,6 @@ import { X } from 'lucide-react'
 import { type UiLang } from '../../lib/i18n'
 
 export const SamAudio = createContext<{
-  playing: boolean
-  toggle: () => void
-  pause: () => void
   setAgentMode: (mode: Mode) => void
 } | null>(null)
 
@@ -33,18 +30,29 @@ const messages = {
   },
 }
 
-// Start playback directly in the trusted click event, including on iOS.
-// Only the fixed, pre-rendered greeting is fetched. No mic access on open.
-export function startWelcome(trigger: HTMLButtonElement, language: UiLang) {
+// Only remember that the introduction actually started. Never store chat text here.
+const welcomed = new Set<string>()
+export function startWelcome(trigger: HTMLButtonElement, language: UiLang, userId?: string) {
   const bounds = trigger.getBoundingClientRect()
-  const audio = new Audio(`/voice/sam-${language}.wav`)
-  void audio.play().catch(() => {
-    /* The drop remains available for manual playback. */
-  })
+  const key = 'samatva:welcome:' + (userId ?? 'guest')
+  let returning = welcomed.has(key)
+  try {
+    returning ||= sessionStorage.getItem(key) === '1'
+  } catch { /* Use in-memory state if tab storage is unavailable. */ }
+  const question = `/voice/question-${language}.wav`
+  const audio = new Audio(returning ? question : `/voice/sam-${language}.wav`)
+  if (!returning) {
+    audio.addEventListener('playing', () => {
+      welcomed.add(key)
+      try { sessionStorage.setItem(key, '1') } catch { /* In-memory only. */ }
+    }, { once: true })
+  }
+  // Start directly in the trusted click, including on iOS.
+  void audio.play().catch(() => { /* The bubble remains available. */ })
   const x = bounds.left + bounds.width / 2
   const y = bounds.top + bounds.height / 2
   const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))
-  return { audio, x, y, radius: Math.ceil(radius) }
+  return { audio, question, x, y, radius: Math.ceil(radius) }
 }
 
 export function SamWelcome({
@@ -112,7 +120,10 @@ export function SamWelcome({
       audio.pause()
       return
     }
-    if (audio.ended) audio.currentTime = 0
+    // A stopped introduction is never resumed mid-sentence.
+    if (audio.getAttribute('src') !== origin.question || audio.error) audio.src = origin.question
+    else audio.currentTime = 0
+    setUnavailable(false)
     void audio.play().catch(() => {
       if (audio.error) setUnavailable(true)
     })
@@ -145,11 +156,7 @@ export function SamWelcome({
             title={playing ? copy.stop : copy.play}
             aria-label={playing ? copy.stop : copy.play}
           >
-            <SamDrop
-              mode={playing ? 'speaking' : agentMode}
-              audio={playing ? audio : undefined}
-              language={language}
-            />
+            <SamDrop mode={playing ? 'speaking' : agentMode} />
           </button>
           {unavailable && <p role="status">{copy.greeting}</p>}
           <h2>{copy.question}</h2>
@@ -158,11 +165,9 @@ export function SamWelcome({
           className="sam-ask-body"
           onSubmitCapture={() => audio.pause()}
           onInputCapture={() => audio.pause()}
-          onClickCapture={(event) => {
-            if (!(event.target as Element).closest('[data-voice-control]')) audio.pause()
-          }}
+          onClickCapture={() => audio.pause()}
         >
-          <SamAudio.Provider value={{ playing, toggle: toggleGreeting, pause: () => audio.pause(), setAgentMode }}>
+          <SamAudio.Provider value={{ setAgentMode }}>
             {children}
           </SamAudio.Provider>
         </div>

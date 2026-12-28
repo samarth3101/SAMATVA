@@ -1,7 +1,7 @@
 'use client'
 import { SamAudio } from './sam-welcome'
 import { useContext, useEffect, useRef, useState } from 'react'
-import { AudioLines, Mic, X } from 'lucide-react'
+import { Mic, X } from 'lucide-react'
 import { useConsentAudioRecorder } from './use-consent-audio-recorder'
 import {
   applyQuotePriceBasis,
@@ -219,6 +219,8 @@ function NoteEditor({
 
 type Session = { stop: () => Promise<void> }
 export function Conversation({
+  children,
+  record,
   language,
   apply,
   hasText,
@@ -226,6 +228,8 @@ export function Conversation({
   clearMicStatus,
   disabled,
 }: {
+  children: React.ReactNode
+  record: () => void
   language: UiLang
   apply: (s: string) => void
   hasText: boolean
@@ -368,22 +372,18 @@ export function Conversation({
     }
   }
   const active = !['idle', 'ended', 'error'].includes(state)
-  const label = language === 'hi-IN' ? 'आवाज़' : language === 'mr-IN' ? 'आवाज' : 'Voice'
+  // The regular microphone stays unchanged unless a live agent was explicitly assigned.
+  if (!config || recording || hasText || disabled) return children
+  const label = language === 'hi-IN' ? 'आवाज़' : language === 'mr-IN' ? 'आवाज' : 'Voice chat'
   return (
     <>
       <button
-        className="sam-quiet"
+        className="p6-tool-btn"
         type="button"
-        data-voice-control
-        aria-pressed={config ? open : playback?.playing}
-        title={config ? 'Voice chat' : playback?.playing ? 'Pause Sam' : 'Listen to Sam'}
-        disabled={recording || disabled || (!!config && hasText)}
+        aria-label={label}
+        title={label}
+        aria-expanded={open}
         onClick={() => {
-          if (!config) {
-            playback?.toggle()
-            return
-          }
-          playback?.pause()
           if (open) reset()
           else {
             clearMicStatus()
@@ -391,10 +391,9 @@ export function Conversation({
           }
         }}
       >
-        <AudioLines size={17} aria-hidden />
-        {label}
+        <Mic size={16} aria-hidden />
       </button>
-      {config && open && (
+      {open && (
         <div className="sam-conversation" data-voice={state}>
           <div role="status" className="sam-conversation-text">
             {state === 'idle' && (
@@ -412,9 +411,14 @@ export function Conversation({
           </div>
           <div className="sam-row">
             {state === 'idle' && (
-              <button type="button" className="sam-quiet" onClick={start}>
-                Start voice
-              </button>
+              <>
+                <button type="button" className="sam-quiet" onClick={() => { reset(); record() }}>
+                  Record a note
+                </button>
+                <button type="button" className="sam-quiet" onClick={start}>
+                  Start voice
+                </button>
+              </>
             )}
             {active && (
               <button

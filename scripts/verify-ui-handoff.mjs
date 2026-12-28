@@ -22,7 +22,11 @@ async function checkAskDock(page, trigger) {
   await page.route(endpoint, preview)
   try {
     await input.press('Enter')
-    await dialog.locator('.sam-thinking [data-mode="thinking"] canvas').waitFor()
+    const bubble = dialog.locator('.sam-thinking .sam-droplet[data-mode="thinking"]')
+    await bubble.waitFor()
+    assert.equal(await bubble.locator('*').count(), 0)
+    assert.ok(await bubble.evaluate(el => matchMedia('(prefers-reduced-motion: reduce)').matches ||
+      el.getAnimations().some(animation => animation.animationName === 'sam-float')))
     await bar.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)))
     const dock = await bar.boundingBox()
     assert.ok(dock.y > start.y && Math.abs(dock.y + dock.height - page.viewportSize().height + 24) < 1)
@@ -92,10 +96,23 @@ async function checkChatHistory(otherAccount) {
       ask.click(),
     ])
     assert.deepEqual((await history.json()).turns.map(turn => turn.id), ids)
-    await dialog.getByRole('button', { name: 'Continue chat' }).click()
+    assert.deepEqual(await dialog.locator('.ask-tools > *').allTextContents(), ['Activity'])
+    await input.fill('hi')
+    assert.equal(await dialog.locator('.sam-message').count(), 0)
+    const [hello] = await Promise.all([
+      buyer.waitForResponse(r => r.url().endsWith('/api/requests/resolve')),
+      input.press('Enter'),
+    ])
+    const { persistedId } = await hello.json()
+    assert.ok(persistedId)
+    ids.push(persistedId)
+    await dialog.locator('.sam-current .sam-reply').waitFor()
+    assert.deepEqual(await dialog.locator('.sam-message').allTextContents(), ['hi'])
+    assert.deepEqual(await dialog.locator('.sam-reply').allTextContents(), ['Hi! What can I help you with today?'])
+    await dialog.getByRole('button', { name: 'Earlier messages' }).click()
     await dialog.locator('.sam-turn').first().waitFor()
-    assert.deepEqual(await dialog.locator('.sam-message').allTextContents(), messages)
-    assert.deepEqual(await dialog.locator('.sam-reply').allTextContents(), replies)
+    assert.deepEqual(await dialog.locator('.sam-turn .sam-message').allTextContents(), messages)
+    assert.deepEqual(await dialog.locator('.sam-turn .sam-reply').allTextContents(), replies)
     assert.equal(await dialog.locator('.sam-turn button').count(), 0)
     const otherHistory = await otherAccount.request.get(history.url())
     assert.equal(otherHistory.status(), 200)

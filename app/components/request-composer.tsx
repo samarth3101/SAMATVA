@@ -38,9 +38,9 @@ import { useSamHistory } from './use-sam-history'
 import { useConsentAudioRecorder } from './use-consent-audio-recorder'
 
 const chatLabels = {
-  'en-IN': { you: 'You', resume: 'Continue chat', older: 'Earlier messages', retry: 'Retry history', loading: 'Loading…' },
-  'hi-IN': { you: 'आप', resume: 'चैट जारी रखें', older: 'पुराने संदेश', retry: 'फिर से लोड करें', loading: 'लोड हो रहा है…' },
-  'mr-IN': { you: 'तुम्ही', resume: 'चॅट सुरू ठेवा', older: 'आधीचे संदेश', retry: 'पुन्हा लोड करा', loading: 'लोड होत आहे…' },
+  'en-IN': { you: 'You', older: 'Earlier messages', retry: 'Retry history', loading: 'Loading…' },
+  'hi-IN': { you: 'आप', older: 'पुराने संदेश', retry: 'फिर से लोड करें', loading: 'लोड हो रहा है…' },
+  'mr-IN': { you: 'तुम्ही', older: 'आधीचे संदेश', retry: 'पुन्हा लोड करा', loading: 'लोड होत आहे…' },
 }
 
 function UserMessage({ message, language }: { message: string; language: UiLang }) {
@@ -1489,11 +1489,21 @@ export function RequestComposer({
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault()
+                if (e.repeat) return
                 e.currentTarget.form?.requestSubmit()
               }
             }}
           />
-          <div className="p6-composer-left">{micButton}</div>
+          <div className="p6-composer-left">
+            {isPersonal && !docked ? (
+              <Conversation key={currentScopeKey} language={language} apply={editRequest}
+                hasText={Boolean(text)} recording={recording} clearMicStatus={() => recorder.setMicMessage('')}
+                disabled={busy || recorder.isBusy || recorder.micState === 'recorded'}
+                record={() => void recorder.toggleRecord()}>
+                {micButton}
+              </Conversation>
+            ) : micButton}
+          </div>
           {text.trim() && !recording && (
             <button type="submit" className="sam-send" disabled={busy || recorder.isBusy}
               aria-label={t(language, 'btn_review')} title={t(language, 'btn_review')}>
@@ -1597,16 +1607,6 @@ export function RequestComposer({
 
       {compact && !docked && (
         <div className="ask-tools">
-          {isPersonal && (
-            <Conversation key={currentScopeKey} language={language} apply={editRequest}
-              hasText={Boolean(text)} recording={recording} clearMicStatus={() => recorder.setMicMessage('')}
-              disabled={busy || recorder.isBusy || recorder.micState === 'recorded'} />
-          )}
-          {history.turns.length > 0 && (
-            <button type="button" className="sam-resume" onClick={() => setResumed(true)}>
-              {labels.resume}
-            </button>
-          )}
           <Link href="/activity" onClick={onClose}>
             <History size={17} aria-hidden />
             {t(language, 'nav_activity')}
@@ -1614,7 +1614,12 @@ export function RequestComposer({
         </div>
       )}
 
-      {draft && (
+      {compact && draft?.intent === 'greeting' ? (
+        <>
+          <strong className="sam-speaker">Sam</strong>
+          <p className="sam-reply" dir="auto" role="status">{buildDraftReadbackText(draft, [])}</p>
+        </>
+      ) : draft && (
         <RequestReview
           key={draft.id}
           language={language}
@@ -2167,7 +2172,7 @@ export function RequestComposer({
         }} />}
       {compact ? (
         <div ref={responseRef} tabIndex={-1} className="sam-response" data-thinking={busy || undefined}>
-          {((docked && history.hasMore) || history.failed) && (
+          {(docked && (history.hasMore || history.failed)) && (
             <button type="button" className="sam-older" disabled={history.loading} onClick={history.loadOlder}>
               {history.loading ? labels.loading : history.failed ? labels.retry : labels.older}
             </button>

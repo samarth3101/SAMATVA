@@ -145,6 +145,7 @@ export type RequestDraft = {
   source: 'typed' | 'transcript' | 'reviewed_document'
   originalText: string
   intent:
+    | 'greeting'
     | 'commerce_request'
     | 'show_tasks'
     | 'invoice_balance'
@@ -173,6 +174,7 @@ export const requestDraftSchema = z.object({
   source: z.enum(['typed', 'transcript', 'reviewed_document']),
   originalText: z.string().max(1000),
   intent: z.enum([
+    'greeting',
     'commerce_request',
     'show_tasks',
     'invoice_balance',
@@ -875,7 +877,10 @@ export function resolveRequestDraft(input: {
   const draftId = input.draftId ?? input.previous?.id ?? `draft-${Date.now()}`
   const lang = input.language
 
-  if (detectTasksIntent(rawText)) {
+  // Only a standalone salutation. "Hi, I need notebooks" still goes to the catalogue.
+  const greeting = !input.previous &&
+    /^(?:hi+|hey+|hel+o+|hello there|good (?:morning|afternoon|evening)|namaste|namaskar|नमस्ते|नमस्कार|हाय|हैलो|हॅलो)(?:[ ,]+(?:sam|samatva|सॅम|सैम|समत्व))?[\s!.,?।👋]*$/iu.test(rawText)
+  if (greeting || detectTasksIntent(rawText)) {
     return buildDraftEnvelope({
       id: draftId,
       revision: (input.previous?.revision ?? 0) + 1,
@@ -883,7 +888,7 @@ export function resolveRequestDraft(input: {
       language: lang,
       source: input.source,
       originalText: rawText,
-      intent: 'show_tasks',
+      intent: greeting ? 'greeting' : 'show_tasks',
       lines: [],
       exclusions: [],
       sharedDate: null,
@@ -1168,6 +1173,11 @@ export function buildDraftReadbackText(
   draft: RequestDraft,
   catalog: CatalogVariantDTO[],
 ): string {
+  if (draft.intent === 'greeting') {
+    if (draft.language === 'hi-IN') return 'नमस्ते! आज मैं आपकी क्या मदद कर सकती हूँ?'
+    if (draft.language === 'mr-IN') return 'नमस्कार! आज मी तुम्हाला कशी मदत करू शकते?'
+    return 'Hi! What can I help you with today?'
+  }
   if (draft.intent === 'supplier_quote_draft' && draft.quoteDraft) {
     const q = draft.quoteDraft
     const fmt = (paise: number) => `₹${(paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`

@@ -1486,18 +1486,6 @@ dialog::backdrop {
   background: transparent;
   cursor: pointer;
 }
-.sam-droplet canvas {
-  position: absolute;
-  inset: 7%;
-  width: 86%;
-  height: 86%;
-  border-radius: 50%;
-  opacity: 1;
-  pointer-events: none;
-  mask-image: radial-gradient(closest-side, #000 58%, transparent 100%);
-}
-.sam-droplet[data-mode="idle"] canvas { opacity: 0; }
-.sam-droplet::before { z-index: 1; }
 .sam-response .sam-orb.sam-readback { width: 24px; height: 24px; margin: 0; }
 .sam-droplet {
   position: absolute;
@@ -1544,7 +1532,6 @@ dialog::backdrop {
 }
 .ask-plane .request-entry:not([data-docked]):has(.sam-mic-feedback) .sam-conversation { display: none; }
 .sam-welcome-orb .sam-orb:disabled { cursor: default; opacity: 1; }
-.ask-tools [data-voice-control][aria-pressed=true] { color: #454aba; }
 .ask-plane .p6-composer-card {
   display: flex;
   align-items: center;
@@ -1566,7 +1553,7 @@ dialog::backdrop {
   margin: 0;
   outline: none;
 }
-.ask-plane .p6-composer-card button {
+.ask-plane .p6-composer-card button:where(:not(.sam-quiet)) {
   padding: 0;
   border: 0;
   width: 44px;
@@ -1576,7 +1563,7 @@ dialog::backdrop {
   background: transparent;
   color: #394572;
 }
-.ask-plane .p6-composer-card button:hover { background: #e8edfa; }
+.ask-plane .p6-composer-card button:where(:not(.sam-quiet)):hover { background: #e8edfa; }
 .ask-plane .p6-composer-card .sam-send { background: #354374; color: white; }
 .ask-plane .p6-composer-card .sam-send:hover { background: #202e5d; }
 .ask-plane .p6-composer-card .p6-tool-btn svg { width: 22px; height: 22px; }
@@ -1585,8 +1572,6 @@ dialog::backdrop {
   display: flex; align-items: center; justify-content: center;
   gap: clamp(10px, 4vw, 30px); min-height: 44px;
 }
-.ask-tools > :is(a,button) { flex: 0 1 auto; min-width: 0; }
-.ask-tools > .sam-resume { padding: 0; }
 
 .ask-tools a { display: flex; gap: 7px; align-items: center; min-height: 44px; color: #394572; font-size: 14px; font-weight: 600; text-decoration: none; }
 .ask-tools a:hover { text-decoration: underline; }
@@ -1707,7 +1692,7 @@ dialog::backdrop {
 }
 .sam-review-controls[open] > * + * { margin-top: 12px; }
 .sam-response .sam-disclosure { color: #48506c; font-size: 12px; }
-.sam-resume, .sam-older {
+.sam-older {
   min-height: 44px;
   padding: 0 12px;
   border: 0;
@@ -1718,7 +1703,7 @@ dialog::backdrop {
   justify-self: center;
 }
 
-.sam-resume:hover, .sam-older:hover { text-decoration: underline; }
+.sam-older:hover { text-decoration: underline; }
 .sam-response[data-thinking] .sam-thinking { padding-top: 24px; }
 .sam-response[data-thinking]:not(:has(.sam-turn)) { align-content: center; }
 .sam-response:has(.sam-turn) .sam-thinking {
@@ -1742,11 +1727,11 @@ dialog::backdrop {
   color: #394572;
 }
 .sam-thinking .sam-orb { cursor: default; }
-.sam-thinking .sam-droplet {
-  background:
-    radial-gradient(ellipse 44% 24% at 50% 86%, #efffff 4%, transparent),
-    radial-gradient(ellipse at 36% 66%, #9edef7 1%, transparent 52%),
-    radial-gradient(ellipse at 64% 36%, #b1acf4 0%, #cfdafa 48%, #91a7dc 70%, white 75%);
+/* Vary the distance without restarting the float when playback changes. */
+@property --sam-lift {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 2%;
 }
 @media (max-height: 420px) {
   .ask-plane:has([data-docked]) { padding-block: 60px 10px; }
@@ -1758,34 +1743,34 @@ dialog::backdrop {
     transition: opacity 160ms ease-out;
   }
   .sam-water { animation: sam-spread 880ms cubic-bezier(.32,.04,.2,1) backwards; }
-  .sam-droplet { animation: sam-ripple 6s ease-in-out infinite alternate; }
-  .sam-droplet::before { animation: sam-reflection 5s ease-in-out infinite alternate; }
-  .sam-droplet canvas { transition: opacity 260ms ease; }
-  .sam-droplet[data-mode=speaking]::after { animation: sam-voice 1.5s ease-in-out infinite alternate; }
+  .sam-droplet {
+    --sam-lift: 2%;
+    transition: --sam-lift 700ms ease-in-out;
+    animation: sam-float 4.4s ease-in-out infinite, sam-ripple 6.6s ease-in-out infinite;
+  }
+  .sam-droplet[data-mode="listening"] { --sam-lift: 3%; }
+  .sam-droplet[data-mode="speaking"] { --sam-lift: 4%; }
+  .sam-droplet[data-mode="thinking"] { --sam-lift: 5%; }
   .sam-thinking > span:last-child { animation: sam-thinking-fade 260ms 120ms ease-out backwards; }
-  .sam-droplet:is([data-mode=thinking], [data-mode=listening]) { animation: sam-flow 2.4s ease-in-out infinite; }
-  .sam-thinking .sam-droplet::before { animation: sam-reflection 1.3s ease-in-out infinite alternate; }
-  .sam-thinking .sam-droplet::after { animation: sam-voice 1.2s ease-in-out infinite alternate; }
   .sam-welcome-orb h2, .sam-dismiss {
     animation: sam-intro 570ms 370ms cubic-bezier(.22,.7,.25,1) backwards;
   }
   .ask-plane .p6-composer-card { animation: sam-bubble 680ms 300ms cubic-bezier(.22,.74,.21,1) backwards; }
   .ask-tools { animation: sam-intro 490ms 640ms ease-out backwards; }
 }
-@keyframes sam-flow {
-  0%, 100% { transform: rotate(0); border-radius: 48% 52% 50% 50% / 53% 52% 48% 47%; }
-  38% { transform: rotate(14deg); border-radius: 57% 43% 52% 48% / 48% 56% 44% 52%; }
-  72% { transform: rotate(-9deg); border-radius: 46% 54% 42% 58% / 53% 45% 55% 47%; }
+@keyframes sam-float {
+  0%, 100% { transform: translateY(var(--sam-lift)); }
+  50% { transform: translateY(calc(-1 * var(--sam-lift))); }
 }
 @keyframes sam-spread {
   from { clip-path: ellipse(30px 14px at var(--ask-x) var(--ask-y)); }
   to { clip-path: ellipse(calc(var(--ask-radius) * 1.12) var(--ask-radius) at var(--ask-x) var(--ask-y)); }
 }
 @keyframes sam-ripple {
-  to { border-radius: 54% 46% 51% 49% / 49% 52% 48% 51%; transform: translateY(-3px); }
+  0%, 100% { border-radius: 49% 51% 50% 50% / 53% 52% 48% 47%; }
+  33% { border-radius: 54% 46% 51% 49% / 48% 52% 48% 52%; }
+  67% { border-radius: 47% 53% 48% 52% / 51% 47% 53% 49%; }
 }
-@keyframes sam-reflection { to { rotate: -6deg; opacity: .84; } }
-@keyframes sam-voice { to { transform: translate(-2%, -3%) rotate(-17deg); } }
 @keyframes sam-thinking-fade { from { opacity: 0; } }
 @keyframes sam-intro { from { opacity: 0; translate: 0 8px; } }
 @keyframes sam-bubble {

@@ -38,7 +38,7 @@ The demo uses a synthetic catalogue and simulated AI. The local walkthrough acco
 
 Open **Ask Sam** from the navigation bar and type a request. Your messages stay beside Sam’s replies. Open **Review your request** to check quantities and suppliers before you confirm. Earlier replies are read-only.
 
-Choose **Continue chat** to return to saved exchanges in the same browser profile, account and workspace role. The browser keeps a conversation identifier. The text is stored with your account’s request drafts. The chat displays previous exchanges without sending them as context for new requests.
+After sending a message, choose **Earlier messages** above the conversation to return to saved exchanges in the same browser profile, account and workspace role. The browser keeps a conversation identifier. The text is stored with your account’s request drafts. The chat displays previous exchanges without sending them as context for new requests.
 
 [Try the four-role walkthrough](docs/phase-7-demo-guide.md)
 
@@ -122,7 +122,7 @@ The browser loads Tesseract and the selected language files from this app. Local
 
 ### Voice, operations and promotions
 
-- **Ask Sam → Voice** pauses or resumes the bundled greeting, just like tapping the drop. The microphone is a separate control. The drop follows the recording’s volume locally. Run `node scripts/build-voice-levels.mjs` after changing a greeting.
+- **Ask Sam** plays the introduction once per account in a browser tab. Tap the bubble to stop playback or hear just the question again. The microphone is a separate control. The glass bubble floats gently during playback and stays still when reduced motion is enabled.
 - **Dictate quote** lets suppliers compare the per-pack and per-unit totals before filling in a quote. Merchants and suppliers can also review delivery notes, audit notes and replies.
 - **Manage business → Business brief** shows real workspace counts and stock shortfalls. Managers can grant seven days of read-only access to a compatible MCP client and revoke it early.
 - **Grow business → Create promotion** offers editable caption templates in six languages and an SRT download. Local video preview stays on the device.

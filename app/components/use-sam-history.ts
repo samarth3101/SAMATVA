@@ -20,6 +20,9 @@ function threadId(key: string) {
 export function useSamHistory(userId: string | undefined, workspace: string | null, mode: string) {
   const thread = useRef<string | undefined>(undefined)
   const controller = useRef<AbortController | null>(null)
+  // Keep previous visits out of this conversation until the user asks for them.
+  const [saved, setSaved] = useState<SamTurn[]>([])
+  const [expanded, setExpanded] = useState(false)
   const [turns, setTurns] = useState<SamTurn[]>([])
   const [before, setBefore] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
@@ -40,7 +43,7 @@ export function useSamHistory(userId: string | undefined, workspace: string | nu
       if (!res.ok) throw Error('History unavailable')
       const page: HistoryPage = await res.json()
       if (request.signal.aborted) return
-      setTurns(current => {
+      setSaved(current => {
         const seen = new Set(current.map(turn => turn.id))
         return [...page.turns.filter(turn => !seen.has(turn.id)), ...current]
       })
@@ -55,6 +58,8 @@ export function useSamHistory(userId: string | undefined, workspace: string | nu
   useEffect(() => {
     if (!userId) return
     thread.current = threadId('samatva:sam:' + [userId, workspace ?? 'personal', mode].join(':'))
+    setSaved([])
+    setExpanded(false)
     setTurns([])
     setBefore(null)
     void load(null)
@@ -71,5 +76,16 @@ export function useSamHistory(userId: string | undefined, workspace: string | nu
     setTurns(current => current.filter(item => item.id !== id))
   }
 
-  return { turns, thread, remember, forget, loading, failed, hasMore: Boolean(before), loadOlder: () => load(before) }
+  const currentIds = new Set(turns.map(turn => turn.id))
+  const earlier = saved.filter(turn => !currentIds.has(turn.id))
+  const hidden = !expanded && earlier.length > 0
+  return {
+    turns: expanded ? [...earlier, ...turns] : turns,
+    thread, remember, forget, loading, failed,
+    hasMore: hidden || Boolean(before),
+    loadOlder() {
+      setExpanded(true)
+      if (!hidden) void load(before)
+    },
+  }
 }
