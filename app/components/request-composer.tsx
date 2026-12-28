@@ -1,7 +1,10 @@
 'use client'
 
+import { Conversation } from './voice-tools'
+
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import { PhotoReview, WordingCheck } from './photo-review'
 import { SamatvaBrandMark } from './design-primitives'
 import { useRouter } from 'next/navigation'
 import {
@@ -236,7 +239,7 @@ export function RequestComposer({
   const [quoteMatches, setQuoteMatches] = useState<QuoteReqMatch[]>([])
   const [includeAllWorkspaces, setIncludeAllWorkspaces] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [photoNote, setPhotoNote] = useState('')
+  const [photoOpen, setPhotoOpen] = useState(false)
   const [error, setError] = useState('')
   const [optionalAssistNote, setOptionalAssistNote] = useState('')
   const [conflictMsg, setConflictMsg] = useState('')
@@ -406,6 +409,7 @@ export function RequestComposer({
   useEffect(() => {
     const nextKey = `${activeWorkspaceId ?? 'personal'}::${actingMode}`
     if (scopeKeyRef.current !== nextKey) {
+      setPhotoOpen(false)
       scopeKeyRef.current = nextKey
       setResumed(false)
       setSending('')
@@ -1047,7 +1051,7 @@ export function RequestComposer({
 
   function handlePhotoTap() {
     if (isPersonal) {
-      setPhotoNote(t(language, 'scan_personal_note'))
+      setPhotoOpen(true)
       return
     }
     onClose?.()
@@ -1458,7 +1462,7 @@ export function RequestComposer({
         </>
       ) : (
         <>
-          <button type="button" className="sam-attach" disabled={busy} onClick={handlePhotoTap}
+          <button type="button" className="sam-attach" disabled={busy || recording || recorder.isBusy} onClick={handlePhotoTap}
             aria-label={t(language, 'btn_photo')} title={t(language, 'btn_photo')}>
             <Camera size={21} aria-hidden />
           </button>
@@ -1535,12 +1539,6 @@ export function RequestComposer({
         </div>
       )}
 
-      {photoNote && (
-        <div className="p6-question-box" role="status" aria-live="polite">
-          <span>{photoNote}</span>
-        </div>
-      )}
-
       {conflictMsg && (
         <div className="sam-alert err" role="alert" style={{ display: 'grid', gap: 8 }}>
           <span>{conflictMsg}</span>
@@ -1588,6 +1586,7 @@ export function RequestComposer({
 
       {compact && !docked && recorder.micState === 'idle' && (
         <div className="ask-tools">
+          {isPersonal && !text && <Conversation key={currentScopeKey} language={language} apply={editRequest} disabled={busy||recording} />}
           {history.turns.length > 0 && (
             <button type="button" className="sam-resume" onClick={() => setResumed(true)}>
               {labels.resume}
@@ -1686,6 +1685,11 @@ export function RequestComposer({
                     : 'Nothing is ordered, quoted, or changed until you tap a specific send or confirm button below.'}
               </small>
             </div>
+          )}
+
+          {(draft.intent === 'commerce_request' || draft.intent === 'supplier_quote_draft') && draft.originalText && (
+            <WordingCheck key={currentScopeKey + draft.id} language={language} workspace={isPersonal ? null : activeWorkspaceId}
+              text={draft.originalText} ambiguous={draft.quoteDraft?.priceBasis === 'ambiguous'} />
           )}
 
           {optionalAssistNote && (
@@ -2138,6 +2142,13 @@ export function RequestComposer({
     <div className="request-entry" data-resting={!compact} data-recording={recording}
       data-docked={docked || undefined} style={{ display: 'grid', gap: 'var(--sam-space-3)' }}>
       {composer}
+      {photoOpen && isPersonal && <PhotoReview key={currentScopeKey} kind="list" language={language}
+        remaining={text.trimEnd() ? 648 - text.trimEnd().length : 650}
+        onClose={() => setPhotoOpen(false)} onApply={item => {
+          const entry = [item.text, item.unit].filter(Boolean).join(' ')
+          editRequest([text.trimEnd(), entry].filter(Boolean).join(', '))
+          requestAnimationFrame(() => composerRef.current?.querySelector('textarea')?.focus())
+        }} />}
       {compact ? (
         <div ref={responseRef} tabIndex={-1} className="sam-response" data-thinking={busy || undefined}>
           {((docked && history.hasMore) || history.failed) && (

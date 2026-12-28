@@ -110,6 +110,25 @@ A customer can say *“कांदे घरी आहेत”* (“I have oni
 
 The public demo and local walkthroughs use synthetic data and simulated AI. A [private hosted test](docs/sarvam-verification.md) exercised all six capabilities with seven one-time submissions. Noisy shops, handwriting and phone cameras still need field testing.
 
+### Visual shopping and wording checks
+
+- **Ask Sam** · Open the camera, choose a printed shopping list or product label and select English, Hindi or Marathi. Read it on your device, correct the text and add it to your message. Press Send when ready.
+- **Explore** · Use the camera by Find to search by label. Shop owners and managers can also use **Publish variant → Read label** to prefill a new listing. Check the name, pack, category and aliases, then enter the price and opening stock yourself.
+- **Review your request → Check wording** · Look for ambiguous rates, unclear quantities, excluded items and availability enquiries. Existing quote calculations and confirmation steps remain authoritative.
+
+The browser loads Tesseract and the selected language files from this app. Local reading works best with sharp, printed text. Images stay on the device. Once you send a message, its text follows the usual request and history settings.
+
+[Phase 8 cloud adapters](lib/assist-server.ts) support GLM-5.3 Flash for lists and labels and Sarvam Prism for a second wording check. Both have been tested with fixtures only. The previous seven live submissions did not test these models. [Migration 0020](supabase/migrations/0020_visual_and_decision_slots.sql) adds seven disabled, single-use slots under the same ₹5 total test limit. It grants no new budget. Cloud controls require a separate server assignment, a matching active database slot and remaining budget. A user must explicitly choose to send a photo or wording. The provider ledger keeps no photo or transcription.
+
+### Voice, operations and promotions
+
+- **Ask Sam → Voice** lets guests try a simulated conversation and turn it into an editable request. No microphone is used for the sample.
+- **Dictate quote** lets suppliers compare the per-pack and per-unit totals before filling in a quote. Merchants and suppliers can also review delivery notes, audit notes and replies.
+- **Manage business → Business brief** shows real workspace counts and stock shortfalls. Managers can grant seven days of read-only access to a compatible MCP client and revoke it early.
+- **Grow business → Create promotion** offers editable caption templates in six languages and an SRT download. Local video preview stays on the device.
+
+[Phase 8 demo and verification guide](docs/phase-8-demo.md) covers the public walkthrough, business accounts, integration boundaries and tests. The new paid integrations are off. No additional live usage is claimed.
+
 ## Run locally
 
 Use Node.js 26, npm and a running Docker-compatible container engine. The local scripts read the public connection settings directly from Supabase and keep live Sarvam calls disabled. No Sarvam key is needed.
@@ -172,7 +191,7 @@ git diff --check
 
 The [v0.6.0 verification record](docs/engineering-and-verification.md) covers migrations `0001–0016`, 72 passing unit tests, 16 independent catalogue checks, `verify-draft-recovery.mjs`, type checking, the secret scan, PG17 restore, the ₹2,400 Phase 4 demo, all Phase 6 Chromium suites and all seven Phase 5 and legacy regression suites.
 
-The Phase 7 runner checks the upgrade through migration `0019`, provider accounting, backup and restore, chat history, microphone behavior and the four-role browser journey. It requires Docker, `psql` and Chromium or Chrome. Set `CHROME_EXECUTABLE` if needed.
+The Phase 7 and 8 runner checks the upgrade through migration `0021`, on-device OCR, photo review, wording checks, provider accounting, backup and restore, chat history, microphone behavior and the four-role browser journey. It requires Docker, `psql` and Chromium or Chrome. Set `CHROME_EXECUTABLE` if needed.
 
 ```sh
 SAMATVA_DISABLE_SARVAM=1 env -u SARVAM_API_KEY node scripts/run-phase7-acceptance.mjs

@@ -1,7 +1,7 @@
 // Phase 7A — Single server-only executor for ALL outbound Sarvam HTTP traffic.
 // Enforces:
 //   1. Global kill switch (SAMATVA_DISABLE_SARVAM=1) beats every other flag or key.
-//   2. Only https://api.sarvam.ai/ URLs allowed; redirect: 'error'.
+//   2. Only Sarvam API and signed Voice Agent session endpoints; redirect: 'error'.
 //   3. Zero hidden retries on governed trial calls; timeout marks outcome unknown and keeps reserve held.
 //   4. Durable reservation commit BEFORE calling transport (no DB lock held across HTTP).
 //   5. Redacted telemetry only — SHA-256 input digest, zero raw inputs/audio/transcripts/keys.
@@ -45,12 +45,17 @@ export function sha256Hex(value: string | Uint8Array): string {
   return crypto.createHash('sha256').update(value).digest('hex')
 }
 
+function permittedEndpoint(req: ProviderHttpRequest) {
+  return req.url.startsWith('https://api.sarvam.ai/') ||
+    (req.method === 'GET' && /^https:\/\/apps\.sarvam\.ai\/api\/app-runtime\/orgs\/[a-zA-Z0-9_-]+\/workspaces\/[a-zA-Z0-9_-]+\/apps\/[a-zA-Z0-9_-]+\/url\?interaction_type=call$/.test(req.url))
+}
+
 export function defaultFetchTransport(): ProviderTransport {
   return async (req) => {
     if (isSarvamDisabled()) {
       throw new ProviderGateError('PROVIDER_DISABLED', 'Sarvam API calls are disabled in this runtime.', 503)
     }
-    if (!req.url.startsWith('https://api.sarvam.ai/')) {
+    if (!permittedEndpoint(req)) {
       throw new ProviderGateError('INVALID_HOST', 'Blocked outbound request to disallowed host.', 400)
     }
     return fetch(req.url, {
@@ -75,7 +80,7 @@ export async function executeSarvamHttp(
   if (isSarvamDisabled()) {
     throw new ProviderGateError('PROVIDER_DISABLED', 'Sarvam API calls are disabled in this runtime.', 503)
   }
-  if (!req.url.startsWith('https://api.sarvam.ai/')) {
+  if (!permittedEndpoint(req)) {
     throw new ProviderGateError('INVALID_HOST', 'Blocked outbound request to disallowed host.', 400)
   }
   const fn = transport ?? defaultFetchTransport()

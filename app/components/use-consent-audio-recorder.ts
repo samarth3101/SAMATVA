@@ -62,6 +62,7 @@ export function useConsentAudioRecorder({
   unsupportedMessage,
   onTranscript,
   onBeforeStart,
+  businessNote,
 }: {
   scopeKey: string
   inputVersionRef: React.MutableRefObject<number>
@@ -69,6 +70,7 @@ export function useConsentAudioRecorder({
   unsupportedMessage: string
   onTranscript: (text: string) => void
   onBeforeStart?: () => void
+  businessNote?: { workspace:string; language:string; review:(raw:string,rawOnly:boolean)=>void }
 }) {
   const [micState, setMicState] = useState<SharedMicState>('idle')
   const [micMessage, setMicMessage] = useState('')
@@ -422,7 +424,11 @@ export function useConsentAudioRecorder({
     setMicState('uploading')
     setMicMessage('Checking recording…')
     try {
-      const res = await fetch('/api/buyer/assist', { method: 'POST', body: fd, signal: ctrl.signal })
+      if (businessNote) {
+        fd.set('workspace', businessNote.workspace)
+        fd.set('language', businessNote.language)
+      }
+      const res = await fetch(businessNote ? '/api/dictate' : '/api/buyer/assist', { method: 'POST', body: fd, signal: ctrl.signal })
       const data = await res.json().catch(() => ({}))
       if (!isCurrent(s)) return
       if (!res.ok) {
@@ -446,6 +452,7 @@ export function useConsentAudioRecorder({
         setRecordSeconds(0)
         setMicState('idle')
         setMicMessage('Transcript ready to edit above. Review before continuing.')
+        businessNote?.review(data.transcript,data.rawOnly)
         onTranscript(nextText)
       } else {
         destroySession(s)

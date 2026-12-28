@@ -558,6 +558,15 @@ try {
   assert.equal(await deccan.getByLabel('Rate basis').inputValue(), 'per_pack')
   console.log('PASS · Finding 2 (₹110 branch): Per-pack selection persisted from Ask into Trade -> "Submit quote (₹110 delivered)"')
 
+  await deccan.getByRole('button', {name:'Dictate quote',exact:true}).first().click()
+  const note=deccan.getByRole('dialog',{name:'Business dictation'})
+  await note.getByText('Try sample transcript').click()
+  await note.getByText(/Use per pack · ₹110/).waitFor()
+  await note.getByText(/Use per unit · ₹410/).click()
+  await deccan.getByRole('button', { name: /Submit quote \(₹410 delivered\)/i }).waitFor()
+  assert.equal(await deccan.getByLabel('Rate basis').inputValue(), 'per_unit')
+  console.log('PASS · Dictate sample offers both price bases, requires manual submission')
+
   // Branch B: Go back to Ask, select Per unit -> ₹410 persists into Trade, submit quote!
   await deccan.goto(`${BASE_URL}/home`, { waitUntil: 'networkidle' })
   await deccan.fill('#p6-home-input', 'Quote two packs of six at ₹30 each, ₹50 delivery')

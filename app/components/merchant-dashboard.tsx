@@ -1,5 +1,8 @@
 'use client'
 
+import { BusinessBrief } from './business-brief'
+import { DictateNote } from './voice-tools'
+
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowRight,
@@ -1170,6 +1173,7 @@ export function MerchantDashboard({
 
         {tab === 0 && (
           <>
+            {['owner','manager'].includes(data.workspace.role) && <BusinessBrief key={shopOrgId} org={shopOrgId} />}
             <div className="conn-kpi-row">
               <div className="conn-kpi">
                 <small>Pending requests</small>
@@ -1997,7 +2001,7 @@ export function MerchantDashboard({
                 </p>
                 <div className="conn-stack">
                   {data.heldStock.map((item) => (
-                    <HeldStockCard
+                    <HeldStockCard workspace={shopOrgId}
                       key={item.id}
                       item={item}
                       packLabel={catalogue.label(item.sku)}
@@ -2162,6 +2166,7 @@ export function MerchantDashboard({
 }
 
 function HeldStockCard({
+  workspace,
   packLabel,
   item,
   refresh,
@@ -2169,6 +2174,7 @@ function HeldStockCard({
   setNotice,
 }: {
   packLabel: string
+  workspace:string
   item: HeldStockItemDTO
   refresh: () => Promise<void>
   setError: (s: string) => void
@@ -2236,6 +2242,7 @@ function HeldStockCard({
               onChange={(e) => setNote(e.target.value)}
             />
           </label>
+          <DictateNote workspace={workspace} value={note} disabled={busy} onApply={setNote} />
           <button type="button" className="primary" disabled={busy} onClick={() => void resolve('release')}>
             Release to shelf
           </button>
@@ -2267,6 +2274,7 @@ function ClaimCard({
   const [targetSupplier, setTargetSupplier] = useState(
     claim.supplier_org_id ?? linkedSuppliers[0]?.id ?? '',
   )
+  const [deliveryNote, setDeliveryNote] = useState('')
   const [arrivedQty, setArrivedQty] = useState('')
   const [mixPo, setMixPo] = useState('')
   const [mixInv, setMixInv] = useState('')
@@ -2292,7 +2300,7 @@ function ClaimCard({
       claimId: claim.id,
       supplierOrgId: targetSupplier,
       expectedVersion: claim.version,
-      note: `Short ${claim.outstanding_qty} × ${packLabel} on ${claim.invoice_number}`,
+      note: deliveryNote.trim() || `Short ${claim.outstanding_qty} × ${packLabel} on ${claim.invoice_number}`,
     }
     const sig = JSON.stringify(core)
     const idempotencyKey =
@@ -2442,6 +2450,13 @@ function ClaimCard({
                     ))}
                   </select>
                 </label>
+                <label>
+                  Delivery note for supplier
+                  <input value={deliveryNote} maxLength={240} disabled={busy} placeholder="Optional"
+                    onChange={(e) => setDeliveryNote(e.target.value)} />
+                </label>
+                <DictateNote key={claim.id} workspace={claim.shop_org_id} value={deliveryNote}
+                  disabled={busy} onApply={setDeliveryNote} />
                 <button type="button" className="outline" disabled={busy} onClick={() => void share()}>
                   <Share2 size={15} /> Share claim
                 </button>

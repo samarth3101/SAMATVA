@@ -4,6 +4,7 @@
 import { z } from 'zod'
 import type { ProviderStage } from './provider-usage.ts'
 
+export type AssistSlot = 'V1' | 'V2' | 'P1' | 'P2' | 'N1' | 'A1' | 'S1'
 export type TrialSlotCode = 'A' | 'B1' | 'B2' | 'C1' | 'C2' | 'D1' | 'D2'
 
 export const AGGREGATE_RESERVE_CAP_MICRO_INR = 5_000_000 // ₹5.00 hard ceiling
@@ -159,7 +160,7 @@ export const PHASE7_SLOT_PLANS: readonly SlotPlanSpec[] = [
 
 export const trialManifestSchema = z.object({
   trialId: z.string().min(6).max(96),
-  slotCode: z.enum(['A', 'B1', 'B2', 'C1', 'C2', 'D1', 'D2']),
+  slotCode: z.enum(['A', 'B1', 'B2', 'C1', 'C2', 'D1', 'D2', 'V1', 'V2', 'P1', 'P2', 'N1', 'A1', 'S1']),
   environment: z.enum(['local', 'staging', 'production']),
   enabled: z.boolean(),
   allowedUserId: z.string().uuid().nullable(),
@@ -167,7 +168,7 @@ export const trialManifestSchema = z.object({
   allowedActingMode: z
     .enum(['personal', 'sell_retail', 'sell_wholesale', 'service_provider', 'procure'])
     .nullable(),
-  stage: z.enum(['transcribe', 'interpret', 'speak', 'document_extract', 'translate', 'transliterate']),
+  stage: z.enum(['transcribe', 'interpret', 'speak', 'document_extract', 'translate', 'transliterate', 'vision', 'decision', 'dictate', 'conversation', 'dubbing']),
   model: z.string().min(2).max(64),
   maxInputUnits: z.number().int().min(1),
   maxOutputUnits: z.number().int().min(0),
@@ -189,7 +190,7 @@ export const DISABLED_TRIAL_MANIFEST: {
   totalEstimatedMicroInr: number
   maxTotalHttpAttempts: number
   note: string
-  slots: TrialManifest[]
+  slots: (TrialManifest & { slotCode: TrialSlotCode })[]
 } = {
   schemaVersion: 'phase7-v1',
   authorized: false,

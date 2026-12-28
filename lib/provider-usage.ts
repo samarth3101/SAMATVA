@@ -11,6 +11,11 @@ export type ProviderStage =
   | 'document_extract'
   | 'translate'
   | 'transliterate'
+  | 'vision'
+  | 'decision'
+  | 'dictate'
+  | 'conversation'
+  | 'dubbing'
 
 export type ProviderResultLabel =
   | 'local_rules'

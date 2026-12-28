@@ -2164,3 +2164,67 @@ body:has(#sam-page-content > .sam-login) { padding-bottom: 0; }
 @media (max-width: 350px) {
   .sam-activity .p6-chip { padding-inline: 5px; font-size: 11.5px; }
 }
+
+/* Photo review uses the same ink, paper and quiet underlines as sign-in. */
+.sam-explore-search .sam-photo-trigger, .sam-photo-trigger, .sam-wording button, .sam-photo button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; min-width: 44px; padding: 0; border: 0; background: transparent;
+  color: var(--sam-indigo); font: 600 14px var(--sam-font-sans); cursor: pointer;
+}
+.sam-explore-search .sam-photo-trigger:hover { background: transparent; color: var(--sam-ink); }
+.sam-photo-trigger { flex-shrink: 0; }
+.sam-photo {
+  width: min(440px, 100% - 28px); max-height: 90dvh; overflow-y: auto;
+  margin: auto; padding: clamp(18px, 5vw, 28px); border: 0; border-radius: 26px;
+  color: var(--sam-ink); background: var(--sam-paper); text-align: left;
+}
+.sam-photo[open] { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+.sam-photo::backdrop { background: rgb(25 28 54 / 36%); }
+.sam-photo h2 { margin: 0; font: 400 clamp(22px, 5vw, 28px)/1.15 var(--sam-font-display); }
+.sam-photo p, .sam-wording p { margin: 0; color: var(--sam-ink-muted); font-size: 14px; line-height: 1.5; }
+.sam-photo [role=alert] { color: var(--sam-clay); }
+.sam-photo .photo-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.sam-photo .photo-pick { border-radius: 17px; min-height: 92px; background: #ebeff8; gap: 14px; }
+.sam-photo img { width: 78px; height: 68px; border-radius: 8px; object-fit: contain; }
+.sam-photo label { display: grid; min-width: 0; gap: 6px; font-weight: 600; font-size: 14px; }
+.sam-photo :is(select, textarea, input:not([hidden])) {
+  min-height: 44px; width: 100%; min-width: 0; padding: 9px 0; background: transparent;
+  border: 0; border-bottom: 1px solid #a7b0ca; border-radius: 0; color: inherit;
+  font: 400 16px/1.5 var(--sam-font-sans); resize: vertical;
+}
+.sam-photo .photo-action { background: var(--sam-ink); color: white; border-radius: 30px; }
+.sam-photo button:disabled { opacity: .55; cursor: default; }
+.sam-wording { text-align: left; }
+@media (max-width: 440px) {
+  .sam-explore-search > svg { display: none; }
+  .sam-explore-search { gap: 3px; }
+}
+
+/* Optional tools stay inline until opened. */
+.sam-quiet, .sam-brief summary {
+  display: inline-flex; gap: 7px; align-items: center; min-height: 44px;
+  border: 0; padding: 0; background: transparent; color: #394572;
+  font-family: inherit; font-weight: 600; font-size: 14px; line-height: 1.4; cursor: pointer;
+}
+.sam-quiet:hover, .sam-brief summary:hover { text-decoration: underline; }
+.sam-brief summary::-webkit-details-marker { display:none; }
+.sam-brief summary::after { content: '＋'; }
+.sam-brief[open] > summary::after, .sam-brief details[open] > summary::after { content: '−'; }
+.sam-brief, .sam-note { grid-column: 1 / -1; min-width: 0; }
+.sam-brief > div { display: grid; justify-items: start; gap: 10px; padding: 10px 0; border-block: 1px solid #dce1ed; }
+.sam-brief p, .sam-brief h3 { margin: 0; font-size: 14px; line-height: 1.6; }
+.sam-brief details { width: 100%; overflow-wrap: anywhere; }
+.sam-brief textarea, .sam-photo :is(audio, video) { display: block; width: 100%; max-width: 100%; }
+.sam-photo video { max-height: 32dvh; border-radius: 12px; }
+.sam-row, .ask-tools { display: flex; align-items: center; gap: 4px 18px; flex-wrap: wrap; }
+.sam-conversation { flex: 1 0 100%; min-width: 0; text-align: center; }
+.sam-conversation .sam-row { justify-content: center; }
+.sam-conversation-text { max-height: 18dvh; overflow: auto; font-size: 14px; overflow-wrap: anywhere; }
+.sam-conversation p { margin: 4px 0; }
+@media (prefers-reduced-motion: no-preference) {
+ .sam-ask-content:has([data-voice="listening"]) .sam-droplet,
+ .sam-ask-content:has([data-voice="thinking"]) .sam-droplet { animation: sam-flow 2.4s ease-in-out infinite; }
+ .sam-ask-content:has([data-voice="speaking"]) .sam-droplet::after { animation: sam-voice 1.5s ease-in-out infinite alternate; }
+}
+.sam-photo .sam-consent { display: flex; align-items: center; gap: 10px; }
+.sam-photo .sam-consent input[type=checkbox] { width: 18px; min-height: 18px; flex: none; }

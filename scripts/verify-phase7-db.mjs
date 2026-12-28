@@ -9,7 +9,7 @@ import { AGGREGATE_RESERVE_CAP_MICRO_INR } from '../lib/provider-manifest.ts'
 // Phase 7A / 7D / Migration 0018 — Database & Metering Hardening Verification Suite
 // Verifies on an isolated disposable stack (NEVER dev port 54322):
 //   - Upgrade 0016 -> 0017 -> 0018 preserves draft, real order, stock balance & RLS
-//   - All 7 trial slots default disabled; exact ₹2.828 est, ₹5.00 cap
+//   - All 14 trial slots default disabled; exact ₹2.828 est, ₹5.00 cap
 //   - Direct PostgREST authenticated RPC calls WITHOUT server proof FAIL CLOSED (FORBIDDEN_UNTRUSTED_CALLER)
 //   - Operator summary blocked for non-operators, allowed for private.provider_operators member
 //   - Disabled/expired/wrong-mode/wrong-owner/revoked/draft-revision-mismatch checks
@@ -73,12 +73,12 @@ async function main() {
 
   // Optional upgrade verification (0016 -> 0017 -> 0018 -> 0019) checking business records & locking schema!
   if (process.argv.includes('--upgrade-check')) {
-    await check('Upgrade 0016 -> 0017 -> 0018 -> 0019 preserves draft, order, stock balance, doc-job locks & RLS', async () => {
+    await check('Upgrade 0016 -> 0017 -> 0018 -> 0019 -> 0020 preserves draft, order, stock balance, doc-job locks & RLS', async () => {
       assert.equal(sql("select count(*) from public.request_drafts where id = '99999999-0016-4016-8016-000000000001'"), '1')
       assert.equal(sql("select count(*) from public.orders where buyer_note = 'pre-upgrade-0016-order'"), '1')
       const expectedPreStock = process.env.EXPECTED_PRE_STOCK_SKU0 || '8'
       assert.equal(sql("select on_hand from public.stock_balances where shop_org_id = '10000000-0000-4000-a000-000000000001' and sku = 0"), expectedPreStock)
-      assert.equal(sql("select count(*) from private.provider_trial_manifests"), '7')
+      assert.equal(sql("select count(*) from private.provider_trial_manifests"), '14')
       assert.equal(sql("select count(*) from private.provider_trial_manifests where enabled = true"), '0')
       assert.equal(
         sql("select count(*) from information_schema.columns where table_schema='private' and table_name='provider_doc_jobs' and column_name in ('poll_owner','poll_lease_until','submit_claimed_at')"),
@@ -126,18 +126,18 @@ async function main() {
   const buyer = await signIn('buyer1@samatva.local')
   const kiran = await signIn('kiran@samatva.local')
 
-  await check('1. All 7 trial slots disabled; exact ₹2.828 est & ₹5.00 cap; zero direct private grants', async () => {
+  await check('1. All 14 trial slots disabled; Phase 7 ₹2.828 est & ₹5.00 cap; zero direct private grants', async () => {
     const raw = JSON.parse(
       sql(`
         select json_build_object(
           'count', count(*),
           'enabled', count(*) filter (where enabled = true),
-          'est', sum(estimated_micro_inr),
+          'est', sum(estimated_micro_inr) filter (where slot_code not in ('V1','V2','P1','P2','N1','A1','S1')),
           'cap', max(aggregate_cap_micro_inr)
         )::text from private.provider_trial_manifests
       `),
     )
-    assert.equal(raw.count, 7)
+    assert.equal(raw.count, 14)
     assert.equal(raw.enabled, 0)
     assert.equal(Number(raw.est), 2_828_000)
     assert.equal(Number(raw.cap), 5_000_000)
@@ -176,7 +176,7 @@ async function main() {
     sql(`insert into private.provider_operators (user_id) values ('${buyer.user.id}') on conflict do nothing;`)
     const opOk = await buyer.client.rpc('get_provider_operator_summary', { p_server_proof: SERVER_PROOF })
     assert.equal(opOk.error, null)
-    assert.equal(opOk.data.slots.length, 7)
+    assert.equal(opOk.data.slots.length, 14)
     sql(`delete from private.provider_operators where user_id = '${buyer.user.id}';`)
   })
 
@@ -282,6 +282,44 @@ async function main() {
     // Other user sees 0 reservations via get_provider_my_usage()
     const kUsage = await kiran.client.rpc('get_provider_my_usage')
     assert.equal(kUsage.data.reservations.length, 0)
+  })
+
+  await check('3b. Visual and decision slots require proof, an exact binding and headroom in the existing ledger', async () => {
+    const org = sql("select id from public.organizations where slug = 'kiran-stationery'")
+    const target = { p_server_proof: SERVER_PROOF, p_trial_id: 'phase8-v2', p_workspace: org, p_mode: 'sell_retail' }
+    const ready = async (account, request) => {
+      const result = await account.client.rpc('provider_assist_ready', request)
+      assert.equal(result.error, null)
+      return result.data
+    }
+    assert.equal(await ready(kiran, target), false)
+    assert.match((await kiran.client.rpc('provider_assist_ready', {...target, p_server_proof: ''})).error.message, /FORBIDDEN/)
+    // Only local fixtures. Check eligibility and rejection without any provider dispatch.
+    sql(`update private.provider_trial_manifests set environment = 'production', enabled = true,
+          allowed_user_id = '${kiran.user.id}', allowed_workspace_org_id = '${org}', allowed_acting_mode = 'sell_retail',
+          expires_at = now() + interval '10 minutes' where trial_id = 'phase8-v2';`)
+    assert.equal(await ready(kiran, target), true)
+    assert.equal(await ready(buyer, target), false)
+    sql(`update private.provider_trial_manifests set consumed = true where trial_id = 'phase8-v2';`)
+    assert.equal(await ready(kiran, target), false)
+    sql(`update private.provider_trial_manifests set consumed = false, expires_at = now() - interval '1 minute' where trial_id = 'phase8-v2';`)
+    assert.equal(await ready(kiran, target), false)
+    assert.equal(await ready(kiran, {...target, p_mode:'procure'}), false)
+    sql(`update private.provider_trial_manifests set expires_at = now() + interval '10 minutes', reserve_micro_inr = 5000000 where trial_id = 'phase8-v2';`)
+    assert.equal(await ready(kiran, target), false)
+    const attempt = await kiran.client.rpc('reserve_provider_trial', {
+      p_server_proof: SERVER_PROOF, p_trial_id:'phase8-v2', p_operation_key:'phase8-budget-denied',
+      p_workspace_org_id:org, p_acting_mode:'sell_retail', p_stage:'vision', p_model:'glm5.3-flash',
+      p_input_digest:sha256('synthetic-image'), p_unit_count:1, p_output_unit_count:1200,
+    })
+    assert.match(attempt.error.message, /BUDGET_EXCEEDED/)
+    const decision = await buyer.client.rpc('reserve_provider_trial', {
+      p_server_proof: SERVER_PROOF, p_trial_id:'phase8-p1', p_operation_key:'phase8-disabled',
+      p_stage:'decision', p_model:'sarvam-prism', p_input_digest:sha256('fixture'), p_unit_count:128,
+    })
+    assert.match(decision.error.message, /TRIAL_DISABLED/)
+    sql(`update private.provider_trial_manifests set enabled=false, environment='local', reserve_micro_inr=500000,
+         allowed_user_id=null, allowed_workspace_org_id=null, allowed_acting_mode=null, expires_at=null where trial_id='phase8-v2';`)
   })
 
   await check('4. Expired dispatch persists status=expired WITHOUT rolling back; unknown_outcome stays held', async () => {

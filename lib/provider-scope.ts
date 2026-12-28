@@ -12,7 +12,7 @@ const scopeSchema = z.object({
 }).strict()
 
 export function configuredScope() {
-  if (!isSarvamEnabled() || process.env.SARVAM_TRIAL_MANIFEST_ID !== 'phase7-v1' ||
+  if (!isSarvamEnabled() || !['phase7-v1', 'phase8-v1'].includes(process.env.SARVAM_TRIAL_MANIFEST_ID ?? '') ||
       process.env.VERCEL_ENV !== 'production' || process.env.SAMATVA_DISABLE_SARVAM !== '0' ||
       (process.env.SAMATVA_PROVIDER_SERVER_SECRET?.trim().length ?? 0) < 24) return null
   try {
@@ -31,7 +31,7 @@ export function activeScope() {
 
 export function trialFor(user: { id: string; is_anonymous?: boolean }) {
   const scope = activeScope()
-  if (!scope || user.is_anonymous || scope.user !== user.id) return null
+  if (process.env.SARVAM_TRIAL_MANIFEST_ID !== 'phase7-v1' || !scope || user.is_anonymous || scope.user !== user.id) return null
   return (code: TrialSlotCode): TrialManifest => {
     const slot = DISABLED_TRIAL_MANIFEST.slots.find(s => s.slotCode === code)!
     const doc = slot.stage === 'document_extract'

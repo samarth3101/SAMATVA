@@ -109,7 +109,7 @@ try {
   await mob.getByRole('button', { name: /Speak/i }).first().click()
   await mob.getByText(/sample mode|microphone/i).first().waitFor({ timeout: 5_000 })
   await mob.goto(`${BASE_URL}/scan`, { waitUntil: 'networkidle' })
-  await mob.getByText(/Personal shopping-list scanning is not enabled/i).waitFor({ timeout: 5_000 })
+  await mob.getByText(/Personal photos stay out of merchant storage/i).waitFor({ timeout: 5_000 })
   await mob.setViewportSize({ width: 390, height: 844 })
   await mob.screenshot({ path: path.join(SHOT_DIR, 'scan-personal-390.png'), fullPage: false })
   console.log('PASS · Check 11: Honest mic simulation state + personal /scan privacy guard')

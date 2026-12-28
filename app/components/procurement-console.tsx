@@ -1,5 +1,7 @@
 'use client'
 
+import { DictateNote } from './voice-tools'
+
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import {
@@ -853,6 +855,13 @@ export function ProcurementConsole({
                       {/* Supplier quote submission — NO invented rates, fees, windows or expiry */}
                       {isSupplier && !hasApprovedPo && ['sent', 'quoted', 'declined'].includes(r.status) && (
                         <div className="sam-form-grid" style={{ alignItems: 'end' }}>
+                          <DictateNote key={r.id} workspace={r.supplier_org_id} disabled={busyKey === `qsub-${r.id}`} onQuote={q=>{
+                            setQuoteCartons(m=>({...m,[r.id]:String(q.cartons)}))
+                            setQuotePerCarton(m=>({...m,[r.id]:String(q.unitsPerCarton)}))
+                            setQuoteRateBasis(m=>({...m,[r.id]:q.priceBasis==='per_pack'?'per_pack':'per_unit'}))
+                            setQuoteUnitRs(m=>({...m,[r.id]:String(q.enteredRatePaise/100)}))
+                            setQuoteFeeRs(m=>({...m,[r.id]:String(q.deliveryFeePaise/100)}))
+                          }}/>
                           <label className="sam-field">
                             Packs / cartons
                             <input

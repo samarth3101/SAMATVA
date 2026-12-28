@@ -1,11 +1,14 @@
 'use client'
 
+import { Promotion } from './promotion'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
+import { PhotoReview } from './photo-review'
 import { useRouter } from 'next/navigation'
 import {
   ArrowRight,
   Building2,
+  Camera,
   PackagePlus,
   Search,
   Wrench,
@@ -89,7 +92,9 @@ export function ExploreClient({
   initialQty?: string
 }) {
   const router = useRouter()
-  const category = initialSku === null
+  const [photo, setPhoto] = useState<'product' | 'listing' | null>(null)
+  const [photoSearch, setPhotoSearch] = useState(false)
+  const category = !photoSearch && initialSku === null
     ? categories.find(c => c.item_kind !== 'service' && c.slug === initialCategory)
     : undefined
   const catSlug = category?.slug
@@ -100,7 +105,7 @@ export function ExploreClient({
   const [selection, setSelection] = useState<{ id: string } | null>(null)
   const tab = selection
     ? (selection.id.startsWith('shop-') ? 'businesses' : 'services')
-    : (initialTab === 'services' || initialTab === 'businesses' ? initialTab : 'products')
+    : photoSearch ? 'products' : (initialTab === 'services' || initialTab === 'businesses' ? initialTab : 'products')
   const showProducts = tab === 'products' && Boolean(catSlug || query.trim() || pinnedSku !== null)
 
   function selectListing(hash: string) {
@@ -580,10 +585,19 @@ export function ExploreClient({
               if (!event.currentTarget.form?.contains(event.relatedTarget)) void runTransliterate()
             }}
           />
+          <button type="button" className="sam-photo-trigger" aria-label="Search by photo" onClick={() => setPhoto('product')}>
+            <Camera size={20} aria-hidden />
+          </button>
           <button type="submit">Find</button>
         </form>
       </div>
 
+      {photo === 'product' && <PhotoReview kind="product" onClose={() => setPhoto(null)} onApply={item => {
+        setPinnedSku(null)
+        setSelection(null)
+        setPhotoSearch(true)
+        setQuery(item.text)
+      }} />}
       {feedback && (
         <div className={`sam-alert ${feedback.kind}`} role="status" aria-live="polite">
           {feedback.text}{' '}
@@ -602,7 +616,16 @@ export function ExploreClient({
               <span className="sam-eyebrow">MERCHANT CATALOGUE STUDIO</span>
               <h2>Create &amp; publish variant (dynamic SKU)</h2>
             </div>
+            {!editing && !newName && newOrgId && <button type="button" disabled={busyId === 'create-variant'}
+              className="sam-photo-trigger" onClick={() => setPhoto('listing')}><Camera size={18} /> Read label</button>}
           </div>
+          {photo === 'listing' && !editing && newOrgId && <PhotoReview key={newOrgId} kind="listing" workspace={newOrgId}
+            onClose={() => setPhoto(null)} onApply={item => {
+              setNewName(item.text)
+              if (!newUnit) setNewUnit(item.unit)
+              if (!newAliases) setNewAliases(item.aliases.join(', '))
+              if (categories.some(c => c.item_kind !== 'service' && c.slug === item.category)) setNewCat(item.category)
+            }} />}
           <form onSubmit={submitCreateVariant} className="sam-form-grid">
             <label className="sam-field">
               Workspace
@@ -949,6 +972,7 @@ export function ExploreClient({
         </div>
       )}
 
+      {tab === 'businesses' && <Promotion workspaces={workspaces} />}
       {tab === 'businesses' && (
         <div className="sam-grid-3" id="explore-panel" role="region" aria-label="Businesses">
           {filteredShops.length === 0 && <div className="sam-empty">No matching businesses.</div>}

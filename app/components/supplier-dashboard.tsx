@@ -1,5 +1,8 @@
 'use client'
 
+import { BusinessBrief } from './business-brief'
+import { DictateNote } from './voice-tools'
+
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, RefreshCw, Truck } from 'lucide-react'
 import { ConnectedShell } from './connected-shell'
@@ -120,6 +123,7 @@ export function SupplierDashboard({
           </div>
         </DuskHero>
 
+        {['owner','manager'].includes(data.workspace.role) && <BusinessBrief key={supplierOrgId} org={supplierOrgId} />}
         <div className="conn-kpi-row">
           <div className="conn-kpi">
             <small>Linked shops</small>
@@ -177,7 +181,7 @@ export function SupplierDashboard({
                           : undefined
                       }
                     >
-                      <SupplierClaimCard
+                      <SupplierClaimCard workspace={supplierOrgId}
                         claim={claim}
                       packLabel={catalogue.label(claim.sku)}
                         refresh={refresh}
@@ -298,6 +302,7 @@ export function SupplierDashboard({
 }
 
 function SupplierClaimCard({
+  workspace,
   packLabel,
   claim,
   refresh,
@@ -305,6 +310,7 @@ function SupplierClaimCard({
   setNotice,
 }: {
   packLabel: string
+  workspace:string
   claim: SupplierClaimDTO
   refresh: () => Promise<void>
   setError: (s: string) => void
@@ -416,6 +422,7 @@ function SupplierClaimCard({
                 onChange={(e) => setNote(e.target.value)}
               />
             </label>
+            <DictateNote key={claim.version} workspace={workspace} value={note} disabled={busy} onApply={setNote} />
             <button
               type="button"
               className="primary"

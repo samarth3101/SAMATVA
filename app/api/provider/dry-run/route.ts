@@ -1,5 +1,6 @@
 import { getAuthContext } from '../../../../lib/dal'
 import { isSarvamDisabled } from '../../../../lib/config'
+import { assistManifest, assistReady } from '../../../../lib/assist-server'
 import { trialFor } from '../../../../lib/provider-scope'
 import { jsonNoStore } from '../../../../lib/http'
 import { buildDryRunReport, DISABLED_TRIAL_MANIFEST } from '../../../../lib/provider-manifest'
@@ -21,7 +22,20 @@ export async function GET() {
 
   const disabled = isSarvamDisabled()
   const trial = trialFor(auth.ctx.user)
-  const enabled = Boolean(trial)
+  const { ctx } = auth
+  // Keep the original seven-slot report stable and surface the separately
+  // authorized options without including any account or workspace IDs.
+  const assistance = []
+  for (const workspace of [null, ...ctx.workspaces.map(w => w.organization_id)]) {
+    for (const kind of [workspace ? 'listing' : 'list', 'check', 'dictate', 'conversation', 'dubbing'] as const) {
+      const slot = assistManifest({ kind, workspace }, ctx.user, ctx.workspaces)
+      if (slot) assistance.push({
+        slotCode: slot.slotCode, stage: slot.stage, model: slot.model, maxAttempts: slot.maxAttempts,
+        reserveMicroInr: slot.reserveMicroInr, available: await assistReady(ctx.supabase, slot),
+      })
+    }
+  }
+  const enabled = Boolean(trial) || assistance.some(slot => slot.available)
   const preventedCalls: Array<{ path: string; reason: string }> = []
   if (disabled) {
     preventedCalls.push({ path: 'ALL_SLOTS', reason: 'SAMATVA_DISABLE_SARVAM=1 kill switch active' })
@@ -61,6 +75,7 @@ export async function GET() {
   return jsonNoStore({
     runtimeKillSwitch: disabled,
     liveCallsEnabled: enabled,
+    assistance,
     dryRun: buildDryRunReport(preventedCalls, observedDispatches),
     manifest: trial ? {
       ...DISABLED_TRIAL_MANIFEST, authorized: true,
