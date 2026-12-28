@@ -1,5 +1,6 @@
 'use client'
 
+import { SamDrop } from './sam-drop'
 import { Conversation } from './voice-tools'
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -250,6 +251,7 @@ export function RequestComposer({
   } | null>(null)
   const [saveNotice, setSaveNotice] = useState('')
   const [speaking, setSpeaking] = useState(false)
+  const [showSummary, setShowSummary] = useState(false)
   const [sentByLine, setSentByLine] = useState<Record<string, { ok: boolean; text: string }>>({})
   const [sendBusyLine, setSendBusyLine] = useState<string | null>(null)
 
@@ -345,12 +347,13 @@ export function RequestComposer({
   function findVerifiedLocalVoice(targetLang: UiLang): SpeechSynthesisVoice | null {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null
     const voices = window.speechSynthesis.getVoices?.() ?? []
-    const prefix = targetLang.split('-')[0].toLowerCase()
-    return (
-      voices.find((v) => v.localService === true && v.lang?.toLowerCase() === targetLang.toLowerCase()) ??
-      voices.find((v) => v.localService === true && v.lang?.toLowerCase().startsWith(prefix)) ??
-      null
-    )
+    const prefix = targetLang.split('-')[0]
+    // Web Speech exposes language and name, but no gender metadata. Keep all
+    // summaries local and prefer familiar feminine voices when installed.
+    const sameLanguage = voices.filter(v => v.localService === true && v.lang?.split(/[-_]/)[0].toLowerCase() === prefix)
+    const preferred = (v: SpeechSynthesisVoice) => /\b(female|veena|neerja|heera|samantha|ava|karen|moira|serena|tessa|lekha|swara|mukta|aarohi)\b/i.test(v.name)
+    const exact = sameLanguage.filter(v => v.lang.toLowerCase().replace('_','-') === targetLang.toLowerCase())
+    return exact.find(preferred) ?? sameLanguage.find(preferred) ?? exact[0] ?? sameLanguage[0] ?? null
   }
 
   useEffect(() => {
@@ -364,6 +367,7 @@ export function RequestComposer({
   }, [language])
 
   function cancelSpeechNow() {
+    setShowSummary(false)
     setSpeaking(false)
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel()
@@ -1357,7 +1361,7 @@ export function RequestComposer({
   }
 
   function toggleReadSummary() {
-    if (speaking) {
+    if (speaking || showSummary) {
       cancelSpeechNow()
       return
     }
@@ -1368,16 +1372,23 @@ export function RequestComposer({
         ? readbackText
         : buildDraftReadbackText(draft, [])
     setReadbackText(liveSummary)
-    setSpeaking(true)
     const localVoice = findVerifiedLocalVoice(language)
     if (localVoice && typeof window !== 'undefined' && 'speechSynthesis' in window) {
       const utter = new SpeechSynthesisUtterance(liveSummary)
-      utter.lang = language
+      utter.lang = localVoice.lang
+      utter.rate = 0.93
+      utter.volume = 0.84
       utter.voice = localVoice
+      utter.onstart = () => setSpeaking(true)
       utter.onend = () => setSpeaking(false)
-      utter.onerror = () => setSpeaking(false)
+      utter.onerror = (e) => {
+        setSpeaking(false)
+        if (e.error !== 'canceled' && e.error !== 'interrupted') setShowSummary(true)
+      }
       window.speechSynthesis.cancel()
       window.speechSynthesis.speak(utter)
+    } else {
+      setShowSummary(true)
     }
   }
 
@@ -1497,7 +1508,7 @@ export function RequestComposer({
   const feedback = (
     <>
       {recorder.micMessage && (
-        <div className="p6-question-box" role="status" aria-live="polite" style={{ display: 'grid', gap: 8 }}>
+        <div className="p6-question-box sam-mic-feedback" role="status" aria-live="polite" style={{ display: 'grid', gap: 8 }}>
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
             <MicOff size={16} style={{ flexShrink: 0, marginTop: 2 }} aria-hidden />
             <span>{recorder.micMessage}</span>
@@ -1584,9 +1595,13 @@ export function RequestComposer({
         </div>
       )}
 
-      {compact && !docked && recorder.micState === 'idle' && (
+      {compact && !docked && (
         <div className="ask-tools">
-          {isPersonal && !text && <Conversation key={currentScopeKey} language={language} apply={editRequest} disabled={busy||recording} />}
+          {isPersonal && (
+            <Conversation key={currentScopeKey} language={language} apply={editRequest}
+              hasText={Boolean(text)} recording={recording} clearMicStatus={() => recorder.setMicMessage('')}
+              disabled={busy || recorder.isBusy || recorder.micState === 'recorded'} />
+          )}
           {history.turns.length > 0 && (
             <button type="button" className="sam-resume" onClick={() => setResumed(true)}>
               {labels.resume}
@@ -1612,7 +1627,8 @@ export function RequestComposer({
             </h2>}
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               {(draft.lines.length > 0 || taskSummary.length > 0 || Boolean(draft.quoteDraft)) && (
-                <button type="button" className="p6-tool-btn" onClick={toggleReadSummary}>
+                <button type="button" className="p6-tool-btn" onClick={toggleReadSummary} aria-pressed={speaking || showSummary}>
+                  {speaking && compact && <span className="sam-orb sam-readback" aria-hidden><SamDrop mode="speaking" /></span>}
                   {speaking ? <Square size={14} aria-hidden /> : <Volume2 size={15} aria-hidden />}
                   {speaking
                     ? t(language, 'btn_stop_audio')
@@ -1698,7 +1714,7 @@ export function RequestComposer({
             </div>
           )}
 
-          {speaking && readbackText && !compact && (
+          {(showSummary || (speaking && !compact)) && readbackText && (
             <div className="p6-diff-note" role="status" aria-live="polite">
               {readbackText}
             </div>
@@ -2167,7 +2183,7 @@ export function RequestComposer({
             {message && <UserMessage message={message} language={language} />}
             {busy && (
               <div className="sam-thinking" role="status">
-                <span className="sam-orb" aria-hidden="true"><span className="sam-droplet" /></span>
+                <span className="sam-orb" aria-hidden="true"><SamDrop mode="thinking" /></span>
                 <span>{language === 'hi-IN' ? 'सैम सोच रही है…' : language === 'mr-IN' ? 'सॅम विचार करत आहे…' : 'Sam is thinking…'}</span>
               </div>
             )}

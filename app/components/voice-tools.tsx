@@ -1,5 +1,6 @@
 'use client'
-import { useEffect, useRef, useState } from 'react'
+import { SamAudio } from './sam-welcome'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { AudioLines, Mic, X } from 'lucide-react'
 import { useConsentAudioRecorder } from './use-consent-audio-recorder'
 import {
@@ -216,35 +217,20 @@ function NoteEditor({
   )
 }
 
-const samples = {
-  'en-IN': [
-    'I need 30 notebooks',
-    'Which size?',
-    'A5, and binding for two reports',
-    '30 A5 notebooks and binding for 2 reports',
-  ],
-  'mr-IN': [
-    'मला ३० वह्या हव्यात',
-    'कोणत्या आकाराच्या?',
-    'ए५ आणि दोन रिपोर्टचे बाइंडिंग',
-    '३० ए५ वह्या आणि दोन रिपोर्टचे बाइंडिंग',
-  ],
-  'hi-IN': [
-    'मुझे ३० कॉपियाँ चाहिए',
-    'कौन सा आकार?',
-    'ए५ और दो रिपोर्ट की बाइंडिंग',
-    '३० ए५ कॉपियाँ और दो रिपोर्ट की बाइंडिंग',
-  ],
-}
-
 type Session = { stop: () => Promise<void> }
 export function Conversation({
   language,
   apply,
+  hasText,
+  recording,
+  clearMicStatus,
   disabled,
 }: {
   language: UiLang
   apply: (s: string) => void
+  hasText: boolean
+  recording: boolean
+  clearMicStatus: () => void
   disabled: boolean
 }) {
   const [open, setOpen] = useState(false)
@@ -255,7 +241,24 @@ export function Conversation({
   const session = useRef<Session | null>(null)
   const ticket = useRef(0)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const sample = samples[language]
+  const playback = useContext(SamAudio)
+  const setAgentMode = playback?.setAgentMode
+  useEffect(() => {
+    if (!setAgentMode) return
+    if (recording) {
+      setAgentMode('listening')
+      return () => setAgentMode('idle')
+    }
+    if (!open) return
+    setAgentMode(
+      state === 'listening' || state === 'speaking' || state === 'thinking'
+        ? state
+        : state === 'connecting' || state === 'connected'
+          ? 'thinking'
+          : 'idle',
+    )
+    return () => setAgentMode('idle')
+  }, [state, open, recording, setAgentMode])
   function release() {
     ticket.current++
     clearTimeout(timer.current)
@@ -264,7 +267,6 @@ export function Conversation({
     if (s) void s.stop().catch(() => {})
   }
   useEffect(() => {
-    if (!open) return
     const c = new AbortController()
     capability('conversation', null, c.signal)
       .then((d) => {
@@ -283,11 +285,13 @@ export function Conversation({
       c.abort()
       release()
     }
-  }, [open])
+  }, [])
+  useEffect(() => {
+    if ((recording || disabled || hasText) && open) reset()
+  }, [disabled, hasText, recording, open])
   function reset() {
     release()
     setOpen(false)
-    setConfig(null)
     setState('idle')
     setTurns([])
     setDraft('')
@@ -364,85 +368,88 @@ export function Conversation({
     }
   }
   const active = !['idle', 'ended', 'error'].includes(state)
-  if (!open)
-    return (
-      <button className="sam-quiet" type="button" disabled={disabled} onClick={() => setOpen(true)}>
-        <AudioLines size={17} />
-        Voice
-      </button>
-    )
+  const label = language === 'hi-IN' ? 'आवाज़' : language === 'mr-IN' ? 'आवाज' : 'Voice'
   return (
-    <div className="sam-conversation" data-voice={state}>
-      <div role="status" className="sam-conversation-text">
-        {!config && <small>Voice demo · simulated, microphone off</small>}
-        {config && state === 'idle' && (
-          <small>Share live audio with Sarvam for up to one minute. Review the transcript before sending.</small>
-        )}
-        {config && active && <small>{state}</small>}
-        {state === 'error' && <small>Voice unavailable. You can still type.</small>}
-        {turns.map((t, i) => (
-          <p key={i} dir="auto">
-            <b>{t.user ? 'You' : 'Sam'}</b> · {t.text}
-          </p>
-        ))}
-      </div>
-      <div className="sam-row">
-        {!config && turns.length < 3 && (
-          <button
-            className="sam-quiet"
-            type="button"
-            onClick={() => {
-              if (!turns.length) {
-                setTurns([
-                  { user: true, text: sample[0] },
-                  { user: false, text: sample[1] },
-                ])
-                setState('speaking')
-              } else {
-                setTurns((t) => [...t, { user: true, text: sample[2] }])
-                setDraft(sample[3])
-                setState('ended')
-              }
-            }}
-          >
-            {turns.length ? 'Add size and binding' : 'Try sample conversation'}
-          </button>
-        )}
-        {config && state === 'idle' && (
-          <button type="button" className="sam-quiet" onClick={start}>
-            Start voice
-          </button>
-        )}
-        {config && active && (
-          <button
-            type="button"
-            className="sam-quiet"
-            onClick={() => {
-              release()
-              setState('ended')
-            }}
-          >
-            Stop
-          </button>
-        )}
-        {draft.length > 650 && !active && <small>Transcript too long. Copy the part you need into Ask Sam.</small>}
-        {draft && !active && (
-          <button
-            type="button"
-            disabled={disabled || draft.length > 650}
-            className="sam-quiet"
-            onClick={() => {
-              apply(draft)
-              reset()
-            }}
-          >
-            Use draft
-          </button>
-        )}
-        <button type="button" className="sam-quiet" onClick={reset}>
-          Close voice
-        </button>
-      </div>
-    </div>
+    <>
+      <button
+        className="sam-quiet"
+        type="button"
+        data-voice-control
+        aria-pressed={config ? open : playback?.playing}
+        title={config ? 'Voice chat' : playback?.playing ? 'Pause Sam' : 'Listen to Sam'}
+        disabled={recording || disabled || (!!config && hasText)}
+        onClick={() => {
+          if (!config) {
+            playback?.toggle()
+            return
+          }
+          playback?.pause()
+          if (open) reset()
+          else {
+            clearMicStatus()
+            setOpen(true)
+          }
+        }}
+      >
+        <AudioLines size={17} aria-hidden />
+        {label}
+      </button>
+      {config && open && (
+        <div className="sam-conversation" data-voice={state}>
+          <div role="status" className="sam-conversation-text">
+            {state === 'idle' && (
+              <small>
+                Share live audio with Sarvam for up to one minute. Review the transcript before sending.
+              </small>
+            )}
+            {active && <small>{state}</small>}
+            {state === 'error' && <small>Voice unavailable. You can still type.</small>}
+            {turns.map((t, i) => (
+              <p key={i} dir="auto">
+                <b>{t.user ? 'You' : 'Sam'}</b> · {t.text}
+              </p>
+            ))}
+          </div>
+          <div className="sam-row">
+            {state === 'idle' && (
+              <button type="button" className="sam-quiet" onClick={start}>
+                Start voice
+              </button>
+            )}
+            {active && (
+              <button
+                type="button"
+                className="sam-quiet"
+                onClick={() => {
+                  release()
+                  setState('ended')
+                }}
+              >
+                Stop
+              </button>
+            )}
+            {draft.length > 650 && !active && (
+              <small>Transcript too long. Copy the part you need into Ask Sam.</small>
+            )}
+            {draft && !active && (
+              <button
+                type="button"
+                disabled={disabled || draft.length > 650}
+                className="sam-quiet"
+                onClick={() => {
+                  apply(draft)
+                  reset()
+                }}
+              >
+                Use draft
+              </button>
+            )}
+            <button type="button" className="sam-quiet" onClick={reset}>
+              Close voice
+            </button>
+          </div>
+        </div>
+      )}
+    </>
   )
 }

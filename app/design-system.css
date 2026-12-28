@@ -1465,7 +1465,7 @@ dialog::backdrop {
   text-align: center;
   color: var(--sam-ink);
 }
-.sam-ask-content:has([data-docked], [data-recording=true], .p6-question-box) .sam-welcome-orb {
+.sam-ask-content:has([data-docked]) .sam-welcome-orb {
   display: none;
 }
 .sam-welcome-orb h2 {
@@ -1486,6 +1486,19 @@ dialog::backdrop {
   background: transparent;
   cursor: pointer;
 }
+.sam-droplet canvas {
+  position: absolute;
+  inset: 7%;
+  width: 86%;
+  height: 86%;
+  border-radius: 50%;
+  opacity: 1;
+  pointer-events: none;
+  mask-image: radial-gradient(closest-side, #000 58%, transparent 100%);
+}
+.sam-droplet[data-mode="idle"] canvas { opacity: 0; }
+.sam-droplet::before { z-index: 1; }
+.sam-response .sam-orb.sam-readback { width: 24px; height: 24px; margin: 0; }
 .sam-droplet {
   position: absolute;
   inset: 0;
@@ -1522,7 +1535,16 @@ dialog::backdrop {
 }
 
 .sam-ask-body { text-align: left; }
-.ask-plane .request-entry { grid-template-columns: minmax(0,1fr); }
+.ask-plane .request-entry { grid-template-columns: minmax(0,1fr); position: relative; }
+/* Recording and opt-in live controls must not resize the centered composer. */
+.ask-plane .request-entry:not([data-docked]) :is(.sam-mic-feedback, .sam-conversation) {
+  position: absolute;
+  inset: calc(100% + 8px) 0 auto;
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+}
+.ask-plane .request-entry:not([data-docked]):has(.sam-mic-feedback) .sam-conversation { display: none; }
+.sam-welcome-orb .sam-orb:disabled { cursor: default; opacity: 1; }
+.ask-tools [data-voice-control][aria-pressed=true] { color: #454aba; }
 .ask-plane .p6-composer-card {
   display: flex;
   align-items: center;
@@ -1559,7 +1581,13 @@ dialog::backdrop {
 .ask-plane .p6-composer-card .sam-send:hover { background: #202e5d; }
 .ask-plane .p6-composer-card .p6-tool-btn svg { width: 22px; height: 22px; }
 .ask-plane [data-recording=true] .p6-composer-card .p6-tool-btn { color: #ab302f; background: #ffebeb; }
-.ask-tools { display: flex; justify-content: center; }
+.ask-tools {
+  display: flex; align-items: center; justify-content: center;
+  gap: clamp(10px, 4vw, 30px); min-height: 44px;
+}
+.ask-tools > :is(a,button) { flex: 0 1 auto; min-width: 0; }
+.ask-tools > .sam-resume { padding: 0; }
+
 .ask-tools a { display: flex; gap: 7px; align-items: center; min-height: 44px; color: #394572; font-size: 14px; font-weight: 600; text-decoration: none; }
 .ask-tools a:hover { text-decoration: underline; }
 @media (min-width: 1200px) {
@@ -1570,7 +1598,10 @@ dialog::backdrop {
   .sam-orb { width: 102px; height: 102px; }
   .ask-plane .p6-composer-card { padding: 6px; gap: 2px; }
   .ask-plane .p6-composer-input::placeholder { font-size: 14px; }
-  .ask-tools a { font-size: 13px; }
+  .ask-plane .ask-tools > :is(a,button) { font-size: clamp(12px, 3.6vw, 13px); gap: 4px; }
+  .ask-tools svg { width: 15px; flex-shrink: 0; }
+  .ask-tools { gap: clamp(8px, 3.6vw, 16px); }
+
 }
 @media (max-height: 560px) {
   .sam-welcome-orb h2 { display: none; }
@@ -1686,7 +1717,7 @@ dialog::backdrop {
   font-size: 14px;
   justify-self: center;
 }
-.sam-resume { margin-right: 10px; }
+
 .sam-resume:hover, .sam-older:hover { text-decoration: underline; }
 .sam-response[data-thinking] .sam-thinking { padding-top: 24px; }
 .sam-response[data-thinking]:not(:has(.sam-turn)) { align-content: center; }
@@ -1729,9 +1760,10 @@ dialog::backdrop {
   .sam-water { animation: sam-spread 880ms cubic-bezier(.32,.04,.2,1) backwards; }
   .sam-droplet { animation: sam-ripple 6s ease-in-out infinite alternate; }
   .sam-droplet::before { animation: sam-reflection 5s ease-in-out infinite alternate; }
-  [data-speaking=true] .sam-droplet::after { animation: sam-voice 1.5s ease-in-out infinite alternate; }
+  .sam-droplet canvas { transition: opacity 260ms ease; }
+  .sam-droplet[data-mode=speaking]::after { animation: sam-voice 1.5s ease-in-out infinite alternate; }
   .sam-thinking > span:last-child { animation: sam-thinking-fade 260ms 120ms ease-out backwards; }
-  .sam-thinking .sam-droplet { animation: sam-flow 2.4s ease-in-out infinite; }
+  .sam-droplet:is([data-mode=thinking], [data-mode=listening]) { animation: sam-flow 2.4s ease-in-out infinite; }
   .sam-thinking .sam-droplet::before { animation: sam-reflection 1.3s ease-in-out infinite alternate; }
   .sam-thinking .sam-droplet::after { animation: sam-voice 1.2s ease-in-out infinite alternate; }
   .sam-welcome-orb h2, .sam-dismiss {
@@ -2216,15 +2248,10 @@ body:has(#sam-page-content > .sam-login) { padding-bottom: 0; }
 .sam-brief details { width: 100%; overflow-wrap: anywhere; }
 .sam-brief textarea, .sam-photo :is(audio, video) { display: block; width: 100%; max-width: 100%; }
 .sam-photo video { max-height: 32dvh; border-radius: 12px; }
-.sam-row, .ask-tools { display: flex; align-items: center; gap: 4px 18px; flex-wrap: wrap; }
+.sam-row { display: flex; align-items: center; gap: 4px 18px; flex-wrap: wrap; }
 .sam-conversation { flex: 1 0 100%; min-width: 0; text-align: center; }
 .sam-conversation .sam-row { justify-content: center; }
 .sam-conversation-text { max-height: 18dvh; overflow: auto; font-size: 14px; overflow-wrap: anywhere; }
 .sam-conversation p { margin: 4px 0; }
-@media (prefers-reduced-motion: no-preference) {
- .sam-ask-content:has([data-voice="listening"]) .sam-droplet,
- .sam-ask-content:has([data-voice="thinking"]) .sam-droplet { animation: sam-flow 2.4s ease-in-out infinite; }
- .sam-ask-content:has([data-voice="speaking"]) .sam-droplet::after { animation: sam-voice 1.5s ease-in-out infinite alternate; }
-}
 .sam-photo .sam-consent { display: flex; align-items: center; gap: 10px; }
 .sam-photo .sam-consent input[type=checkbox] { width: 18px; min-height: 18px; flex: none; }

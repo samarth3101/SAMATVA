@@ -11,6 +11,42 @@ async function fits(page) {
     ),
   )
 }
+async function verifySummaryVoice(page) {
+  await page.evaluate(() => {
+    const voices = [
+      { name: 'Veena', lang: 'en-IN', localService: false },
+      { name: 'Default', lang: 'en-IN', localService: true },
+      { name: 'Samantha', lang: 'en-US', localService: true },
+    ]
+    Object.defineProperty(window, 'SpeechSynthesisUtterance', {
+      value: class {
+        constructor(text) {
+          this.text = text
+        }
+      },
+    })
+    Object.defineProperty(window, 'speechSynthesis', {
+      value: {
+        getVoices: () => voices,
+        cancel() {},
+        speak(utterance) {
+          window.testSummary = [utterance.voice.name, utterance.rate, utterance.volume]
+          utterance.onstart()
+        },
+      },
+    })
+  })
+  await page.route('**/api/requests/resolve', (route) =>
+    route.continue({ postData: JSON.stringify({ ...route.request().postDataJSON(), persist: false }) }),
+  )
+  await page.locator('.ask-plane #p6-ask-input').press('Enter')
+  await page.locator('.sam-review-controls > summary').click()
+  await page.getByRole('button', { name: /Read summary/ }).click()
+  await page.locator('.sam-readback [data-mode="speaking"]').waitFor()
+  assert.deepEqual(await page.evaluate(() => window.testSummary), ['Samantha', 0.93, 0.84])
+  await button(page, 'Stop').click()
+  await page.locator('.sam-readback').waitFor({ state: 'detached' })
+}
 async function verifyConnector(page) {
   await page.goto(BASE_URL + '/merchant', { waitUntil: 'networkidle' })
   const brief = page.locator('.sam-brief')
@@ -51,17 +87,50 @@ try {
     await page.setViewportSize({ width, height: width === 320 ? 680 : 900 })
     await login(page, 'buyer1@samatva.local')
     await button(page, 'Ask Sam').click()
-    await button(page, 'Voice').click()
-    await button(page, 'Try sample conversation').click()
-    await button(page, 'Add size and binding').click()
-    await fits(page)
-    await button(page, 'Use draft').click()
-    assert.ok(
-      await page.evaluate(() =>
-        Array.from(document.querySelectorAll('input,textarea')).some((e) => e.value.includes('30 A5')),
+    const voice = button(page, 'Voice')
+    const bar = page.locator('.ask-plane .p6-composer-card')
+    const water = page.locator('.sam-welcome-orb .sam-droplet')
+    await button(page, 'Stop greeting').waitFor()
+    await page.evaluate(() =>
+      Promise.all(
+        document
+          .getAnimations()
+          .filter((a) => a.effect?.getTiming().iterations === 1)
+          .map((a) => a.finished.catch(() => {})),
       ),
     )
+    const before = await bar.boundingBox()
+    assert.equal(await water.getAttribute('data-mode'), 'speaking')
+    const frame = () => water.locator('canvas').evaluate((c) => c.toDataURL())
+    const initial = await frame()
+    await page.waitForTimeout(160)
+    assert.ok(initial !== (await frame()), 'Speech should move the water')
+    await voice.click()
+    await button(page, 'Play greeting').waitFor()
+    assert.equal(await water.getAttribute('data-mode'), 'idle')
+    assert.deepEqual(await bar.boundingBox(), before)
+    await voice.click()
+    await button(page, 'Stop greeting').waitFor()
+    assert.deepEqual(await bar.boundingBox(), before)
+    assert.equal(await page.locator('.sam-conversation').count(), 0)
+    const controls = page.locator('.ask-tools > :is(button,a)')
+    assert.deepEqual(
+      (await controls.allTextContents()).filter((s) => s !== 'Continue chat'),
+      ['Voice', 'Activity'],
+    )
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.waitForTimeout(100)
+    const still = await frame()
+    await page.waitForTimeout(160)
+    assert.ok(still === (await frame()), 'Reduced motion should hold a still frame')
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await page.locator('.ask-plane #p6-ask-input').fill('30 A5 notebooks')
+    await button(page, 'Play greeting').waitFor()
+    assert.deepEqual(await bar.boundingBox(), before)
+    assert.ok(await voice.isVisible())
+    await fits(page)
     if (width === 1440) {
+      await verifySummaryVoice(page)
       await page.goto(BASE_URL + '/home', { waitUntil: 'networkidle' })
       const cfg = { org_id: 'demo', workspace_id: 'demo', app_id: 'demo' }
       await page.route('**/api/assist', (route) => route.fulfill({ json: { available: true, agent: cfg } }))
@@ -72,6 +141,7 @@ try {
         return route.fulfill({ status: 403, json: { error: 'Disabled' } })
       })
       await button(page, 'Ask Sam').click()
+      await page.locator('[data-voice-control][title="Voice chat"]').waitFor()
       await button(page, 'Voice').click()
       await button(page, 'Start voice').click()
       await page.getByText(/Voice unavailable/).waitFor()
@@ -93,7 +163,10 @@ try {
     await button(merchant, 'Close promotion').click()
     await verifyConnector(merchant)
     await merchant.close()
-    console.log('PASS · voice draft, local promotion, manager brief, scoped connector and revocation at', width)
+    console.log(
+      'PASS · voice playback, stationary composer, reduced motion, local promotion, manager brief, scoped connector and revocation at',
+      width,
+    )
   }
   assert.deepEqual(pageErrors, [])
   assert.deepEqual(external, [])

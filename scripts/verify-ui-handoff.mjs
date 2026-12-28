@@ -22,7 +22,7 @@ async function checkAskDock(page, trigger) {
   await page.route(endpoint, preview)
   try {
     await input.press('Enter')
-    await dialog.locator('.sam-thinking').waitFor()
+    await dialog.locator('.sam-thinking [data-mode="thinking"] canvas').waitFor()
     await bar.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)))
     const dock = await bar.boundingBox()
     assert.ok(dock.y > start.y && Math.abs(dock.y + dock.height - page.viewportSize().height + 24) < 1)

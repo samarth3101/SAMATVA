@@ -122,7 +122,7 @@ The browser loads Tesseract and the selected language files from this app. Local
 
 ### Voice, operations and promotions
 
-- **Ask Sam → Voice** lets guests try a simulated conversation and turn it into an editable request. No microphone is used for the sample.
+- **Ask Sam → Voice** pauses or resumes the bundled greeting, just like tapping the drop. The microphone is a separate control. The drop follows the recording’s volume locally. Run `node scripts/build-voice-levels.mjs` after changing a greeting.
 - **Dictate quote** lets suppliers compare the per-pack and per-unit totals before filling in a quote. Merchants and suppliers can also review delivery notes, audit notes and replies.
 - **Manage business → Business brief** shows real workspace counts and stock shortfalls. Managers can grant seven days of read-only access to a compatible MCP client and revoke it early.
 - **Grow business → Create promotion** offers editable caption templates in six languages and an SRT download. Local video preview stays on the device.
