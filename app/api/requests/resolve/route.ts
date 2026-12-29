@@ -6,6 +6,7 @@ import {
   getProcurementBundle,
   getActivityPage,
 } from '../../../../lib/dal'
+import { evaluatorGuestsEnabled } from '../../../../lib/evaluator-preview'
 import { isSarvamDisabled } from '../../../../lib/config'
 import { trialFor } from '../../../../lib/provider-scope'
 import { sha256Hex } from '../../../../lib/provider-executor'
@@ -20,6 +21,7 @@ import {
   reconcileDraftPendingOps,
   requestDraftSchema,
   samThreadSchema,
+  estimateContextSchema,
   resolveRequestDraft,
   type DraftPendingOp,
 } from '../../../../lib/request-draft'
@@ -30,6 +32,7 @@ export const dynamic = 'force-dynamic'
 
 const resolveBodySchema = z.object({
   samThread: samThreadSchema.optional(),
+  estimate: estimateContextSchema.optional(),
   text: z.string().trim().max(650).optional().default(''),
   lookupSkus: z.array(z.number().int().min(0).max(999_999)).max(20).optional(),
   lookupQtyBySku: z.record(z.string(), z.number().int().min(1).max(9999)).optional(),
@@ -329,6 +332,21 @@ export async function POST(req: Request) {
       }))
     }
 
+    // Only guest chat can consult the synthetic catalogue. Normal orders, corrections
+    // and business workflows always use their original connected data.
+    if (auth.ctx.user.is_anonymous && evaluatorGuestsEnabled() && d.samThread && !verifiedOrgId &&
+        !d.previousDraft && !d.draftId && draft.intent === 'commerce_request' && d.source !== 'reviewed_document') {
+      const { guestEstimate } = await import('../../../../lib/guest-estimate')
+      const sample = guestEstimate(d.text, draft.lines.length > 0, d.estimate)
+      if (sample) {
+        readbackText = sample.reply
+        draft.lines = []
+        draft.questions = []
+        draft.nextActions = []
+        draft.samChat = { thread: d.samThread, reply: sample.reply, estimateOnly: true, estimate: sample.estimate }
+      }
+    }
+
     const goodsLinesWithSku = draft.lines.filter(
       (l): l is Extract<typeof l, { kind: 'goods' }> => l.kind === 'goods' && l.sku !== null,
     )
@@ -340,7 +358,7 @@ export async function POST(req: Request) {
     const shopOptionsBySku = await buildOffersMap(goodsSkus, qtyBySku)
 
     // Keep a read-only reply alongside its own draft, never the entire chat in a draft.
-    if (d.samThread) {
+    if (d.samThread && !draft.samChat?.estimateOnly) {
       const details = draft.questions.map(question => question.message)
       const reply = [...new Set([readbackText, ...details].filter(Boolean))].join('\n')
       draft.samChat = { thread: d.samThread, reply: reply.slice(0, 2400) }
@@ -402,7 +420,7 @@ export async function POST(req: Request) {
     const liveActivated = Boolean(trialFor(auth.ctx.user))
     const slotB1 = getSlotPlan('B1')
     const unresolvedForOptionalAssist =
-      draft.intent === 'commerce_request' && (draft.lines.length === 0 || draft.questions.length > 0)
+      !draft.samChat?.estimateOnly && draft.intent === 'commerce_request' && (draft.lines.length === 0 || draft.questions.length > 0)
     // Phase 7 resolver always runs local deterministic rules first; live 105B requires explicit slot B1 activation.
     const providerMode = 'simulated' as const
     const providerProvenance = draft.intent === 'greeting' || draft.intent === 'show_tasks' || draft.intent === 'invoice_balance' ? 'local_rules' : 'simulated_result'

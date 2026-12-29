@@ -28,11 +28,9 @@ SAMATVA brings customers, shops, suppliers and service providers into one local 
   </picture>
 </p>
 
-## SAMATVA World · Phase 9
+## Engineering simulation
 
-Open [SAMATVA World](https://samatva-market.vercel.app/world) or [run it locally](http://localhost:3000/world) to follow one delivery from the customer to the shop and supplier. Explore 35 market settings, compare offers, step through a trading day and try the proposed plan display. The people, prices and trade history are synthetic. World runs in the browser without changing live accounts or calling AI providers.
-
-[World tour, architecture, free and paid product direction and offline data export](docs/phase-9-world.md)
+SAMATVA World is an internal tool for testing fictional stock, supplier relationships, reservations and quotes. Start it with `npm run world:lab` on a trusted workstation. The customer build excludes its screens and API. See the [launch report](docs/launch-readiness.md), [engineering tour](docs/phase-9-world.md) and [planner checks](docs/phase-11-12-world.md).
 
 ## Marketplace operations · Phase 10
 
@@ -47,6 +45,8 @@ Open [SAMATVA](https://samatva-market.vercel.app/) and choose **Experience → C
 The demo uses a synthetic catalogue and simulated AI. Guests can try the basket and save personal drafts. Orders, enquiries and reservations require a permanent account. The walkthrough accounts work only in the local setup. See the [evaluator security review](docs/phase-10-security.md) for access rules and remaining warnings.
 
 ## Ask Sam
+
+In the release candidate, evaluators can ask “30 A5 notebooks and 2 bindings in Kothrud under ₹1,400”, then “under ₹1,000”. Sam shows a **sample estimate**, separates pending service quotes from priced goods, and updates the budget. Estimates use synthetic data. They cannot place orders or make reservations. Normal connected enquiries keep their own price and stock checks.
 
 Open **Ask Sam** from the navigation bar and type a request. Your messages stay beside Sam’s replies. Open **Review your request** to check quantities and suppliers before you confirm. Earlier replies are read-only.
 

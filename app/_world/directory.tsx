@@ -1,3 +1,4 @@
+import { available, listing, type Book } from '../../lib/world/market'
 import { useMemo, useState } from 'react'
 import { ArrowRight, ArrowUpRight, ArrowLeft } from 'lucide-react'
 import {
@@ -21,7 +22,7 @@ import {
   offerCount,
   type Actor,
 } from '../../lib/world/model'
-import { stories, dayStock } from '../../lib/world/simulation'
+import { stories } from '../../lib/world/simulation'
 import { Person, SearchBox, Pager, contains, qty } from './controls'
 function Profile({
   a,
@@ -29,7 +30,11 @@ function Profile({
   browse,
   back,
   story,
+  book,
+  showSam,
 }: {
+  book: Book
+  showSam: () => void
   a: Actor
   open: (id: string) => void
   browse: () => void
@@ -62,6 +67,18 @@ function Profile({
           </button>
         )}
       </div>
+      {book
+        .filter((t) =>
+          t.lines.some(
+            (l) => listing(l.id).seller === a.id || (t.supplies[l.id] && listing(l.id).source === a.id),
+          ),
+        )
+        .map((t) => (
+          <button className="sw-line" onClick={showSam} key={t.id}>
+            World request #{t.id} · {listing(t.lines[0].id).seller === a.id ? t.status : 'stock supplied'}{' '}
+            <ArrowRight size={15} />
+          </button>
+        ))}
       {matches.length > 0 && (
         <section>
           <h3>Try their scenarios</h3>
@@ -147,7 +164,11 @@ export function Directory({
   open,
   browse,
   story,
+  book,
+  showSam,
 }: {
+  book: Book
+  showSam: () => void
   id: string
   open: (id: string) => void
   browse: (id: string) => void
@@ -230,6 +251,8 @@ export function Directory({
       <div className={id ? '' : 'sw-mobile-hide'}>
         {current && (
           <Profile
+            book={book}
+            showSam={showSam}
             key={current}
             a={actor(current)}
             open={open}
@@ -244,11 +267,13 @@ export function Directory({
 }
 export function Catalogue({
   seller,
+  delta,
   clear,
   open,
   tick,
 }: {
   seller: string
+  delta: Map<string, number>
   clear: () => void
   open: (id: string) => void
   tick: number
@@ -281,12 +306,12 @@ export function Catalogue({
           name: p.name,
           price: rupees(o.paise),
           seller: o.seller,
-          details: p.brand + ' · ' + v.pack + ' · ' + dayStock(n, tick) + ' available',
+          details: p.brand + ' · ' + v.pack + ' · ' + available(n, tick, delta) + ' available',
         })
       }
     }
     return { rows: result, total }
-  }, [q, jobs, seller, tick, limit])
+  }, [q, jobs, seller, tick, limit, delta])
   return (
     <div className="sw-card">
       <div className="sw-row">
@@ -333,7 +358,7 @@ export function Catalogue({
         {qty(total)} matches ·{' '}
         {jobs
           ? 'Review terms with each provider.'
-          : 'Availability follows Market day. Scenarios run separately.'}
+          : 'Availability includes Market day and Ask Sam reservations. Scenarios run separately.'}
       </p>
       <div className="sw-grid">
         {rows.slice(0, limit).map((r) => (

@@ -109,7 +109,7 @@
   font-weight: 600;
   border-radius: 14px;
 }
-.sw button:hover:not(:disabled, [aria-pressed=true]) {
+.sw button:hover:not(:disabled, [aria-pressed='true']) {
   transform: none;
   background-color: var(--sam-mist);
 }
@@ -437,4 +437,233 @@
 .sw header {
   background: transparent;
   border: 0;
+}
+
+/* World planner */
+.sw-sam {
+  display: grid;
+  grid-template-columns: minmax(0, 1.06fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 20px;
+  overflow-wrap: anywhere;
+}
+.sw-sam .sw-kicker,
+.sw-sam .sw-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.sw-sam .sw-note {
+  font-size: 14px;
+  line-height: 1.6;
+  margin: 8px 0 16px;
+}
+.sw-sam .sw-intro {
+  margin: 0;
+  background:
+    radial-gradient(ellipse at 95% 105%, #e6dcfa, transparent 62%), linear-gradient(130deg, #e5edfc, #f4f6ff);
+  padding: clamp(22px, 3vw, 42px);
+}
+.sw-sam .sw-intro h2 {
+  margin-top: 22px;
+}
+.sw-dialogue {
+  max-height: 38dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  line-height: 1.6;
+  font-size: 15px;
+}
+.sw-dialogue p {
+  margin: 10px 0 16px;
+}
+.sw-dialogue .sw-question {
+  background: #edf1fc;
+  border-radius: 20px 20px 4px 20px;
+  padding: 10px 16px;
+  width: fit-content;
+  max-width: 90%;
+  margin-left: auto;
+}
+.sw-prompt {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  border: 1px solid #cbd2ea;
+  border-radius: 36px;
+  padding: 6px 6px 6px 19px;
+  background: white;
+}
+.sw-prompt:focus-within {
+  box-shadow: 0 0 0 3px #435bbb14;
+}
+.sw .sw-prompt input {
+  font: inherit;
+  font-size: 16px;
+  flex: 1;
+  min-width: 0;
+  border: none;
+  box-shadow: none;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+}
+.sw-prompt button.sw-primary {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  justify-content: center;
+}
+.sw-memory {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 44px;
+  font-size: 13px;
+  color: var(--sam-ink-secondary);
+}
+.sw .sw-memory input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--sam-indigo-dark);
+}
+.sw-examples button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  text-align: left;
+  justify-content: space-between;
+  gap: 12px;
+  line-height: 1.45;
+  padding: 12px 8px;
+  color: var(--sam-indigo);
+}
+.sw-examples svg {
+  flex-shrink: 0;
+}
+.sw-review {
+  min-width: 0;
+  display: grid;
+  gap: 16px;
+}
+.sw-choice {
+  padding: 16px 0 8px;
+  border-top: var(--edge);
+  font-size: 15px;
+}
+.sw-choice small {
+  display: block;
+  color: var(--sam-ink-secondary);
+  line-height: 1.5;
+}
+.sw-choice select {
+  border: var(--edge);
+  border-radius: 12px;
+  font: inherit;
+  font-size: 16px;
+  background: white;
+  color: var(--sam-ink);
+  width: 100%;
+  text-overflow: ellipsis;
+  padding: 10px;
+  margin: 10px 0;
+  min-height: 44px;
+}
+.sw-choice p {
+  font-size: 14px;
+  line-height: 1.6;
+  margin-top: 6px;
+}
+.sw-sam .sw-total {
+  font-size: 17px;
+  font-weight: 600;
+  margin: 8px 0 16px;
+}
+.sw-sam button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+@media (max-width: 800px) {
+  .sw-sam {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .sw-sam .sw-intro {
+    display: none;
+  }
+  .sw-dialogue {
+    max-height: 28dvh;
+  }
+  .sw-sam h2 {
+    margin-bottom: 10px;
+  }
+}
+.sw .sw-prompt {
+  width: 100%;
+  margin: 12px 0 4px;
+  box-shadow: 0 4px 16px #25387309;
+}
+.sw .sw-memory input {
+  flex: none;
+  margin: 0;
+}
+.sw .sw-conversation .sw-note {
+  padding: 0;
+  background: transparent;
+}
+.sw-sam .sw-dialogue p {
+  font-size: 15px;
+  line-height: 1.55;
+}
+.sw .sw-intro {
+  margin: 0;
+}
+.sw-sam .sw-choice select {
+  padding-right: 28px;
+}
+@media (max-width: 480px) {
+  .sw nav {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    justify-content: flex-start;
+    scrollbar-width: thin;
+  }
+  .sw nav button {
+    flex-shrink: 0;
+  }
+  .sw .sw-conversation .sw-note {
+    font-size: 13px;
+  }
+  .sw .sw-prompt {
+    margin-top: 6px;
+  }
+  .sw .sw-sam h2 {
+    margin-top: 0;
+  }
+}
+.sw .sw-quote {
+  display: flex;
+  align-items: end;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  box-shadow: none;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.sw-quote label {
+  font-size: 14px;
+  display: grid;
+  gap: 6px;
+  flex: 1 1 180px;
+}
+.sw-quote input {
+  border: var(--edge);
+  border-radius: 12px;
+  height: 44px;
+  padding: 8px 12px;
+  font-size: 16px;
+  width: 100%;
 }

@@ -7,8 +7,18 @@ import { fresh, restore, type Save } from '../../lib/world/simulation'
 import { Directory, Catalogue } from './directory'
 import { Scenarios, MarketDay } from './scenarios'
 import { qty } from './controls'
+import { Assistant } from './assistant'
+import {
+  newSession,
+  persist,
+  restoreSession,
+  sessionKey,
+  type Session,
+} from '../../lib/world/session'
+import { stockChange } from '../../lib/world/market'
 const tabs = {
   stories: 'Scenarios',
+  sam: 'Ask Sam',
   network: 'Directory',
   catalogue: 'Catalogue',
   day: 'Market day',
@@ -53,10 +63,21 @@ export default function World() {
   const [notice, warn] = useState(false),
     [reset, setReset] = useState(false)
   const [generation, setGeneration] = useState(0)
+  const [session, setSession] = useState(newSession)
+  function update(value: Session) {
+    setSession(value)
+    try {
+      sessionStorage.setItem(sessionKey, persist(value))
+    } catch {
+      warn(true)
+    }
+  }
   const nav = useRef<HTMLElement>(null)
   useEffect(() => {
     try {
       setState(restore(sessionStorage.getItem(key)))
+      const previous = restoreSession(sessionStorage.getItem(sessionKey))
+      setSession(previous)
     } catch {
       warn(true)
     }
@@ -125,11 +146,12 @@ export default function World() {
       </nav>
       {reset && (
         <div className="sw-actions sw-note">
-          Clear this tab’s scenarios and market day?
+          Clear this tab’s scenarios, chat, reservations and market day?
           <button
             className="sw-primary"
             onClick={() => {
               save(fresh())
+              update(newSession())
               setId('')
               setSeller('')
               setGeneration((g) => g + 1)
@@ -143,8 +165,11 @@ export default function World() {
       )}
       {notice && <p role="status">Tab storage is unavailable. Refreshing will reset this visit.</p>}
       {tab === 'stories' && <Scenarios key={generation} state={state} save={save} open={open} />}
+      {tab === 'sam' && <Assistant session={session} update={update} open={open} tick={state.tick} />}
       {tab === 'network' && (
         <Directory
+          book={session.book}
+          showSam={() => go('sam')}
           id={id}
           open={open}
           browse={(value) => {
@@ -158,7 +183,14 @@ export default function World() {
         />
       )}
       {tab === 'catalogue' && (
-        <Catalogue key={seller} seller={seller} tick={state.tick} open={open} clear={() => setSeller('')} />
+        <Catalogue
+          delta={stockChange(session.book)}
+          key={seller}
+          seller={seller}
+          tick={state.tick}
+          open={open}
+          clear={() => setSeller('')}
+        />
       )}
       {tab === 'day' && <MarketDay state={state} save={save} open={open} />}
       {tab === 'plans' && <Plans />}

@@ -17,7 +17,8 @@
     "test:load:web": "node scripts/load-market-web.mjs",
     "test:load": "node scripts/load-market.mjs",
     "test:acceptance": "node scripts/run-phase7-acceptance.mjs",
-    "test:world": "node scripts/verify-world.mjs"
+    "world:lab": "node scripts/world-lab.mjs",
+    "test:world": "node scripts/world-lab.mjs --test"
   },
   "dependencies": {
     "@fontsource/dm-sans": "^5.3.1",

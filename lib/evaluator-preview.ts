@@ -16,6 +16,7 @@ export function evaluatorGuestsEnabled() {
   if (!project || (process.env.SAMATVA_DISABLE_SARVAM !== '1' && configuredScope()?.project !== project) ||
       process.env.SAMATVA_EVALUATOR_PREVIEW === '1') return false
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
+  if (project === 'acceptance') return url === 'http://127.0.0.1:57321' && process.env.SAMATVA_DISABLE_SARVAM === '1'
   if (project === 'local-test') return url === 'http://127.0.0.1:59321'
   return /^[a-z0-9]{20}$/.test(project) && url === `https://${project}.supabase.co`
 }

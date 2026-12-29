@@ -833,6 +833,7 @@ export function RequestComposer({
         body: JSON.stringify({
           text: trimmed,
           samThread: history.thread.current,
+          estimate: newMessage ? draft?.samChat?.estimate : undefined,
           source,
           language,
           activeWorkspaceId,
@@ -1361,7 +1362,7 @@ export function RequestComposer({
     }
     if (!draft) return
     // Always rebuild spoken summary from the CURRENT structured draft lines before speaking!
-    const liveSummary =
+    const liveSummary = draft.samChat?.estimateOnly ? draft.samChat.reply :
       draft.intent === 'show_tasks' || draft.intent === 'invoice_balance'
         ? readbackText
         : buildDraftReadbackText(draft, [])
@@ -1608,7 +1609,17 @@ export function RequestComposer({
         </div>
       )}
 
-      {compact && draft?.intent === 'greeting' ? (
+      {compact && draft?.samChat?.estimateOnly ? (
+        <section className="p6-review-panel" aria-label="Sample estimate">
+          <strong className="sam-speaker">Sam</strong>
+          <p className="sam-reply" dir="auto" role="status">{draft.samChat.reply}</p>
+          <button type="button" className="p6-tool-btn" onClick={toggleReadSummary} aria-pressed={speaking || showSummary}>
+            {speaking ? <Square size={14} aria-hidden /> : <Volume2 size={15} aria-hidden />}
+            {speaking ? t(language, 'btn_stop_audio') : t(language, 'btn_read_summary')}
+          </button>
+          {showSummary && !speaking && <p role="status">Local voice unavailable. The estimate is shown above.</p>}
+        </section>
+      ) : compact && draft?.intent === 'greeting' ? (
         <>
           <strong className="sam-speaker">Sam</strong>
           <p className="sam-reply" dir="auto" role="status">{buildDraftReadbackText(draft, [])}</p>

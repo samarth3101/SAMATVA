@@ -1,7 +1,7 @@
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 
-const baseURL = process.env.SAMATVA_BASE_URL || 'http://localhost:3000'
+const baseURL = process.env.SAMATVA_BASE_URL || 'http://127.0.0.1:3547'
 const browser = await chromium.launch({ executablePath: process.env.CHROME_EXECUTABLE || undefined })
 const errors = []
 try {
@@ -34,9 +34,7 @@ try {
         'Overflow at ' + width,
       )
     const expect = async (t) => page.getByText(t, { exact: true }).first().waitFor()
-    await page.goto('/', { waitUntil: 'networkidle' })
-    await press(page.getByRole('link', { name: 'Explore SAMATVA World' }))
-    await page.waitForURL('**/world')
+    await page.goto('/world', { waitUntil: 'networkidle' })
     await expect('School reopening')
     await fits()
     for (const label of ['Send enquiry', 'Request stock', 'Send quote', 'Approve purchase', 'Receive 10'])

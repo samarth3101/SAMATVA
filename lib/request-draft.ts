@@ -131,7 +131,19 @@ export function reconcileDraftPendingOps(
 }
 
 export const samThreadSchema = z.string().regex(/^[0-9a-f]{32}$/)
+// Untrusted conversational context only. No prices, seller IDs or permissions.
+export const estimateContextSchema = z.strictObject({
+  lines: z.array(z.strictObject({
+    item: z.string().min(1).max(90),
+    qty: z.number().int().min(1).max(10000),
+    brand: z.string().max(90).optional(),
+  })).min(1).max(10),
+  area: z.string().max(80),
+  budget: z.number().int().min(0).max(1e10),
+})
 const samChatSchema = z.object({
+  estimate: estimateContextSchema.optional(),
+  estimateOnly: z.literal(true).optional(),
   thread: samThreadSchema,
   reply: z.string().max(2400),
 })

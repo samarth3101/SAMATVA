@@ -1,3 +1,4 @@
+import { once } from 'node:events'
 import { execFileSync, spawn } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
@@ -156,6 +157,7 @@ async function main() {
 
   let cfgJsonc = readFileSync('supabase/config.jsonc', 'utf8')
   cfgJsonc = cfgJsonc
+    .replace(/"enable_anonymous_sign_ins"\s*:\s*false/, '"enable_anonymous_sign_ins": true')
     .replace(/"project_id"\s*:\s*"[^"]+"/, `"project_id": "${PROJECT_ID}"`)
     .replace(/"port"\s*:\s*54321/, `"port": ${PORTS.api}`)
     .replace(/"port"\s*:\s*54322/, `"port": ${PORTS.db}`)
@@ -185,6 +187,8 @@ async function main() {
   const safeEnv = {
     ...process.env,
     SAMATVA_DISABLE_SARVAM: '1',
+    SAMATVA_EVALUATOR_PROJECT: '',
+    SAMATVA_EVALUATOR_PREVIEW: '0',
     SAMATVA_PROVIDER_SERVER_SECRET: 'synthetic-phase7-test-server-proof-32ch',
     NEXT_PUBLIC_SUPABASE_URL: apiUrl,
     NEXT_PUBLIC_SUPABASE_ANON_KEY: anonKey,
@@ -244,21 +248,29 @@ async function main() {
   copyAppWithoutEnv(buildDir)
   await runAsync('./node_modules/.bin/next', ['build'], { env: safeEnv, cwd: buildDir })
 
-  serverProc = spawn('./node_modules/.bin/next', ['start', '-H', '127.0.0.1', '-p', String(APP_PORT)], {
-    stdio: 'inherit',
-    env: safeEnv,
-    cwd: buildDir,
-    detached: true,
-  })
-  await waitForServer(BASE_URL)
+  await runAsync('node', ['scripts/check-customer-build.mjs', buildDir], { env: safeEnv })
+  // Exercise both sign-in policies against the same isolated app build.
+  const startServer = async (env) => {
+    serverProc = spawn('./node_modules/.bin/next', ['start', '-H', '127.0.0.1', '-p', String(APP_PORT)], {
+      stdio: 'inherit', env, cwd: buildDir, detached: true,
+    })
+    await waitForServer(BASE_URL)
+  }
+  const guestEnv = { ...safeEnv, SAMATVA_EVALUATOR_PROJECT: 'acceptance' }
+  await startServer(guestEnv)
+  await runAsync('node', ['scripts/verify-evaluator.mjs', BASE_URL], { env: guestEnv })
+  const stopped = once(serverProc, 'exit')
+  killGroup(serverProc)
+  await stopped
+  await startServer(safeEnv)
   await runAsync('node', ['scripts/verify-bookings.mjs'], { env: safeEnv })
-  await runAsync('node', ['scripts/verify-world.mjs'], { env: safeEnv })
   await runAsync('node', ['scripts/verify-ui-handoff.mjs'], { env: safeEnv })
   await runAsync('node', ['scripts/verify-phase8-browser.mjs'], { env: safeEnv })
   await runAsync('node', ['scripts/verify-phase8-business.mjs'], { env: safeEnv })
   await runAsync('node', ['scripts/verify-phase7-mic-lifecycle.mjs'], { env: safeEnv })
   await runAsync('node', ['scripts/verify-phase7-browser.mjs'], { env: safeEnv })
 
+  await runAsync('node', ['scripts/world-lab.mjs', '--test'], { env: safeEnv })
   console.log('\nALL Phase 7, 8, World and marketplace acceptance suites PASSED cleanly (build copy had NO .env.local)!')
 }
 

@@ -2232,18 +2232,3 @@ body:has(#sam-page-content > .sam-login) { padding-bottom: 0; }
 .sam-conversation p { margin: 4px 0; }
 .sam-photo .sam-consent { display: flex; align-items: center; gap: 10px; }
 .sam-photo .sam-consent input[type=checkbox] { width: 18px; min-height: 18px; flex: none; }
-
-.sam-welcome-hero-content .sam-world-link {
-  display: inline-flex;
-  align-items: center;
-  margin-inline-start: 18px;
-  min-height: 44px;
-  color: #fff;
-  font-size: 14px;
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 5px;
-}
-@media (max-width: 520px) {
-  .sam-welcome-hero-content .sam-world-link { display: flex; width: fit-content; margin: 4px 0 0; }
-}

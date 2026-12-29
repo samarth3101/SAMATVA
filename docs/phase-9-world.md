@@ -2,7 +2,9 @@
 
 World lets someone see why a retailer cannot promise stock before counting a delivery. A parent, a retailer, a supplier and the people who perform related services can all be customers in a different transaction. Design future work around a real task each participant can finish and measure.
 
-Open [/world](http://localhost:3000/world) from the welcome page or profile menu. The demo uses fictional data, including prices and trading links. Never count World participants, transactions or simulated outcomes in product adoption, sales, conversion or AI quality metrics. Visitors may play every role. All data shipped to this route is public by design.
+Run `npm run world:lab` to build the internal [engineering console](http://127.0.0.1:3547/world). Use only synthetic data. Keep this server on a trusted workstation and stop it with Ctrl+C. Never count participants, transactions or simulated outcomes in adoption, sales, conversion or AI quality metrics.
+
+[Ask Sam in World](phase-11-12-world.md) adds an optional catalogue lookup and a separate tab-local purchase flow. The original scripted tour remains available without that API.
 
 ## A two-minute tour
 
@@ -30,10 +32,10 @@ The 100 cases are parameterised exercises using shared rules. They do not repres
 
 ## Keep the cost of a demo predictable
 
-- The App Router pre-renders World as a static page. Both entry links disable prefetch. World itself has no transaction API, remote AI, background job, paid dependency, authentication requirement or privileged database client. The existing host and application shell still apply. Serving the page and assets consumes bandwidth.
+- The customer build leaves the two _world folders outside its route tree. A temporary loopback build mounts just the engineering page and catalogue endpoint. It receives no Supabase settings or AI credentials. Local access assumes a trusted computer.
 - The versioned seed and generators in [lib/world](../lib/world) are the source for the client and offline export. Keep the retail templates and product ranges in matching order. Do not edit the generated database. Bump the world version before changing IDs, choice order, or incompatible simulation paths. A stored session consists of case numbers, choice indices, and clock position. Recompute balances from events instead of copying mutable data.
 - The UI only renders a page of results. Offers are derived by index. Recent trade lookups initialise a local index on demand. No server writes per page view or per participant. Catalogue search still scans the local variant set. Benchmark on lower-end phones before increasing the snapshot substantially.
-- Financial values are illustrative. People, prices, roles and trade relationships in this public simulation are inspectable by visitors. Role-specific presentation teaches what a participant should see. Real permissions stay in Supabase Auth and PostgreSQL policies. Never feed production records or personal data into the generator.
+- Financial values are illustrative. People, prices, roles and trade relationships are inspectable by the developer running the simulation. Role-specific presentation teaches what a participant should see. Real permissions stay in Supabase Auth and PostgreSQL policies. Never feed production records or personal data into the generator.
 
 ## Product commitments and paid use
 
@@ -50,7 +52,7 @@ env -u SARVAM_API_KEY SAMATVA_DISABLE_SARVAM=1 npm test
 npm run typecheck
 npm run security:scan
 npm run world:export -- /tmp/samatva-pune-v1.sqlite
-# With localhost:3000 running
+# Builds a separate temporary engineering app on 127.0.0.1:3548
 npm run test:world
 # Or run the isolated production build, DB upgrade, restore, World and legacy suites
 env -u SARVAM_API_KEY SAMATVA_DISABLE_SARVAM=1 node scripts/run-phase7-acceptance.mjs

@@ -93,7 +93,7 @@ async function checkChatHistory(otherAccount) {
     const ask = buyer.getByRole('button', { name: 'Ask Sam', exact: true })
     const dialog = buyer.getByRole('dialog', { name: 'Ask Sam' })
     const input = dialog.locator('#p6-ask-input')
-    const messages = ['30 A5 notebooks', 'Two reports for spiral binding']
+    const messages = ['30 A5 notebooks under ₹1400', 'Two reports for spiral binding']
     await ask.click()
     for (const message of messages) {
       await input.fill(message)
@@ -102,7 +102,8 @@ async function checkChatHistory(otherAccount) {
           r.request().postDataJSON()?.text === message),
         input.press('Enter'),
       ])
-      const { persistedId } = await response.json()
+      const { persistedId, draft } = await response.json()
+      assert.ok(!draft.samChat?.estimateOnly, 'Permanent accounts must use connected data')
       assert.ok(persistedId)
       ids.push(persistedId)
       await dialog.locator('.sam-thinking').waitFor({ state: 'hidden' })
@@ -139,6 +140,8 @@ async function checkChatHistory(otherAccount) {
     assert.equal(otherHistory.status(), 200)
     assert.deepEqual((await otherHistory.json()).turns, [])
     console.log('PASS · Ask Sam restores sent messages and replies, scoped to their owner')
+    assert.equal(await dialog.locator('a[href*="/world"]').count(), 0)
+    assert.doesNotMatch(await dialog.innerText(), /fictional world|samatva world/i)
   } finally {
     for (const id of ids) {
       const removed = await buyer.evaluate(async id =>
