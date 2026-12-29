@@ -1,9 +1,9 @@
 import { profileControl } from './profile-controls.mjs'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readdirSync } from 'node:fs'
-import os from 'node:os'
+import { mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { chromium } from 'playwright-core'
+import { findChromium } from './chromium.mjs'
 
 // Phase 7B / 7C / 7D — Strengthened Independent-Review Browser Verification Suite
 // Covers:
@@ -23,23 +23,6 @@ const SEED_PW = process.env.SAMATVA_SEED_PASSWORD || 'SamatvaLocal#2026'
 const SHOT_DIR = path.resolve('docs/screenshots/phase-7')
 mkdirSync(SHOT_DIR, { recursive: true })
 
-function findChromium() {
-  if (process.env.CHROME_EXECUTABLE && existsSync(process.env.CHROME_EXECUTABLE)) {
-    return process.env.CHROME_EXECUTABLE
-  }
-  const cacheDir = path.join(os.homedir(), 'Library', 'Caches', 'ms-playwright')
-  if (existsSync(cacheDir)) {
-    for (const d of readdirSync(cacheDir).filter((x) => x.startsWith('chromium-')).sort().reverse()) {
-      for (const c of [
-        path.join(cacheDir, d, 'chrome-mac-arm64', 'Google Chrome for Testing.app', 'Contents', 'MacOS', 'Google Chrome for Testing'),
-        path.join(cacheDir, d, 'chrome-mac', 'Chromium.app', 'Contents', 'MacOS', 'Chromium'),
-      ]) {
-        if (existsSync(c)) return c
-      }
-    }
-  }
-  return undefined
-}
 
 function makeWavBase64(durationSeconds, sampleRate = 16000) {
   const samples = Math.round(durationSeconds * sampleRate)
@@ -255,7 +238,7 @@ try {
   assert.ok(!reviewBtnLabels.some((l) => /Browser voice \(local\)/i.test(l)), `Unverified voice falsely claimed local: ${JSON.stringify(reviewBtnLabels)}`)
 
   // Verify Help interpret appears on an unresolved request, calls /api/buyer/assist (optInAssist=true), and fails truthfully offline (503)
-  await racePage.fill('#p6-home-input', 'dragonfruit and thermal binding')
+  await racePage.fill('#p6-ask-input', 'dragonfruit and thermal binding')
   const [resUnres] = await Promise.all([
     racePage.waitForResponse((r) => r.url().includes('/api/requests/resolve')),
     racePage.getByRole('button', { name: /^Review$/i }).click(),
@@ -265,6 +248,9 @@ try {
     resUnresJson?.draft?.questions?.length > 0 || resUnresJson?.draft?.lines?.length === 0,
     `Expected unresolved draft for Help interpret test, got ${JSON.stringify(resUnresJson?.draft)}`,
   )
+  await racePage.locator('.sam-current .sam-reply').waitFor()
+  const controls = racePage.locator('.sam-current .sam-review-controls > summary')
+  if (await controls.count()) await controls.click()
   await racePage.getByRole('button', { name: /Help interpret|मदतीसाठी विचारा|समझने में मदद/i }).waitFor({ timeout: 8_000 })
   const [helpRes] = await Promise.all([
     racePage.waitForResponse((r) => r.url().includes('/api/buyer/assist')),
@@ -274,6 +260,8 @@ try {
   const helpJson = await helpRes.json()
   assert.equal(helpJson.code, 'ASSIST_DISABLED_IN_OFFLINE')
   await racePage.screenshot({ path: path.join(SHOT_DIR, 'review-surface-390.png'), fullPage: false })
+
+  await racePage.getByRole('button', { name: /close request sheet/i }).click()
 
   // Check dry-run API returns observedDispatches: 0 (computed from DB, never fake constant)
   const dryRun = await racePage.evaluate(async () => {
@@ -401,6 +389,7 @@ try {
   await realMicPage.goto(`${BASE_URL}/home`, { waitUntil: 'networkidle' })
   await realMicPage.fill('#p6-home-input', '30 A5 notebooks')
   await realMicPage.getByRole('button', { name: /^Review$/i }).click()
+  await realMicPage.locator('.sam-current .sam-review-controls > summary').click()
   const availLine = realMicPage.locator('[data-draft-line^="goods-"]').first()
   await availLine.waitFor({ timeout: 8_000 })
   const qtyInput = availLine.locator('input[type="number"]').first()
@@ -511,6 +500,7 @@ try {
   const mixedMr = 'मला ३० ए५ वह्या हव्यात आणि दोन रिपोर्टचं स्पायरल बाइंडिंग करून घ्यायचं आहे.'
   await buyer.fill('#p6-home-input', mixedMr)
   await buyer.getByRole('button', { name: /^Review$/i }).click()
+  await buyer.locator('.sam-current .sam-review-controls > summary').click()
   await buyer.locator('[data-draft-line^="goods-"]').waitFor({ timeout: 8_000 })
   await buyer.locator('[data-draft-line^="service-"]').waitFor({ timeout: 8_000 })
 
@@ -553,7 +543,8 @@ try {
   // Finding 2: Test AMBIGUOUS prefill blocked, ₹110 Per-pack handoff, AND ₹410 Per-unit handoff + submission!
   await deccan.fill('#p6-home-input', 'Quote two packs of six at ₹30 each, ₹50 delivery')
   await deccan.getByRole('button', { name: /^Review$/i }).click()
-  await deccan.getByText(/Does ₹30 each mean per unit or per pack/i).waitFor({ timeout: 8_000 })
+  await deccan.locator('.sam-current .sam-review-controls > summary').click()
+  await deccan.locator('.sam-review-controls').getByText(/Does ₹30 each mean per unit or per pack/i).waitFor({ timeout: 8_000 })
   assert.equal(await deccan.getByRole('button', { name: /Prefill Restock #/i }).count(), 0, 'Prefill MUST be blocked before clarification')
   assert.equal(await deccan.getByRole('link', { name: /Prefill Restock #/i }).count(), 0, 'Prefill link MUST be blocked before clarification')
   await deccan.screenshot({ path: path.join(SHOT_DIR, 'quote-ambiguity-1440.png'), fullPage: false })
@@ -580,6 +571,7 @@ try {
   await deccan.goto(`${BASE_URL}/home`, { waitUntil: 'networkidle' })
   await deccan.fill('#p6-home-input', 'Quote two packs of six at ₹30 each, ₹50 delivery')
   await deccan.getByRole('button', { name: /^Review$/i }).click()
+  await deccan.locator('.sam-current .sam-review-controls > summary').click()
   await deccan.getByRole('button', { name: /Per unit · 12 × ₹30 \+ ₹50 = ₹410/i }).click()
   await deccan.getByRole('button', { name: /Prefill Restock #/i }).first().click()
   await deccan.waitForURL((u) => u.pathname === '/procurement' && u.searchParams.has('draftQuote'), { timeout: 10_000 })

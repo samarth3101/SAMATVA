@@ -1,5 +1,6 @@
 'use client'
 
+import { useAskSam, type HomeRequest } from './island-host'
 import { useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { useModalFocus } from './use-modal-focus'
 import Link, { useLinkStatus } from 'next/link'
@@ -154,17 +155,31 @@ export function FloatingIslandNav({
 }) {
   const [pending, setPending] = useState<number | null>(null)
   const scope = JSON.stringify([active, userId, activeWorkspaceId, actingMode])
-  const [welcome, setWelcome] = useState<(ReturnType<typeof startWelcome> & { scope: string }) | null>(null)
+  const submit = useAskSam()
+  const [welcome, setWelcome] = useState<{
+    scope: string
+    origin?: ReturnType<typeof startWelcome>
+    request?: HomeRequest
+  } | null>(null)
+  useLayoutEffect(() => {
+    if (!submit || active !== 'home' || welcome) return
+    submit.current = request => {
+      submit.current = null
+      setWelcome({ scope, request })
+      return true
+    }
+    return () => { submit.current = null }
+  }, [submit, active, scope, welcome])
   const open = welcome?.scope === scope
   const close = () => setWelcome(null)
   useLayoutEffect(() => {
     if (!welcome) return
     if (!open) setWelcome(null)
     // The persistent island owns playback across the dialog's development remount.
-    return () => welcome.audio.pause()
+    return () => welcome.origin?.audio.pause()
   }, [welcome, open])
   const triggerRef = useRef<HTMLButtonElement | null>(null)
-  const modal = useModalFocus(open, triggerRef)
+  const modal = useModalFocus(open, triggerRef, welcome?.request?.opener)
   const current = active === 'explore' || active === 'market' ? 1
     : active === 'activity' || active === 'procurement' ? 3 : active === 'scan' ? 4 : 0
   const selected = open ? 2 : pending ?? current
@@ -181,6 +196,10 @@ export function FloatingIslandNav({
   return (
     <div ref={modal} className="sam-island-layer"
       data-navigating={pending !== null && pending !== current ? 'true' : undefined}
+      onKeyDown={event => {
+        if (welcome?.request && event.key === 'Escape' && !event.nativeEvent.isComposing &&
+            !event.defaultPrevented && !event.currentTarget.querySelector('dialog[open]')) close()
+      }}
       role={open ? 'dialog' : undefined}
       aria-modal={open || undefined}
       aria-label={open ? t(language, 'nav_ask') : undefined}
@@ -198,7 +217,7 @@ export function FloatingIslandNav({
           ) : (
             <button key="ask" ref={triggerRef} type="button" className="sam-tab sam-island-voice"
               data-selected={open} aria-label={label} title={label} aria-expanded={open}
-              aria-haspopup="dialog" onClick={event => !open && setWelcome({ scope, ...startWelcome(event.currentTarget, language, userId) })}>
+              aria-haspopup="dialog" onClick={event => !open && setWelcome({ scope, origin: startWelcome(event.currentTarget, language, userId) })}>
               <SamatvaBrandMark variant="indigo" size={27} />
               <SamLabel language={language} label={label} />
             </button>
@@ -207,7 +226,7 @@ export function FloatingIslandNav({
       </nav>
 
       {open && (
-        <SamWelcome origin={welcome} language={language} close={close}>
+        <SamWelcome origin={welcome.origin} language={language} close={close}>
           <RequestComposer
             userId={userId}
             language={language}
@@ -215,6 +234,7 @@ export function FloatingIslandNav({
             actingMode={actingMode}
             isPersonal={!activeWorkspaceId || actingMode === 'personal'}
             compact
+            homeRequest={welcome.request}
             onClose={close}
           />
         </SamWelcome>

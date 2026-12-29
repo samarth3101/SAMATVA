@@ -1,35 +1,16 @@
+import { reviewHome } from './home-review.mjs'
 import { profileControl } from './profile-controls.mjs'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readdirSync } from 'node:fs'
-import os from 'node:os'
+import { mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { chromium } from 'playwright-core'
+import { findChromium } from './chromium.mjs'
 
 const BASE_URL = process.env.SAMATVA_BASE_URL || 'http://127.0.0.1:3528'
 const SEED_PW = process.env.SAMATVA_SEED_PASSWORD || 'SamatvaLocal#2026'
 const SHOT_DIR = path.resolve('docs/screenshots/phase-6')
 mkdirSync(SHOT_DIR, { recursive: true })
 
-function findChromium() {
-  if (process.env.CHROME_EXECUTABLE && existsSync(process.env.CHROME_EXECUTABLE)) {
-    return process.env.CHROME_EXECUTABLE
-  }
-  const cacheDir = path.join(os.homedir(), 'Library', 'Caches', 'ms-playwright')
-  if (existsSync(cacheDir)) {
-    for (const d of readdirSync(cacheDir)
-      .filter((x) => x.startsWith('chromium-'))
-      .sort()
-      .reverse()) {
-      for (const candidate of [
-        path.join(cacheDir, d, 'chrome-mac-arm64', 'Google Chrome for Testing.app', 'Contents', 'MacOS', 'Google Chrome for Testing'),
-        path.join(cacheDir, d, 'chrome-mac', 'Chromium.app', 'Contents', 'MacOS', 'Chromium'),
-      ]) {
-        if (existsSync(candidate)) return candidate
-      }
-    }
-  }
-  return undefined
-}
 
 async function login(page, email, nextPath = '/home') {
   await page.goto(`${BASE_URL}/login?next=${encodeURIComponent(nextPath)}`, { waitUntil: 'networkidle' })
@@ -82,6 +63,15 @@ try {
   const mobCtx = await browser.newContext({ viewport: { width: 390, height: 844 } })
   const mob = await mobCtx.newPage()
   guard(mob, 'mobile-buyer')
+  // Deterministic local voice. An OS without a Marathi voice shows text instead.
+  await mob.addInitScript(() => {
+    Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: {
+      getVoices: () => [{ lang: 'mr-IN', name: 'Synthetic Marathi', localService: true }],
+      speak: utterance => { window.lastSummary = utterance.text; utterance.onstart?.() },
+      cancel: () => { window.lastSummary = null },
+    } })
+    window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text } }
+  })
   await login(mob, 'buyer1@samatva.local', '/home')
   await checkNoOverflow(mob, 'home-390-en')
   await mob.screenshot({ path: path.join(SHOT_DIR, 'home-390.png'), fullPage: false })
@@ -123,8 +113,7 @@ try {
 
   // ── Check 02 & 03: Marathi school-project request -> split lines -> scoped correction -> read summary ──
   const projectSentence = 'मला शनिवारी ३० ए५ वह्या हव्या आहेत आणि दोन प्रोजेक्ट्सचं स्पायरल बाइंडिंग करून घ्यायचं आहे.'
-  await mob.fill('#p6-home-input', projectSentence)
-  await mob.getByRole('button', { name: /तपासा|Review/i }).click()
+  await reviewHome(mob, projectSentence, { recover: true })
   await mob.locator('[data-draft-line^="goods-"]').first().waitFor({ timeout: 8_000 })
   await mob.locator('[data-draft-line^="service-"]').first().waitFor({ timeout: 8_000 })
   assert.equal(await mob.locator('[data-draft-line^="goods-"] .p6-qty-input').inputValue(), '30')
@@ -138,8 +127,9 @@ try {
   assert.equal(await mob.locator('[data-draft-line^="service-"]').count(), 0, 'Binding line must be removed')
   assert.equal(await mob.locator('[data-draft-line^="goods-"] .p6-qty-input').inputValue(), '24')
   await mob.getByRole('button', { name: /सारांश ऐका|Read summary/i }).click()
-  await mob.getByText(/24/).first().waitFor({ timeout: 5_000 })
+  assert.match(await mob.evaluate(() => window.lastSummary), /24|२४/)
   await mob.getByRole('button', { name: /थांबा|Stop/i }).click()
+  assert.equal(await mob.evaluate(() => window.lastSummary), null)
   console.log('PASS · Check 02 & 03: Marathi school project split, scoped edit 30->24, binding removed, safe readback')
 
   await Promise.all([
@@ -175,12 +165,7 @@ try {
     ['दोन वह्या', /2/],
     ['३० वह्या', /30/],
   ]) {
-    await deskBuyer.fill('#p6-home-input', q)
-    const [res] = await Promise.all([
-      deskBuyer.waitForResponse((r) => r.url().includes('/api/requests/resolve') && r.status() === 200),
-      deskBuyer.getByRole('button', { name: /^Review$/i }).click(),
-    ])
-    const body = await res.json()
+    const body = await reviewHome(deskBuyer, q)
     await deskBuyer.locator('.p6-review-panel').waitFor({ timeout: 8_000 })
     const txt = `${await deskBuyer.locator('.p6-review-panel').textContent() || ''} ${JSON.stringify(body.draft.lines)} ${JSON.stringify(body.draft.questions)}`
     assert.match(txt, expected, `Composer check 04 failed for "${q}": ${txt}`)
@@ -303,25 +288,39 @@ try {
   await checkNoOverflow(deskBuyer, 'activity-768')
   console.log('PASS · Check 07: Full 3-context trade + ₹410 PO + ₹1,350 offer + independent service decline + Activity')
 
+  // Release the finished trade sessions before opening another business context.
+  await Promise.all([kiranCtx.close(), deccanCtx.close(), bindCtx.close(), deskBuyerCtx.close()])
+
   // ── Check 10: Hybrid org switcher (Kothrud BuildSupply Selling <-> Supplying) ──
   const hybCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
   const hyb = await hybCtx.newPage()
   guard(hyb, 'hybrid-build')
   await login(hyb, 'buildsupply@samatva.local', '/home')
-  const hybOptions = await (await profileControl(hyb, 'Switch workspace and role')).locator('option').allTextContents()
-  assert.ok(hybOptions.some((t) => /Selling/i.test(t)), 'Hybrid org must expose Selling mode')
-  assert.ok(hybOptions.some((t) => /Supplying/i.test(t)), 'Hybrid org must expose Supplying mode')
-  await (await profileControl(hyb, 'Switch workspace and role')).selectOption({ index: 1 })
-  await hyb.waitForURL(/\/merchant\?org=/, { timeout: 10_000 })
-  await (await profileControl(hyb, 'Switch workspace and role')).selectOption({ index: 2 })
-  await hyb.waitForURL(/\/supplier\?org=/, { timeout: 10_000 })
+  const workspace = 'Switch workspace and role'
+  const options = await (await profileControl(hyb, workspace)).locator('option').evaluateAll(nodes =>
+    nodes.map(option => ({ value: option.value, label: option.textContent })),
+  )
+  const selling = options.find(o => o.value.startsWith('sell_retail:'))
+  const supplying = options.find(o => o.value.startsWith('sell_wholesale:'))
+  assert.match(selling?.label ?? '', /Selling/i)
+  assert.match(supplying?.label ?? '', /Supplying/i)
+  assert.equal(selling.value.split(':')[1], supplying.value.split(':')[1])
+  for (const [option, route] of [[selling, '/merchant'], [supplying, '/supplier']]) {
+    const [mode, org] = option.value.split(':')
+    const select = await profileControl(hyb, workspace)
+    const [saved] = await Promise.all([
+      hyb.waitForResponse(r => r.url().endsWith('/api/workspaces/preference') &&
+        r.request().postDataJSON()?.actingMode === mode),
+      hyb.waitForURL(url => url.pathname === route && url.searchParams.get('org') === org),
+      select.selectOption(option.value),
+    ])
+    assert.equal(saved.status(), 200)
+    assert.equal((await saved.json()).actingMode, mode)
+    assert.equal(await (await profileControl(hyb, workspace)).inputValue(), option.value)
+  }
   console.log('PASS · Check 10: Hybrid workspace exposes Selling & Supplying separately with visible identity')
 
   await hybCtx.close()
-  await kiranCtx.close()
-  await deccanCtx.close()
-  await bindCtx.close()
-  await deskBuyerCtx.close()
 
   assert.equal(pageErrors.length, 0, `Page errors detected:\n${pageErrors.join('\n')}`)
   assert.equal(sarvamHits.length, 0, `Sarvam network calls detected:\n${sarvamHits.join('\n')}`)

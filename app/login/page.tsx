@@ -19,7 +19,7 @@ const ERROR_MESSAGES: Record<string, string> = {
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string; error?: string; signed_out?: string }>
+  searchParams: Promise<{ next?: string; error?: string; signed_out?: string; scan?: string }>
 }) {
   const params = await searchParams
   const auth = await getAuthContext()
@@ -38,11 +38,14 @@ export default async function LoginPage({
     redirect(safeInternalPath(params.next))
   }
 
-  const banner = params.signed_out
-    ? 'Signed out safely.'
-    : params.error
-      ? ERROR_MESSAGES[params.error] ?? 'Could not complete sign-in.'
-      : undefined
+  const banner =
+    params.scan === 'ended' && params.next === '/scan'
+      ? 'Your guest scan has ended. Sign in or create an account to scan again.'
+      : params.signed_out
+        ? 'Signed out safely.'
+        : params.error
+          ? (ERROR_MESSAGES[params.error] ?? 'Could not complete sign-in.')
+          : undefined
 
   return (
     <AuthScreen>

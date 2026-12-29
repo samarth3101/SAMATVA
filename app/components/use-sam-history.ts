@@ -20,6 +20,7 @@ function threadId(key: string) {
 
 export function useSamHistory(userId: string | undefined, workspace: string | null, mode: string) {
   const thread = useRef<string | undefined>(undefined)
+  const firstPage = useRef<Promise<SamTurn['estimate']> | undefined>(undefined)
   const controller = useRef<AbortController | null>(null)
   // Keep previous visits out of this conversation until the user asks for them.
   const [saved, setSaved] = useState<SamTurn[]>([])
@@ -40,7 +41,7 @@ export function useSamHistory(userId: string | undefined, workspace: string | nu
     setLoading(true)
     setFailed(false)
     try {
-      const res = await fetch('/api/requests/history?' + params, { cache: 'no-store', signal: request.signal })
+      const res = await fetch('/api/requests/history?' + params, { cache: 'no-store', signal: AbortSignal.any([request.signal, AbortSignal.timeout(8000)]) })
       if (!res.ok) throw Error('History unavailable')
       const page: HistoryPage = await res.json()
       if (request.signal.aborted) return
@@ -49,6 +50,7 @@ export function useSamHistory(userId: string | undefined, workspace: string | nu
         return [...page.turns.filter(turn => !seen.has(turn.id)), ...current]
       })
       setBefore(page.before)
+      return page.turns.at(-1)?.estimate
     } catch {
       if (!request.signal.aborted) setFailed(true)
     } finally {
@@ -63,10 +65,11 @@ export function useSamHistory(userId: string | undefined, workspace: string | nu
     setExpanded(false)
     setTurns([])
     setBefore(null)
-    void load(null)
+    firstPage.current = load(null)
     return () => {
       controller.current?.abort()
       thread.current = undefined
+      firstPage.current = undefined
     }
   }, [userId, workspace, mode])
 
@@ -74,6 +77,7 @@ export function useSamHistory(userId: string | undefined, workspace: string | nu
     setTurns(current => [...current.filter(item => item.id !== turn.id), turn])
   }
   function forget(id: string) {
+    setSaved(current => current.filter(item => item.id !== id))
     setTurns(current => current.filter(item => item.id !== id))
   }
 
@@ -82,7 +86,20 @@ export function useSamHistory(userId: string | undefined, workspace: string | nu
   const hidden = !expanded && earlier.length > 0
   return {
     turns: expanded ? [...earlier, ...turns] : turns,
-    latestEstimate: turns.length ? undefined : saved.at(-1)?.estimate,
+    // Home can submit before the first page renders. Never reuse another
+    // workspace's context, or block sending indefinitely on slow history.
+    async latestEstimate() {
+      if (turns.length) return
+      if (saved.length || !firstPage.current) return saved.at(-1)?.estimate
+      let timer: ReturnType<typeof setTimeout> | undefined
+      try {
+        return await Promise.race([firstPage.current, new Promise<undefined>(resolve => {
+          timer = setTimeout(() => resolve(undefined), 1200)
+        })])
+      } finally {
+        clearTimeout(timer)
+      }
+    },
     thread, remember, forget, loading, failed,
     hasMore: hidden || Boolean(before),
     loadOlder() {

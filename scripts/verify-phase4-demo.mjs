@@ -1,33 +1,15 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, readdirSync } from 'node:fs'
 import path from 'node:path'
-import os from 'node:os'
 import zlib from 'node:zlib'
 import { chromium } from 'playwright-core'
+import { findChromium } from './chromium.mjs'
 
 const BASE_URL = process.env.SAMATVA_BASE_URL || 'http://127.0.0.1:3000'
 const SEED_PW = process.env.SAMATVA_SEED_PASSWORD || 'SamatvaLocal#2026'
 const DB_URL = process.env.SUPABASE_DB_URL || ''
 const ASHA_ORG = '10000000-0000-4000-a000-000000000001'
 
-function findChromium() {
-  if (process.env.CHROME_EXECUTABLE && existsSync(process.env.CHROME_EXECUTABLE)) {
-    return process.env.CHROME_EXECUTABLE
-  }
-  const cacheDir = path.join(os.homedir(), 'Library', 'Caches', 'ms-playwright')
-  if (existsSync(cacheDir)) {
-    for (const d of readdirSync(cacheDir).filter((x) => x.startsWith('chromium-')).sort().reverse()) {
-      for (const candidate of [
-        path.join(cacheDir, d, 'chrome-mac-arm64', 'Google Chrome for Testing.app', 'Contents', 'MacOS', 'Google Chrome for Testing'),
-        path.join(cacheDir, d, 'chrome-mac', 'Chromium.app', 'Contents', 'MacOS', 'Chromium'),
-      ]) {
-        if (existsSync(candidate)) return candidate
-      }
-    }
-  }
-  return '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
-}
 
 // Pure-Node PNG generator producing distinct solid-color valid PNG buffers (no external packages).
 const CRC_TABLE = (() => {

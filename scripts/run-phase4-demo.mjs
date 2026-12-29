@@ -2,7 +2,7 @@
 /**
  * Repeatable isolated Phase 4 demonstration runner (Finding 7).
  * - Creates a fresh disposable local Supabase project (`SAMATVA_DEMO`, ports 55321-55324).
- * - Applies migrations 0001-0008 + supabase/seed.sql (explicit Asia/Kolkata slot dates).
+ * - Applies migrations through the current version + supabase/seed.sql (explicit Asia/Kolkata slot dates).
  * - Verifies clean starting preconditions (asha_oil=0:0:0, ST-118=0, open IST slots).
  * - Builds and serves the app temporarily on http://127.0.0.1:3526 with SAMATVA_DISABLE_SARVAM=1.
  * - Runs scripts/verify-phase4-demo.mjs (or holds open when `--hold` is passed).
@@ -13,6 +13,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyAppWithoutEnv } from './isolated-build.mjs'
 import os from 'node:os'
 import path from 'node:path'
 
@@ -141,7 +142,7 @@ async function main() {
   console.log(`Starting isolated SAMATVA_DEMO Supabase stack in ${WORKDIR}...`)
   supabaseStarted = true
   // Capture stdout so local keys/connection URLs are not printed into shared logs.
-  execFileSync('npx', ['supabase', 'start', '--workdir', WORKDIR, '--exclude', 'studio,edge-runtime,logflare,vector'], {
+  execFileSync('npx', ['supabase', 'start', '--workdir', WORKDIR, '--exclude', 'studio,edge-runtime,logflare,vector,postgres-meta,imgproxy'], {
     stdio: ['ignore', 'pipe', 'inherit'],
   })
 
@@ -154,6 +155,8 @@ async function main() {
   const dbUrl = st.DB_URL
   assert.ok(supabaseUrl && anonKey && dbUrl, 'Missing disposable Supabase credentials')
 
+  assert.equal(supabaseUrl, 'http://127.0.0.1:55321')
+  assert.equal(new URL(dbUrl).host, '127.0.0.1:55322')
   // Verify required starting preconditions before launching walkthrough!
   const oil = psql(
     dbUrl,
@@ -176,7 +179,12 @@ async function main() {
   console.log(`Preconditions OK · asha_oil=${oil} · ST-118=${st118} · open_ist_slots=${openSlots}`)
 
   const env = {
-    ...process.env,
+    HOME: process.env.HOME,
+    PATH: process.env.PATH,
+    TMPDIR: os.tmpdir(),
+    CHROME_EXECUTABLE: process.env.CHROME_EXECUTABLE,
+    NEXT_TELEMETRY_DISABLED: '1',
+    SAMATVA_EVALUATOR_PREVIEW: '0',
     SAMATVA_DISABLE_SARVAM: '1',
     SAMATVA_SUPABASE_WORKDIR: WORKDIR,
     NEXT_PUBLIC_SUPABASE_URL: supabaseUrl,
@@ -188,12 +196,14 @@ async function main() {
   }
 
   console.log(`Building app for ${BASE_URL} (SAMATVA_DISABLE_SARVAM=1)...`)
-  execFileSync(process.execPath, ['scripts/build-local.mjs'], { env, stdio: 'inherit' })
+  const cwd = path.join(WORKDIR, 'app-build')
+  copyAppWithoutEnv(cwd)
+  execFileSync('./node_modules/.bin/next', ['build'], { env, cwd, stdio: 'inherit' })
 
   serverProc = spawn(
-    path.join(ROOT, 'node_modules', '.bin', 'next'),
+    './node_modules/.bin/next',
     ['start', '-H', '127.0.0.1', '-p', String(PORT)],
-    { env, stdio: 'inherit' },
+    { env, cwd, stdio: 'inherit' },
   )
   await waitForServer(BASE_URL)
   console.log(`Temporary demo server listening at ${BASE_URL}`)
@@ -202,7 +212,7 @@ async function main() {
     console.log('\nDemo environment READY. Press Ctrl+C to stop server and remove SAMATVA_DEMO.')
     await new Promise(() => {})
   } else {
-    execFileSync(process.execPath, ['scripts/verify-phase4-demo.mjs'], { env, stdio: 'inherit' })
+    execFileSync(process.execPath, ['scripts/verify-phase4-demo.mjs'], { env, cwd, stdio: 'inherit' })
   }
 }
 

@@ -11,3 +11,6 @@ next-env.d.ts
 # Local browser test captures. Published Phase 6 screenshots remain tracked.
 /docs/screenshots/phase-5/
 /docs/screenshots/phase-7/
+
+# Local launch-film renders stay outside the application release.
+/SAMATVA-*.mp4

@@ -37,9 +37,26 @@ export async function readJsonBody(req: Request, maxBytes = 64_000): Promise<unk
   if (lenHeader && Number(lenHeader) > maxBytes) {
     throw new HttpError('Request payload is too large.', 413)
   }
-  const raw = await req.text()
-  if (Buffer.byteLength(raw, 'utf8') > maxBytes) {
-    throw new HttpError('Request payload is too large.', 413)
+  // Content-Length can be absent. Bound memory while reading chunked bodies.
+  const reader = req.body?.getReader()
+  if (!reader) throw new HttpError('Empty request body.', 400)
+  const decoder = new TextDecoder()
+  let raw = ''
+  let bytes = 0
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      bytes += value.byteLength
+      if (bytes > maxBytes) {
+        void reader.cancel().catch(() => {})
+        throw new HttpError('Request payload is too large.', 413)
+      }
+      raw += decoder.decode(value, { stream: true })
+    }
+    raw += decoder.decode()
+  } finally {
+    reader.releaseLock()
   }
   if (!raw.trim()) throw new HttpError('Empty request body.', 400)
   try {

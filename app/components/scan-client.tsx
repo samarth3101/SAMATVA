@@ -116,7 +116,10 @@ export function ScanClient({
             </strong>
             <p>{t(lang, 'scan_personal_note')}</p>
             <div className="p6-route-links">
-              <Link href="/home" className="p6-primary-btn">
+              <Link href="/scan?read=1" className="p6-primary-btn">
+                Open scanner <ArrowRight size={15} aria-hidden="true" />
+              </Link>
+              <Link href="/home" className="p6-secondary-btn">
                 Type your request <ArrowRight size={15} aria-hidden="true" />
               </Link>
               <Link href="/onboarding" className="p6-secondary-btn">

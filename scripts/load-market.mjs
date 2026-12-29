@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { api, lab, sql } from './market-lab.mjs'
+import { api, lab, monitorEvery, sampleSql, sql } from './market-lab.mjs'
 
 const org = '10000000-0000-4000-a000-000000000001'
 const dir = mkdtempSync(join(tmpdir(), 'samatva-load-'))
@@ -233,9 +233,9 @@ async function main() {
     if (pending) await command(token, { action: 'cancel', id: pending.id, version: 1 })
   }
   const monitor = []
-  const tick = () => {
+  const tick = async () => {
     const sample = JSON.parse(
-      sql(`select json_build_object('locks',(select count(*) from pg_stat_activity where wait_event_type='Lock'),
+      await sampleSql(`select json_build_object('locks',(select count(*) from pg_stat_activity where wait_event_type='Lock'),
     'pending',(select count(*) from private.market_events where delivered is null),
     'oldestSeconds',(select coalesce(extract(epoch from now()-min(created)),0) from private.market_events where delivered is null),
     'workers',(select count(*) from pg_stat_activity where usename='authenticator' and state='active'),
@@ -243,7 +243,7 @@ async function main() {
     )
     monitor.push(sample)
   }
-  const worker = setInterval(tick, 10000)
+  const stopWorker = monitorEvery(10000, tick)
   const log = setInterval(
     () => console.log('elapsed', Math.round((Date.now() - begin) / 1000), summary(results), failed),
     60000,
@@ -252,13 +252,13 @@ async function main() {
     await Promise.all(users.map(session))
   } finally {
     clearInterval(log)
-    clearInterval(worker)
+    await stopWorker()
   }
   const stats = Object.fromEntries(
     ['activity', 'search', 'write'].map((k) => [k, summary(results.filter((r) => r.kind === k))]),
   )
   for (let i = 0; i < 100; i++) {
-    tick()
+    await tick()
     if (!monitor.at(-1).delivered) break
   }
   const past = (await rpc(manager, 'capacity_board', { p_org: org })).data.bookings

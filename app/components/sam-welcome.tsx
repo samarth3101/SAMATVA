@@ -61,19 +61,21 @@ export function SamWelcome({
   close,
   children,
 }: {
-  origin: ReturnType<typeof startWelcome>
+  origin?: ReturnType<typeof startWelcome>
   language: UiLang
   close: () => void
   children: React.ReactNode
 }) {
-  const { audio, x, y, radius } = origin
+  const audio = origin?.audio
+  const { x, y, radius } = origin ?? { x: 0, y: 0, radius: 0 }
   const copy = messages[language]
   const orb = useRef<HTMLButtonElement>(null)
   const [agentMode, setAgentMode] = useState<Mode>('idle')
-  const [playing, setPlaying] = useState(!audio.paused && audio.readyState >= 3)
-  const [unavailable, setUnavailable] = useState(Boolean(audio.error))
+  const [playing, setPlaying] = useState(!!audio && !audio.paused && audio.readyState >= 3)
+  const [unavailable, setUnavailable] = useState(Boolean(audio?.error))
 
   useLayoutEffect(() => {
+    if (!audio) return
     const sync = () => setPlaying(!audio.paused && !audio.ended && audio.readyState >= 3)
     const failed = () => {
       setUnavailable(true)
@@ -116,6 +118,7 @@ export function SamWelcome({
   }, [x, y])
 
   function toggleGreeting() {
+    if (!origin || !audio) return
     if (!audio.paused) {
       audio.pause()
       return
@@ -132,6 +135,7 @@ export function SamWelcome({
   return (
     <div
       className="ask-plane"
+      data-handoff={!origin || undefined}
       lang={language}
       style={{ '--ask-x': `${x}px`, '--ask-y': `${y}px`, '--ask-radius': `${radius}px` } as React.CSSProperties}
     >
@@ -146,7 +150,7 @@ export function SamWelcome({
         <X size={21} aria-hidden />
       </button>
       <section className="sam-ask-content">
-        <div className="sam-welcome-orb" data-speaking={playing}>
+        {origin && <div className="sam-welcome-orb" data-speaking={playing}>
           <button
             type="button"
             ref={orb}
@@ -160,12 +164,12 @@ export function SamWelcome({
           </button>
           {unavailable && <p role="status">{copy.greeting}</p>}
           <h2>{copy.question}</h2>
-        </div>
+        </div>}
         <div
           className="sam-ask-body"
-          onSubmitCapture={() => audio.pause()}
-          onInputCapture={() => audio.pause()}
-          onClickCapture={() => audio.pause()}
+          onSubmitCapture={() => audio?.pause()}
+          onInputCapture={() => audio?.pause()}
+          onClickCapture={() => audio?.pause()}
         >
           <SamAudio.Provider value={{ setAgentMode }}>
             {children}

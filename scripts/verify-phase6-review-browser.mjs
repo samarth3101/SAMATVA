@@ -1,10 +1,10 @@
+import { reviewHome } from './home-review.mjs'
 import { profileControl } from './profile-controls.mjs'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, readdirSync } from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { chromium } from 'playwright-core'
+import { findChromium } from './chromium.mjs'
 
 const BASE_URL = process.env.SAMATVA_BASE_URL || 'http://127.0.0.1:3528'
 const DB_URL = process.env.SAMATVA_TEST_DB_URL || process.env.SUPABASE_DB_URL || ''
@@ -19,23 +19,6 @@ function psql(sql) {
   }).trim()
 }
 
-function findChromium() {
-  if (process.env.CHROME_EXECUTABLE && existsSync(process.env.CHROME_EXECUTABLE)) {
-    return process.env.CHROME_EXECUTABLE
-  }
-  const cacheDir = path.join(os.homedir(), 'Library', 'Caches', 'ms-playwright')
-  if (existsSync(cacheDir)) {
-    for (const d of readdirSync(cacheDir).filter((x) => x.startsWith('chromium-')).sort().reverse()) {
-      for (const c of [
-        path.join(cacheDir, d, 'chrome-mac-arm64', 'Google Chrome for Testing.app', 'Contents', 'MacOS', 'Google Chrome for Testing'),
-        path.join(cacheDir, d, 'chrome-mac', 'Chromium.app', 'Contents', 'MacOS', 'Chromium'),
-      ]) {
-        if (existsSync(c)) return c
-      }
-    }
-  }
-  return undefined
-}
 
 async function login(page, email, nextPath = '/home') {
   await page.goto(`${BASE_URL}/login?next=${encodeURIComponent(nextPath)}`, { waitUntil: 'networkidle' })
@@ -107,8 +90,7 @@ try {
     return route.continue()
   })
 
-  await page.fill('#p6-home-input', 'binding for two reports')
-  await page.getByRole('button', { name: /^Review$/i }).click()
+  await reviewHome(page, 'binding for two reports', { recover: true })
   await page.locator('[data-draft-line^="service-"]').waitFor({ timeout: 8_000 })
   await page.locator('.p6-review-panel input[type="date"]').fill(dateStr)
   await page.locator('input[placeholder*="Kothrud"]').fill('Kothrud, Pune')
@@ -155,8 +137,7 @@ try {
   console.log('PASS · Finding 1: Dropped response + retry = 1 row (idempotent_replay: true); conflicting key reuse rejected 409')
 
   // ── Finding 2: Local qty edit 30->28 then correction "Change notebooks to 24" (NO 409!), Explore handoff & Back, 404 isolation, Discard! ──
-  await page.fill('#p6-home-input', '30 notebooks and binding for two reports')
-  await page.getByRole('button', { name: /^Review$/i }).click()
+  await reviewHome(page, '30 notebooks and binding for two reports', { recover: true })
   await page.locator('[data-draft-line^="goods-"]').waitFor({ timeout: 8_000 })
   await page.locator('.p6-review-panel input[type="date"]').fill(dateStr)
   await page.locator('input[placeholder*="Kothrud"]').fill('Kothrud, Pune')
@@ -229,8 +210,7 @@ try {
   console.log('PASS · Finding 2: Local edit + correction (no 409), reload restore, Explore date/area handoff, Back, 404 isolation, Discard')
 
   // ── Finding 3: SKU 0 paneer send, 25 kg basmati shop lookup, speech cancel on edit & fresh rebuild ──
-  await page.fill('#p6-home-input', '200 g paneer')
-  await page.getByRole('button', { name: /^Review$/i }).click()
+  await reviewHome(page, '200 g paneer')
   await page.locator('[data-draft-line="goods-sku-0"]').waitFor({ timeout: 8_000 })
   await page.locator('.p6-review-panel input[type="date"]').fill(dateStr)
   await page.locator('input[placeholder*="Kothrud"]').fill('Kothrud, Pune')
@@ -241,14 +221,12 @@ try {
   ])
   assert.equal(pRes.status(), 201, `SKU 0 paneer enquiry must return 201, got ${pRes.status()}`)
 
-  await page.fill('#p6-home-input', '25 kg basmati')
-  await page.getByRole('button', { name: /^Review$/i }).click()
+  await reviewHome(page, '25 kg basmati')
   await page.getByRole('button', { name: /Confirm 5 × 5 kg/i }).click()
   await page.locator('[data-draft-line="goods-sku-12"]').getByText(/Sahyadri Kitchen/i).waitFor({ timeout: 8_000 })
 
   // Speech cancellation + rebuilt spoken string check
-  await page.fill('#p6-home-input', '30 notebooks')
-  await page.getByRole('button', { name: /^Review$/i }).click()
+  await reviewHome(page, '30 notebooks', { recover: true })
   await page.locator('[data-draft-line="goods-sku-10"]').waitFor({ timeout: 8_000 })
   await page.evaluate(() => { window.__speech = { cancels: 0, spoken: [] } })
   await page.getByRole('button', { name: /Read summary/i }).click()
@@ -265,8 +243,7 @@ try {
   // ── Finding 4: Separate Marathi corrections ("वह्या २४ करा" then "बाइंडिंग नको") ──
   await (await profileControl(page, 'Language')).selectOption('mr-IN')
   await page.getByText('तुम्हाला काय हवे आहे?').first().waitFor({ timeout: 6_000 })
-  await page.fill('#p6-home-input', 'मला शनिवारी ३० ए५ वह्या हव्या आहेत आणि दोन प्रोजेक्ट्सचं स्पायरल बाइंडिंग करून घ्यायचं आहे.')
-  await page.getByRole('button', { name: 'तपासा', exact: true }).click()
+  await reviewHome(page, 'मला शनिवारी ३० ए५ वह्या हव्या आहेत आणि दोन प्रोजेक्ट्सचं स्पायरल बाइंडिंग करून घ्यायचं आहे.', { recover: true })
   await page.locator('[data-draft-line^="goods-"]').waitFor({ timeout: 8_000 })
   await page.locator('[data-draft-line^="service-"]').waitFor({ timeout: 8_000 })
 
@@ -287,11 +264,7 @@ try {
 
   // ── Finding 5: Personal task scoping + monotonic reversed preference ordering! ──
   // Give Kiran an open shop task (buyer's paneer enquiry) while Kiran asks in Personal mode
-  await kPage.fill('#p6-home-input', 'What needs my approval?')
-  await Promise.all([
-    kPage.waitForResponse((r) => r.url().includes('/api/requests/resolve')),
-    kPage.getByRole('button', { name: /^Review$/i }).click(),
-  ])
+  await reviewHome(kPage, 'What needs my approval?')
   await kPage.getByText(/No approvals are waiting in this workspace/i).waitFor({ timeout: 6_000 })
 
   // Delayed out-of-order HTTP preference race in Chromium:

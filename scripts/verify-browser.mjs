@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict'
-import { existsSync, readdirSync } from 'node:fs'
-import path from 'node:path'
-import os from 'node:os'
 import { chromium } from 'playwright-core'
+import { findChromium } from './chromium.mjs'
 
 const BASE_URL = process.env.SAMATVA_BASE_URL || 'http://127.0.0.1:3000'
 const ALT_LOCALHOST_URL = BASE_URL.replace('127.0.0.1', 'localhost')
@@ -10,30 +8,6 @@ const MAILPIT_URL = process.env.MAILPIT_URL || 'http://127.0.0.1:54324'
 const SEED_PW = process.env.SAMATVA_SEED_PASSWORD || 'SamatvaLocal#2026'
 const RAVI_ORG = '10000000-0000-4000-a000-000000000002'
 
-function findChromium() {
-  if (process.env.CHROME_EXECUTABLE && existsSync(process.env.CHROME_EXECUTABLE)) {
-    return process.env.CHROME_EXECUTABLE
-  }
-  const cacheDir = path.join(os.homedir(), 'Library', 'Caches', 'ms-playwright')
-  if (existsSync(cacheDir)) {
-    const dirs = readdirSync(cacheDir)
-      .filter((d) => d.startsWith('chromium-'))
-      .sort()
-      .reverse()
-    for (const d of dirs) {
-      const base = path.join(cacheDir, d)
-      for (const candidate of [
-        path.join(base, 'chrome-mac-arm64', 'Google Chrome for Testing.app', 'Contents', 'MacOS', 'Google Chrome for Testing'),
-        path.join(base, 'chrome-mac', 'Chromium.app', 'Contents', 'MacOS', 'Chromium'),
-      ]) {
-        if (existsSync(candidate)) return candidate
-      }
-    }
-  }
-  const systemChrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
-  if (existsSync(systemChrome)) return systemChrome
-  throw new Error('No Chromium executable found.')
-}
 
 async function waitForMailLink(toEmail, subjectPart, timeoutMs = 12_000) {
   const deadline = Date.now() + timeoutMs
@@ -121,7 +95,7 @@ async function main() {
     await authPage.fill('#signup-email', testEmail)
     await authPage.fill('#signup-password', pw1)
     await authPage.click('button[type="submit"]')
-    await authPage.getByText(/Check the local Mailpit inbox/i).waitFor({ timeout: 10_000 })
+    await authPage.getByText(/Check your inbox/i).waitFor({ timeout: 10_000 })
 
     const confirmUrl = await waitForMailLink(testEmail, 'confirm')
     await authPage.goto(confirmUrl, { waitUntil: 'networkidle' })

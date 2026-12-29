@@ -1,22 +1,10 @@
 import assert from 'node:assert/strict'
-import { existsSync, readdirSync } from 'node:fs'
-import path from 'node:path'
-import os from 'node:os'
 import { chromium } from 'playwright-core'
+import { findChromium } from './chromium.mjs'
 
 const BASE_URL = process.env.SAMATVA_BASE_URL || 'http://127.0.0.1:3000'
 const MAILPIT_URL = process.env.MAILPIT_URL || 'http://127.0.0.1:54324'
 
-function findChromium() {
-  const cacheDir = path.join(os.homedir(), 'Library', 'Caches', 'ms-playwright')
-  if (existsSync(cacheDir)) {
-    for (const d of readdirSync(cacheDir).filter((x) => x.startsWith('chromium-')).sort().reverse()) {
-      const candidate = path.join(cacheDir, d, 'chrome-mac-arm64', 'Google Chrome for Testing.app', 'Contents', 'MacOS', 'Google Chrome for Testing')
-      if (existsSync(candidate)) return candidate
-    }
-  }
-  return '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
-}
 
 async function waitForConfirm(email) {
   const deadline = Date.now() + 12_000
@@ -44,7 +32,7 @@ async function registerAndConfirm(page, name, email, pw) {
   await page.fill('#signup-email', email)
   await page.fill('#signup-password', pw)
   await page.click('button[type="submit"]')
-  await page.getByText(/Check the local Mailpit inbox/i).waitFor({ timeout: 10_000 })
+  await page.getByText(/Check your inbox/i).waitFor({ timeout: 10_000 })
   const url = await waitForConfirm(email)
   await page.goto(url, { waitUntil: 'networkidle' })
   assert.equal(new URL(page.url()).pathname, '/home')

@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict'
-import { existsSync, readdirSync } from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
 import { chromium } from 'playwright-core'
+import { findChromium } from './chromium.mjs'
 
 // UI regressions run before any fixture-changing suites in the isolated Phase 7 stack.
 const BASE_URL = 'http://127.0.0.1:3531'
@@ -10,23 +8,6 @@ assert.equal(process.env.SAMATVA_BASE_URL, BASE_URL)
 assert.equal(process.env.SAMATVA_DISABLE_SARVAM, '1')
 assert.ok(!process.env.SARVAM_API_KEY)
 const SEED_PW = process.env.SAMATVA_SEED_PASSWORD || 'SamatvaLocal#2026'
-function findChromium() {
-  if (process.env.CHROME_EXECUTABLE && existsSync(process.env.CHROME_EXECUTABLE)) {
-    return process.env.CHROME_EXECUTABLE
-  }
-  const cacheDir = path.join(os.homedir(), 'Library', 'Caches', 'ms-playwright')
-  if (existsSync(cacheDir)) {
-    for (const d of readdirSync(cacheDir).filter((x) => x.startsWith('chromium-')).sort().reverse()) {
-      for (const c of [
-        path.join(cacheDir, d, 'chrome-mac-arm64', 'Google Chrome for Testing.app', 'Contents', 'MacOS', 'Google Chrome for Testing'),
-        path.join(cacheDir, d, 'chrome-mac', 'Chromium.app', 'Contents', 'MacOS', 'Chromium'),
-      ]) {
-        if (existsSync(c)) return c
-      }
-    }
-  }
-  return undefined
-}
 
 async function login(page, email, nextPath = '/home') {
   await page.goto(`${BASE_URL}/login?next=${encodeURIComponent(nextPath)}`, { waitUntil: 'networkidle' })

@@ -4,7 +4,7 @@ import { chromium } from 'playwright-core'
 import { createServerClient } from '@supabase/ssr'
 import { setTimeout as wait } from 'node:timers/promises'
 import assert from 'node:assert/strict'
-import { api, lab, sql } from './market-lab.mjs'
+import { api, lab, monitorEvery, sampleSql, sql } from './market-lab.mjs'
 import { randomUUID } from 'node:crypto'
 import { execFileSync, spawn } from 'node:child_process'
 import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -321,25 +321,24 @@ async function run(app) {
     }
     if (booking) await cmd(s, { action: 'cancel', id: booking.id, version: booking.version })
   }
-  const queue = () => Number(sql('select count(*) from private.market_events where delivered is null'))
-  const timer = setInterval(() => {
-    peak = Math.max(peak, queue())
+  const pendingQuery = 'select count(*) from private.market_events where delivered is null'
+  const queue = () => Number(sql(pendingQuery))
+  const stopMonitor = monitorEvery(30000, async () => {
+    peak = Math.max(peak, Number(await sampleSql(pendingQuery)))
     console.log('seconds', Math.round((Date.now() - began) / 1000), summarize(samples), peak, errors)
-  }, 30000)
+  })
   try {
     await Promise.all(sessions.map(session))
   } finally {
-    clearInterval(timer)
+    await stopMonitor()
   }
   for (let i = 0; i < 24 && queue(); i++) await wait(2500)
   console.log('combined', summarize(samples), errors)
+  const slow = []
   for (const path of new Set(journey)) {
     const s = summarize(samples.filter((x) => x.path === path))
     console.log(path, s)
-    assert.ok(
-      s.n > 0 && s.p95 < (path === '/api/bookings' ? 1000 : 500),
-      path + ' latency or coverage failed',
-    )
+    if (!s.n || s.p95 >= (path === '/api/bookings' ? 1000 : 500)) slow.push(path)
   }
   console.log('queue', peak, queue())
   assert.equal(queue(), 0)
@@ -354,6 +353,7 @@ async function run(app) {
     '0',
   )
   assert.equal(errors.length, 0)
+  assert.deepEqual(slow, [], 'Latency or coverage failed for ' + slow.join(', '))
   assert.equal(
     sql(
       'select count(*) from private.capacity_bookings b where not exists (select 1 from private.market_events e where e.booking=b.id and e.version=b.version)',

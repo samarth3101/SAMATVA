@@ -140,7 +140,6 @@ export function SignInForm({ next, banner, evaluatorEnabled, guestEnabled }: {
               {entering ? 'Opening demo…' : 'Continue as evaluator'}
             </button>
           </form>
-          {guestEnabled && <small>Sample data · Try asking Sam for dinner for 15 under ₹2,000.</small>}
           {preview.error && <p className="auth-error" role="alert">{preview.error}</p>}
         </div>
       )}

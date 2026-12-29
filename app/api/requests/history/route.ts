@@ -3,11 +3,17 @@ import { getAuthContext } from '../../../../lib/dal'
 import { jsonNoStore } from '../../../../lib/http'
 import { requestDraftSchema, samThreadSchema } from '../../../../lib/request-draft'
 
+// Include the UUID to avoid dropping turns with identical timestamps. Only
+// validated timestamp/UUID values may be interpolated into the PostgREST filter.
+const timestamp = z.string().datetime({ offset: true })
+const cursor = z.string().max(80).transform(value => value.split('|'))
+  .pipe(z.tuple([timestamp, z.string().uuid()]).or(z.tuple([timestamp])))
+
 const query = z.object({
   thread: samThreadSchema,
   workspace: z.string().uuid().optional(),
   mode: requestDraftSchema.shape.scope.shape.actingAs,
-  before: z.string().datetime({ offset: true }).optional(),
+  before: cursor.optional(),
 })
 const pageSize = 25
 
@@ -26,8 +32,13 @@ export async function GET(req: Request) {
     .eq('acting_mode', mode)
     .eq('draft_json->samChat->>thread', thread)
   rows = workspace ? rows.eq('workspace_org_id', workspace) : rows.is('workspace_org_id', null)
-  if (before) rows = rows.lt('created_at', before)
-  const { data, error } = await rows.order('created_at', { ascending: false }).limit(pageSize + 1)
+  if (before) {
+    const [at, id] = before
+    rows = id
+      ? rows.or(`created_at.lt.${at},and(created_at.eq.${at},id.lt.${id})`)
+      : rows.lt('created_at', at)
+  }
+  const { data, error } = await rows.order('created_at', { ascending: false }).order('id', { ascending: false }).limit(pageSize + 1)
   if (error) return jsonNoStore({ error: 'Could not load earlier messages.' }, 503)
   const page = (data ?? []).slice(0, pageSize)
   const turns = []
@@ -36,8 +47,9 @@ export async function GET(req: Request) {
     if (!draft.success || draft.data.samChat?.thread !== thread) continue
     turns.push({ id: row.id, message: draft.data.originalText, reply: draft.data.samChat.reply, estimate: draft.data.samChat.estimate })
   }
+  const last = page.at(-1)
   return jsonNoStore({
     turns: turns.reverse(),
-    before: (data?.length ?? 0) > pageSize ? page.at(-1)?.created_at : null,
+    before: (data?.length ?? 0) > pageSize && last ? `${last.created_at}|${last.id}` : null,
   })
 }

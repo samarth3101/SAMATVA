@@ -1,9 +1,11 @@
+import { copyAppWithoutEnv } from './isolated-build.mjs'
+import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-// Isolated offline runner for Phase 6 acceptance tests against migrations 0001–0014.
+// Isolated offline runner for Phase 6 acceptance tests and Phase 5 regressions on the current schema.
 // Refuses to touch the development stack (project SAMATVA / port 54322).
 const PROJECT_ID = 'SAMATVA_P6'
 const PORTS = { api: 56321, db: 56322, studio: 56323, inbucket: 56324, shadow: 56320, analytics: 56327, pooler: 56329 }
@@ -11,6 +13,7 @@ const APP_PORT = 3528
 const BASE_URL = `http://127.0.0.1:${APP_PORT}`
 
 const tmpWorkdir = path.join(os.tmpdir(), `samatva-p6-${process.pid}`)
+const buildDir = path.join(tmpWorkdir, 'app-build')
 let serverProc = null
 let startedStack = false
 
@@ -57,6 +60,21 @@ function waitForServer(url, timeoutMs = 45_000) {
 }
 
 async function main() {
+  const groups = [
+    ['phase6-browser'],
+    ['phase6-recheck-browser', 'draft-recovery'],
+    ['phase5-trade-browser'],
+    ['phase6-review-browser', 'phase5-browser', 'phase5-journey-browser', 'phase5-integrity-browser'],
+    ['browser', 'fresh-shop-browser'],
+    ['db-and-transactions'],
+    ['phase5-db', 'restore'],
+  ]
+  const requested = process.env.SAMATVA_ONLY_RECOVERY === '1' ? ['draft-recovery'] : process.argv.slice(2)
+  for (const name of requested) assert.ok(groups.flat().includes(name), 'Unknown legacy suite: ' + name)
+  const suites = requested.length
+    ? groups.map(group => group.filter(name => requested.includes(name))).filter(group => group.length)
+    : groups
+
   // Fail closed if dev DB port or target is accidentally passed
   const envDb = process.env.SUPABASE_DB_URL || ''
   if (envDb.includes(':54322') || process.env.SAMATVA_ALLOW_DEV_DB === '1') {
@@ -94,11 +112,11 @@ async function main() {
     .replace(/localhost:3000/g, `localhost:${APP_PORT}`)
   writeFileSync(path.join(tmpWorkdir, 'supabase/config.jsonc'), cfgJsonc, 'utf8')
 
-  console.log(`Starting isolated ${PROJECT_ID} Supabase stack (migrations 0001–0016)...`)
+  console.log(`Starting isolated ${PROJECT_ID} Supabase stack (current schema)...`)
   startedStack = true
   execFileSync(
     'npx',
-    ['supabase', 'start', '--workdir', tmpWorkdir, '--exclude', 'studio,edge-runtime,logflare,vector'],
+    ['supabase', 'start', '--workdir', tmpWorkdir, '--exclude', 'studio,edge-runtime,logflare,vector,postgres-meta,imgproxy'],
     { stdio: ['ignore', 'pipe', 'inherit'] },
   )
 
@@ -111,7 +129,13 @@ async function main() {
   const anonKey = cfg.ANON_KEY || cfg.PUBLISHABLE_KEY
 
   const safeEnv = {
-    ...process.env,
+    PATH: process.env.PATH,
+    HOME: process.env.HOME,
+    TMPDIR: os.tmpdir(),
+    CHROME_EXECUTABLE: process.env.CHROME_EXECUTABLE,
+    NEXT_TELEMETRY_DISABLED: '1',
+    SAMATVA_EVALUATOR_PREVIEW: '0',
+    MAILPIT_URL: `http://127.0.0.1:${PORTS.inbucket}`,
     SAMATVA_DISABLE_SARVAM: '1',
     NEXT_PUBLIC_SUPABASE_URL: apiUrl,
     NEXT_PUBLIC_SUPABASE_ANON_KEY: anonKey,
@@ -124,46 +148,44 @@ async function main() {
     SAMATVA_TEST_DB_CONTAINER: `supabase_db_${PROJECT_ID}`,
     SAMATVA_DB_CONTAINER: `supabase_db_${PROJECT_ID}`,
   }
-  delete safeEnv.SARVAM_API_KEY
+  assert.equal(apiUrl, `http://127.0.0.1:${PORTS.api}`)
+  assert.equal(new URL(dbUrl).host, `127.0.0.1:${PORTS.db}`)
+  assert.ok(anonKey)
+  copyAppWithoutEnv(buildDir)
 
   console.log('Building production app targeting isolated stack...')
-  execFileSync('./node_modules/.bin/next', ['build'], { stdio: 'inherit', env: safeEnv })
+  execFileSync('./node_modules/.bin/next', ['build'], { stdio: 'inherit', env: safeEnv, cwd: buildDir })
 
   serverProc = spawn('./node_modules/.bin/next', ['start', '-H', '127.0.0.1', '-p', String(APP_PORT)], {
     stdio: 'inherit',
     env: safeEnv,
+    cwd: buildDir,
   })
   await waitForServer(BASE_URL)
 
-  if (process.env.SAMATVA_ONLY_RECOVERY !== '1') {
-    console.log('\n=== Running Phase 6 browser acceptance (01–04, 07, 10, 11, 13) ===')
-    execFileSync('node', ['scripts/verify-phase6-browser.mjs'], { stdio: 'inherit', env: safeEnv })
-
-    console.log('\n=== Resetting disposable SAMATVA_P6 ONLY for Phase 6 review regression probes ===')
-    execFileSync('npx', ['supabase', 'db', 'reset', '--workdir', tmpWorkdir], { stdio: 'inherit' })
-    execFileSync('node', ['scripts/verify-phase6-review-browser.mjs'], { stdio: 'inherit', env: safeEnv })
-
-    console.log('\n=== Resetting disposable SAMATVA_P6 ONLY for Phase 6 post-0015 recheck blockers ===')
-    execFileSync('npx', ['supabase', 'db', 'reset', '--workdir', tmpWorkdir], { stdio: 'inherit' })
-    execFileSync('node', ['scripts/verify-phase6-recheck-browser.mjs'], { stdio: 'inherit', env: safeEnv })
+  const health = await (await fetch(BASE_URL + '/api/health')).json()
+  assert.ok(health.ok && health.sarvamDisabled && !health.sarvamLiveEnabled)
+  execFileSync(process.execPath, ['scripts/verify-release-http.mjs', BASE_URL], {
+    stdio: 'inherit', env: safeEnv, cwd: buildDir, timeout: 120_000,
+  })
+  // All browser captures and build artifacts stay under the temporary directory.
+  const failures = []
+  for (const [index, suite] of suites.entries()) {
+    if (index) execFileSync('npx', ['supabase', 'db', 'reset', '--workdir', tmpWorkdir], { stdio: 'inherit' })
+    for (const name of suite) {
+      console.log('Running', name)
+      try {
+        execFileSync(process.execPath, ['scripts/verify-' + name + '.mjs'], {
+          stdio: 'inherit', env: safeEnv, cwd: buildDir, timeout: 300_000,
+        })
+      } catch (error) {
+        console.error('Failed suite', name, error.message)
+        failures.push(name)
+      }
+    }
   }
-
-  console.log('\n=== Resetting disposable SAMATVA_P6 ONLY for draft recovery regressions ===')
-  execFileSync('npx', ['supabase', 'db', 'reset', '--workdir', tmpWorkdir], { stdio: 'inherit' })
-  execFileSync('node', ['scripts/verify-draft-recovery.mjs'], { stdio: 'inherit', env: safeEnv })
-
-  if (process.env.SAMATVA_ONLY_RECOVERY === '1') {
-    return
-  }
-
-  console.log('\n=== Resetting disposable SAMATVA_P6 ONLY for Phase 5 DB/RLS/0013–0016 checks ===')
-  execFileSync('npx', ['supabase', 'db', 'reset', '--workdir', tmpWorkdir], { stdio: 'inherit' })
-  execFileSync('node', ['scripts/verify-phase5-db.mjs'], { stdio: 'inherit', env: safeEnv })
-
-  // Backup & restore check on 0001–0016 schema!
-  console.log('\n=== Running PG17 backup & restore check (0001–0016) ===')
-  execFileSync('node', ['scripts/verify-restore.mjs'], { stdio: 'inherit', env: safeEnv })
-  console.log('\nALL Phase 6 acceptance runner suites PASSED cleanly!')
+  assert.deepEqual(failures, [], 'Failed suites: ' + failures.join(', '))
+  console.log('All selected legacy checks passed.')
 }
 
 main()

@@ -32,10 +32,11 @@ export function checkRateLimit(
   windowSeconds: number,
   now = Date.now(),
 ): RateLimitResult {
-  pruneExpired(now)
   const windowMs = windowSeconds * 1000
   const existing = buckets.get(key)
   if (!existing || existing.resetAt <= now) {
+    // Updating a known key needs no extra capacity. Preserve its active window.
+    if (!existing) pruneExpired(now)
     buckets.set(key, { count: 1, resetAt: now + windowMs })
     return { allowed: true, remaining: Math.max(0, limit - 1), retryAfterSeconds: windowSeconds }
   }

@@ -1,10 +1,9 @@
+import { reviewHome } from './home-review.mjs'
 import { profileControl } from './profile-controls.mjs'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, readdirSync } from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
 import { chromium } from 'playwright-core'
+import { findChromium } from './chromium.mjs'
 
 const BASE_URL = process.env.SAMATVA_BASE_URL || 'http://127.0.0.1:3528'
 const DB_URL = process.env.SAMATVA_TEST_DB_URL || process.env.SUPABASE_DB_URL || ''
@@ -18,23 +17,6 @@ function psql(sql) {
   }).trim()
 }
 
-function findChromium() {
-  if (process.env.CHROME_EXECUTABLE && existsSync(process.env.CHROME_EXECUTABLE)) {
-    return process.env.CHROME_EXECUTABLE
-  }
-  const cacheDir = path.join(os.homedir(), 'Library', 'Caches', 'ms-playwright')
-  if (existsSync(cacheDir)) {
-    for (const d of readdirSync(cacheDir).filter((x) => x.startsWith('chromium-')).sort().reverse()) {
-      for (const c of [
-        path.join(cacheDir, d, 'chrome-mac-arm64', 'Google Chrome for Testing.app', 'Contents', 'MacOS', 'Google Chrome for Testing'),
-        path.join(cacheDir, d, 'chrome-mac', 'Chromium.app', 'Contents', 'MacOS', 'Chromium'),
-      ]) {
-        if (existsSync(c)) return c
-      }
-    }
-  }
-  return undefined
-}
 
 async function login(page, email, nextPath = '/home') {
   await page.goto(`${BASE_URL}/login?next=${encodeURIComponent(nextPath)}`, { waitUntil: 'networkidle' })
@@ -109,8 +91,7 @@ try {
     return route.continue()
   })
 
-  await page.fill('#p6-home-input', 'binding for two reports')
-  await page.getByRole('button', { name: /^Review$/i }).click()
+  await reviewHome(page, 'binding for two reports', { recover: true })
   await page.locator('[data-draft-line^="service-"]').waitFor({ timeout: 8_000 })
   await page.locator('.p6-review-panel input[type="date"]').fill(dateStr)
   await page.locator('input[placeholder*="Kothrud"]').fill('Kothrud, Pune')
@@ -150,8 +131,7 @@ try {
     }
     return route.continue()
   })
-  await page.fill('#p6-home-input', '30 notebooks and binding for two reports')
-  await page.getByRole('button', { name: /^Review$/i }).click()
+  await reviewHome(page, '30 notebooks and binding for two reports', { recover: true })
   await page.locator('[data-draft-line="goods-sku-10"]').waitFor({ timeout: 8_000 })
   await page.locator('.p6-review-panel input[type="date"]').fill(dateStr)
   await page.locator('input[placeholder*="Kothrud"]').fill('Kothrud, Pune')
@@ -214,8 +194,7 @@ try {
 
   // ── Blocker 2: Two-tab edit conflict (24 vs 28) -> View in Explore MUST BE BLOCKED with both origins shown ──
   await page.goto(`${BASE_URL}/home`, { waitUntil: 'networkidle' })
-  await page.fill('#p6-home-input', '30 notebooks')
-  await page.getByRole('button', { name: /^Review$/i }).click()
+  await reviewHome(page, '30 notebooks', { recover: true })
   await page.locator('[data-draft-line="goods-sku-10"]').waitFor({ timeout: 8_000 })
   await page.waitForFunction(() => window.location.search.includes('draft='), { timeout: 6_000 })
   const sharedDraftUrl = page.url()
@@ -299,8 +278,7 @@ try {
   ])
   await ashaPage.waitForURL((u) => u.pathname === '/merchant', { timeout: 10_000 })
   await ashaPage.goto(`${BASE_URL}/home`, { waitUntil: 'networkidle' })
-  await ashaPage.fill('#p6-home-input', 'check ST-118 balance')
-  await ashaPage.getByRole('button', { name: /^Review$/i }).click()
+  await reviewHome(ashaPage, 'check ST-118 balance')
   await ashaPage.getByRole('link', { name: /Review invoice/i }).click()
   await ashaPage.waitForURL((u) => u.pathname === '/merchant' && u.searchParams.get('tab') === '2', { timeout: 10_000 })
   await ashaPage.locator('[data-focused="true"]', { hasText: 'ST-118' }).first().waitFor({ timeout: 8_000 })
@@ -317,8 +295,7 @@ try {
   ])
   await sahPage.waitForURL((u) => u.pathname === '/supplier', { timeout: 10_000 })
   await sahPage.goto(`${BASE_URL}/home`, { waitUntil: 'networkidle' })
-  await sahPage.fill('#p6-home-input', 'check ST-118 balance')
-  await sahPage.getByRole('button', { name: /^Review$/i }).click()
+  await reviewHome(sahPage, 'check ST-118 balance')
   await sahPage.getByRole('link', { name: /Review invoice/i }).click()
   await sahPage.waitForURL((u) => u.pathname === '/supplier' && u.searchParams.get('org') === sahOrgId, { timeout: 10_000 })
   const sahText = await sahPage.locator('main').textContent()
@@ -477,8 +454,7 @@ try {
     })
   })
   await login(supPage, 'deccanpaper@samatva.local', '/home')
-  await supPage.fill('#p6-home-input', 'Quote ₹30 each, two packs of six, ₹50 delivery')
-  await supPage.getByRole('button', { name: /^Review$/i }).click()
+  await reviewHome(supPage, 'Quote ₹30 each, two packs of six, ₹50 delivery')
   await supPage.getByText(/Draft wholesale quote/i).waitFor({ timeout: 8_000 })
   // Before choosing basis, Trade prefill MUST be locked and readback must ask for clarification!
   assert.equal(await supPage.getByRole('button', { name: /Prefill Restock #/i }).count(), 0, 'Prefill must be blocked before price basis is selected')
@@ -500,8 +476,7 @@ try {
   const recA = await recCtx.newPage()
   guard(recA, 'recovery-A')
   await login(recA, 'buyer2@samatva.local', '/home')
-  await recA.fill('#p6-home-input', '30 notebooks')
-  await recA.getByRole('button', { name: /^Review$/i }).click()
+  await reviewHome(recA, '30 notebooks', { recover: true })
   await recA.waitForURL(/draft=/, { timeout: 8_000 })
   const recDraftId = new URL(recA.url()).searchParams.get('draft')
   assert.ok(recDraftId)
@@ -585,8 +560,7 @@ try {
   // 4) Failed pending-state save stops BEFORE firing POST /api/services/enquiries (0 new rows!)
   const svcBefore = Number(psql('SELECT count(*) FROM public.service_enquiries;'))
   let svcFired = 0
-  await recA.fill('#p6-home-input', 'binding for two reports')
-  await recA.getByRole('button', { name: /^Review$/i }).click()
+  await reviewHome(recA, 'binding for two reports', { recover: true })
   await recA.locator('[data-draft-line^="service-"]').waitFor({ timeout: 8_000 })
   await recA.locator('.p6-review-panel input[type="date"]').fill(dateStr)
   await recA.locator('input[placeholder*="Kothrud"]').fill('Baner, Pune')

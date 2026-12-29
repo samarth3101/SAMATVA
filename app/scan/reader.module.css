@@ -1,0 +1,108 @@
+.reader {
+  max-width: 580px;
+  padding-top: clamp(36px, 7svh, 76px);
+}
+.time {
+  margin-left: 14px;
+  color: var(--sam-ink-secondary);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .04em;
+  text-transform: none;
+}
+.reader h1 {
+  font-size: clamp(38px, 5vw, 60px);
+}
+.reader button {
+  transform: none;
+}
+.reader .pick {
+  display: flex;
+  width: 100%;
+  min-height: 168px;
+  margin: 26px 0 10px;
+  padding: 18px;
+  flex-direction: column;
+  color: var(--sam-indigo);
+  background: #ffffffbb;
+  border-radius: 20px;
+  border: 1px dashed #939bca;
+  font-size: 16px;
+}
+.pick img {
+  width: 100%;
+  max-height: 200px;
+  object-fit: contain;
+}
+.pick small {
+  font-weight: 400;
+  color: var(--sam-ink-secondary);
+}
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+.reader select {
+  width: auto;
+  min-width: 106px;
+  height: 44px;
+  border-radius: 10px;
+  background-color: white;
+  color: var(--sam-ink);
+  padding: 0 10px;
+  border: 1px solid #c8cce0;
+}
+.reader textarea {
+  display: block;
+  width: 100%;
+  padding: 16px;
+  margin: 22px 0 16px;
+  height: clamp(170px, 32svh, 340px);
+  resize: vertical;
+  font: 400 16px/1.55 var(--sam-font-sans);
+  color: var(--sam-ink);
+  background: white;
+  border: 1px solid #c8cce0;
+  border-radius: 14px;
+}
+.reader .primary {
+  min-height: 48px;
+  padding: 0 22px;
+  border-radius: 60px;
+  color: white;
+  background: var(--sam-indigo-deep);
+  font-size: 15px;
+}
+.reader .plain {
+  color: var(--sam-indigo);
+  display: inline-flex;
+  align-items: center;
+  font-size: 14px;
+  font-weight: 600;
+  min-height: 44px;
+}
+.reader .plain:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.reader .plain + .plain,
+.reader .primary + .plain {
+  margin-left: 20px;
+}
+.reader.reader p[role='alert'] {
+  color: #972e27;
+  font-size: 15px;
+}
+@media (max-width: 580px) {
+  .reader .primary {
+    display: flex;
+    width: 100%;
+    margin-bottom: 6px;
+  }
+  .reader .primary + .plain {
+    margin-left: 0;
+  }
+}

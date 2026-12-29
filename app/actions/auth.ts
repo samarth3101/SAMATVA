@@ -89,12 +89,12 @@ export async function signUpAction(
     },
   })
   if (error) {
-    return { error: error.message }
+    return { error: 'Could not create your account. Please try again or reset your password.' }
   }
 
   return {
     message:
-      'Account created. Check the local Mailpit inbox to verify your email before signing in.',
+      'Check your inbox for an email to verify your account before signing in.',
   }
 }
 
@@ -125,7 +125,7 @@ export async function forgotPasswordAction(
   // Generic success avoids account enumeration
   return {
     message:
-      'If an account exists for that email, a recovery link has been sent to the local Mailpit inbox.',
+      'If an account exists for that email, a recovery link has been sent to your inbox.',
   }
 }
 

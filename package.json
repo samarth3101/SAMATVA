@@ -18,7 +18,10 @@
     "test:load": "node scripts/load-market.mjs",
     "test:acceptance": "node scripts/run-phase7-acceptance.mjs",
     "world:lab": "node scripts/world-lab.mjs",
-    "test:world": "node scripts/world-lab.mjs --test"
+    "test:world": "node scripts/world-lab.mjs --test",
+    "test:legacy": "node scripts/run-phase6-acceptance.mjs",
+    "test:demo": "node scripts/run-phase4-demo.mjs",
+    "test:release": "npm run typecheck && npm test && npm run security:scan && npm audit && npm run test:demo && npm run test:legacy && npm run test:acceptance"
   },
   "dependencies": {
     "@fontsource/dm-sans": "^5.3.1",

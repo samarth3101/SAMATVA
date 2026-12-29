@@ -1,58 +1,45 @@
 <p align="center">
-  <img src="public/brand/samatva-indigo.svg" width="56" height="56" alt="">
+  <img src="public/brand/samatva-indigo.svg" width="52" height="52" alt="">
 </p>
 
-<h1 align="center">SAMATVA · समत्व</h1>
+<h1 align="center">Samatva · समत्व</h1>
 
-<p align="center"><strong>One identity. One connected ecosystem. Equal opportunity to grow.</strong></p>
-
+<p align="center"><strong>One request connects a customer, a local business and its suppliers.</strong></p>
 <p align="center">
-  <a href="https://samatva-market.vercel.app/"><strong>Try SAMATVA</strong></a> &nbsp;·&nbsp;
-  <a href="#follow-a-request">How it works</a> &nbsp;·&nbsp;
-  <a href="#the-invoice-challenge">Invoice challenge</a> &nbsp;·&nbsp;
+  <a href="https://samatva-market.vercel.app/"><strong>Open the live demo</strong></a> &nbsp;·&nbsp;
+  <a href="#try-it-in-a-minute">Try it in a minute</a> &nbsp;·&nbsp;
+  <a href="#where-sarvam-fits">Sarvam integrations</a> &nbsp;·&nbsp;
   <a href="#run-locally">Run locally</a>
 </p>
 
-SAMATVA brings customers, shops, suppliers and service providers into one local marketplace. A shop can check a request against its shelves, source what’s missing and get back to the customer without retyping the order or sharing private prices.
+[![Samatva homepage with an illustrated Pune market at sunset](docs/screenshots/samatva-landing.jpg)](https://samatva-market.vercel.app/)
 
-<p align="center">
-  <a href="https://github.com/samarth3101/SAMATVA/raw/refs/heads/main/docs/walkthrough.mp4"><strong>Market demo</strong> (0:41)</a> &nbsp;·&nbsp;
-  <a href="https://github.com/samarth3101/SAMATVA/raw/refs/heads/main/docs/receiving.mp4"><strong>Delivery check</strong> (0:59)</a> &nbsp;·&nbsp;
-  <a href="https://github.com/samarth3101/SAMATVA/releases/download/v0.5.0/SAMATVA-Checkpoint-2.mp4"><strong>Checkpoint 2</strong></a>
-</p>
+**A customer needs 30 notebooks. The shop has 18. What happens to the other 12?**
 
-<p align="center">
-  <picture>
-    <source media="(max-width: 520px)" srcset="docs/screenshots/phase-6/home-390.png">
-    <img src="docs/screenshots/phase-6/home-1440.png" alt="SAMATVA task-first Home with multilingual request composer, acting-capability workspace switcher and caught-up status">
-  </picture>
-</p>
+With Samatva, the shop can request the missing notebooks from its supplier, check the delivery and send the customer an offer. The supplier sees the quantity the shop needs. The customer’s identity and the shop’s wholesale price stay private.
 
-## Engineering simulation
+Built for the **Sarvam Year-End Hackathon · Open Initiative**. Samatva supports requests in English, Marathi and Hindi.
 
-SAMATVA World is an internal tool for testing fictional stock, supplier relationships, reservations and quotes. Start it with `npm run world:lab` on a trusted workstation. The customer build excludes its screens and API. See the [launch report](docs/launch-readiness.md), [engineering tour](docs/phase-9-world.md) and [planner checks](docs/phase-11-12-world.md).
+## Try it in a minute
 
-## Marketplace operations · Phase 10
+1. [Open Samatva](https://samatva-market.vercel.app/) and choose **Experience it → Continue as evaluator**. You can start without an email or password.
+2. On Home, type **30 A5 notebooks under ₹1,400** and press Enter. Ask Sam opens automatically. The sample catalogue prices 15 packs of two at ₹1,290.
+3. Say **make it 10** in the same chat. The estimate changes to ₹430. Try adding binding to see how a service that needs a quote differs from priced goods.
+4. Open **Activity** to follow a sample order, or [try the document scanner](https://samatva-market.vercel.app/scan) with the sample invoice. Review the text before using it.
 
-Apply the forward migrations through `0034` in a local Supabase project. Open **Account → Bookings**. A shop owner can offer a time and a buyer can hold, confirm or cancel it. For asynchronous history, run `select private.market_tick(100)` as the database operator or enable the [optional job](supabase/operations/market-worker.sql) with pg_cron. The test runner handles this on its own disposable stack.
-
-[System design, state ownership, caching and load tests](docs/phase-10-architecture.md)
-
-## Try the hosted demo
-
-Open [SAMATVA](https://samatva-market.vercel.app/) and choose **Experience → Continue as evaluator**. Each guest gets a separate buyer session. Try asking for “30 A5 notebooks” or browse **Buy products → Stationery & office**. Use sample data only. Signing out ends access to that guest’s history.
-
-The demo uses a synthetic catalogue and simulated AI. Guests can save drafts, try checkout, simulate delivery or refunds and view receipts in Activity. A permanent account is required for commercial orders, enquiries and reservations. See the [engineering audit and verification steps](docs/evaluator-engineering-audit.md). The walkthrough accounts work only in the local setup. See the [evaluator security review](docs/phase-10-security.md) for access rules and remaining warnings.
+**What’s live?** The hosted app runs real account isolation, a shared sample catalogue and simulated checkout. Ask Sam uses catalogue rules for estimates. Document scanning runs on your device. Live Sarvam calls, cloud transcription, real payments and dispatch are off in the public demo. [See the results of the private Sarvam tests](docs/sarvam-verification.md).
 
 ## Ask Sam
 
-Evaluators can ask “30 A5 notebooks and 2 bindings in Kothrud under ₹1,400”, then “under ₹1,000”. Sam shows a **sample estimate**, separates pending service quotes from priced goods, and updates the budget. Estimates use synthetic data. Choose **Review sample checkout** to compare totals and explicitly reserve fictional stock. In Account, try Business reporting and cancel without any real payment. Normal connected enquiries keep their own price and stock checks.
+Enter a request on Home or open Ask Sam from the navigation bar. You can attach a photo, correct the text and send it. Sam keeps your conversation in the current workspace. Choose **Earlier messages** to retrieve older replies. A suggestion alone never places an order.
 
-Open **Ask Sam** from the navigation bar and type a request. Your messages stay beside Sam’s replies. Open **Review your request** to check quantities and suppliers before you confirm. Earlier replies are read-only.
+| Try asking | What to check |
+| --- | --- |
+| “30 A5 notebooks and 2 bindings in Kothrud under ₹1,400” | Pack counts, the remaining budget and which work needs a quote |
+| “Under ₹1,000” | How the new budget changes the estimate |
+| “३० वह्या हव्या आहेत” | How Sam handles a Marathi request for 30 notebooks |
 
-After sending a message, choose **Earlier messages** above the conversation to return to saved exchanges in the same browser profile, account and workspace role. The browser keeps a conversation identifier. The text is stored with your account’s request drafts. The chat displays previous exchanges without sending them as context for new requests.
-
-[Try the four-role walkthrough](docs/phase-7-demo-guide.md)
+[Buyer walkthrough](docs/launch-readiness.md) · [Four-role walkthrough](docs/phase-7-demo-guide.md) · [Recorded market demo](docs/walkthrough.mp4) · [Recorded delivery check](docs/receiving.mp4)
 
 ## Follow a request
 
@@ -73,18 +60,6 @@ Meera needs 30 notebooks. Kiran Stationery in Pune has 18. Can the shop fill her
 The same account can buy for a household, run a shop or supply other businesses. A restaurant can source rice by the bag. A contractor can check the weight of a cement pack. A bindery can quote a price and a time for two reports without creating inventory.
 
 [Try the Phase 6 school-project walkthrough](docs/phase-6-demo-guide.md) · [Explore the Activity inbox](docs/screenshots/phase-6/activity-1440.png) · [Review the mixed Marathi draft](docs/screenshots/phase-6/mixed-review-390.png) · [See the trade desk](docs/screenshots/phase-6/retailer-shortage-1440.png)
-
-## What’s new in v0.6.0
-
-- **One identity, contextual workspaces** — Remember **Personal**, **Selling**, **Supplying** and **Services** independently across Home, Explore, Trade, Activity, Merchant, Supplier and Market (`profiles.last_acting_mode`, monotonic `preference_version` so delayed responses never reverse a newer choice).
-- **Task-first Home & Activity** — Start immediately from **“What do you need?”** with the top role-scoped decision right beside the composer, or filter **Needs you**, **Waiting** and **Completed** inside [Activity](docs/screenshots/phase-6/activity-1440.png).
-- **Multilingual request composition** — Split mixed requests like *“मला शनिवारी ३० ए५ वह्या हव्या आहेत आणि दोन प्रोजेक्ट्सचं स्पायरल बाइंडिंग करून घ्यायचं आहे”* into independent editable lines, ask exact `IST` dates when a weekday is ambiguous, keep scoped corrections intact, and speak structured readbacks (including `₹410` wholesale quote previews).
-- **Explicit approvals & resilient draft recovery** — Separate local vs. server revisions reject unversioned updates on existing drafts (`0016`, `409 STALE_VERSION`) and block Explore navigation on unresolved conflicts; per-line operation IDs persist in Postgres (`pendingOps`) and owner-scoped browser storage so reloads, modal dismissals and unrelated edits never duplicate enquiries.
-- **Role-aware invoice & supplier handoffs** — Asking about `ST-118` routes shops to `/merchant?tab=2&focus=...` and linked suppliers to `/supplier?tab=invoices&focus=...`, preserves explicit `₹0 newly billed`, and clarifies duplicate invoice references across suppliers.
-
-| [Buyer approval · ₹1,350](docs/screenshots/phase-6/buyer-approval-1440.png) | [Supplier quote · ₹410](docs/screenshots/phase-6/supplier-terms-1440.png) |
-| :---: | :---: |
-| [![Buyer pickup offer ₹1,350 and separate service enquiry](docs/screenshots/phase-6/buyer-approval-1440.png)](docs/screenshots/phase-6/buyer-approval-1440.png) | [![Deccan Paper wholesale quote form prefilled with 2 packs of 6 at ₹30 plus ₹50 delivery](docs/screenshots/phase-6/supplier-terms-1440.png)](docs/screenshots/phase-6/supplier-terms-1440.png) |
 
 ## The invoice challenge
 
@@ -159,7 +134,7 @@ node scripts/build-local.mjs
 node scripts/start-local-server.mjs
 ```
 
-Open [SAMATVA](http://127.0.0.1:3000/), choose **Experience** and sign in with a [local demo account](docs/phase-5-demo-guide.md#seeded-synthetic-accounts). Personal Home offers six actions for buying products, finding services, starting, managing and growing a business, and sourcing supplies. The [grocery basket](http://127.0.0.1:3000/market) remains available after sign-in.
+Open [SAMATVA](http://127.0.0.1:3000/), choose **Experience it** and sign in with a [local demo account](docs/phase-5-demo-guide.md#seeded-synthetic-accounts). Personal Home offers six actions for buying products, finding services, starting, managing and growing a business, and sourcing supplies. The [grocery basket](http://127.0.0.1:3000/market) remains available after sign-in.
 
 If the connection settings change, rebuild before restarting. Next.js embeds the public URL and public key at build time. Never put a secret or service role key in a public variable.
 
@@ -178,6 +153,16 @@ Follow the [demo guide](docs/phase-5-demo-guide.md) to finish the order or reque
 
 </details>
 
+### Local simulation
+
+SAMATVA World is an internal tool for testing fictional stock, supplier relationships, reservations and quotes. Start it with `npm run world:lab` on a trusted workstation. The customer build excludes its screens and API. See the [launch report](docs/launch-readiness.md), [engineering tour](docs/phase-9-world.md) and [planner checks](docs/phase-11-12-world.md).
+
+### Booking operations
+
+Apply the forward migrations through `0034` in a local Supabase project. Open **Account → Bookings**. A shop owner can offer a time and a buyer can hold, confirm or cancel it. For asynchronous history, run `select private.market_tick(100)` as the database operator or enable the [optional job](supabase/operations/market-worker.sql) with pg_cron. The test runner handles this on its own disposable stack.
+
+[System design, state ownership, caching and load tests](docs/phase-10-architecture.md)
+
 ## Engineering and verification
 
 Next.js, React and TypeScript power the app. Supabase Auth identifies each user. PostgreSQL row-level security controls which records they can read. Realtime tells each workspace when to refresh.
@@ -191,41 +176,19 @@ Next.js, React and TypeScript power the app. Supabase Auth identifies each user.
 | Can a buyer find an unpublished listing? | [Draft access and publication tests](scripts/verify-phase5-db.mjs) |
 | Does a 101-pack request stay at 101? | [Saved enquiry and checkout boundary tests](scripts/verify-phase5-integrity-browser.mjs) |
 
-<details>
-<summary><strong>Reproduce the release checks</strong></summary>
+### Reproduce the checks
+
+Use Node.js 26, Docker and PostgreSQL client tools. Run these after `npm ci`. The integration suites use disposable local databases. Run one at a time.
 
 ```sh
-SAMATVA_DISABLE_SARVAM=1 npm test
-npm run typecheck
-npm run security:scan
-git diff --check
+npx playwright-core install chromium webkit
+unset SARVAM_API_KEY
+export SAMATVA_DISABLE_SARVAM=1
+SAMATVA_TEST_WEBKIT=1 npm run test:release
+QUICK=1 npm run test:load
+QUICK=1 npm run test:load:web
 ```
 
-The [v0.6.0 verification record](docs/engineering-and-verification.md) covers migrations `0001–0016`, 72 passing unit tests, 16 independent catalogue checks, `verify-draft-recovery.mjs`, type checking, the secret scan, PG17 restore, the ₹2,400 Phase 4 demo, all Phase 6 Chromium suites and all seven Phase 5 and legacy regression suites.
+The release command runs TypeScript, unit tests, a credential scan, dependency audit, the delivery demo, legacy regressions and the current acceptance suite. Omit `QUICK=1` for 15-minute measurements. The [release review](docs/release-candidate.md) records the results, timeout spike and limits of the local tests.
 
-The acceptance runner checks the populated upgrade through migration `0034`, World, bookings, on-device OCR, photo review, wording checks, provider accounting, backup and restore, chat history, microphone behavior and the four-role browser journey. It requires Docker, `psql` and Chromium or Chrome. Set `CHROME_EXECUTABLE` if needed.
-
-```sh
-env -u SARVAM_API_KEY SAMATVA_DISABLE_SARVAM=1 npm run test:acceptance
-# Run separately on a small Docker host
-env -u SARVAM_API_KEY SAMATVA_DISABLE_SARVAM=1 npm run test:load
-env -u SARVAM_API_KEY SAMATVA_DISABLE_SARVAM=1 npm run test:load:web
-```
-
-To replay the ₹2,400 delivery scenario separately:
-
-```sh
-SAMATVA_DISABLE_SARVAM=1 env -u SARVAM_API_KEY node scripts/run-phase4-demo.mjs
-```
-
-Both runners start temporary databases and apps on dedicated ports and shut them down on exit.
-
-</details>
-
-**Release scope** · [v0.6.0](https://github.com/samarth3101/SAMATVA/tree/v0.6.0) runs locally with synthetic accounts and prices. The hosted evaluator demo uses the current main branch. Offline verification keeps `SAMATVA_DISABLE_SARVAM=1`. Payments, courier dispatch, external notifications and physical-device camera and microphone tests remain future work.
-
-[Architecture](docs/architecture.md) · [Catalogue rules](docs/phase-5-catalogue-integrity.md) · [Design system](docs/design-system.md) · [Operations](docs/phase-3-runbook.md) · [Roadmap](docs/plan.md)
-
----
-
-<p align="center">Built for the Sarvam Year-End Hackathon · Open Initiative</p>
+[System design](docs/phase-10-architecture.md) · [Access controls](docs/phase-10-security.md) · [Sarvam test results](docs/sarvam-verification.md) · [Catalogue rules](docs/phase-5-catalogue-integrity.md) · [Photography credits](docs/footer-photography.md)

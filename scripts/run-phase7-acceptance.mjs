@@ -1,3 +1,4 @@
+import { copyAppWithoutEnv } from './isolated-build.mjs'
 import { once } from 'node:events'
 import { execFileSync, spawn } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -7,7 +8,7 @@ import path from 'node:path'
 // Isolated offline acceptance runner for SAMATVA Phase 7 (migrations 0001–0034).
 // Hardened per independent review:
 //   1. Builds & runs Next.js from a SEPARATE temp copy with NO .env.local copied!
-//   2. Async child execution + detached process group so the 10-min watchdog ACTUALLY kills blocked children!
+//   2. Async child execution + detached process group so the 20-min watchdog ACTUALLY kills blocked children!
 //   3. Populated upgrade test: 0001–0016 -> seed real order + draft -> apply 0017 through 0034 -> verify preservation & RLS.
 //   4. Fresh 0001–0034 -> verify-phase7-db.mjs (populates provider_reservations, provider_attempt_events, provider_doc_jobs)
 //      -> PG17 backup/restore verification run AGAINST THAT POPULATED PROVIDER LEDGER (NO reset before restore!).
@@ -18,7 +19,7 @@ const PROJECT_ID = 'SAMATVA_P7'
 const PORTS = { api: 57321, db: 57322, studio: 57323, inbucket: 57324, shadow: 57320, analytics: 57327, pooler: 57329 }
 const APP_PORT = 3531
 const BASE_URL = `http://127.0.0.1:${APP_PORT}`
-const WATCHDOG_MS = 10 * 60 * 1000
+const WATCHDOG_MS = 20 * 60 * 1000
 const REPO_ROOT = process.cwd()
 
 const tmpWorkdir = path.join(os.tmpdir(), `samatva-p7-${process.pid}`)
@@ -52,7 +53,7 @@ function cleanup() {
 }
 
 const watchdog = setTimeout(() => {
-  console.error('\nWATCHDOG TIMEOUT: Phase 7 runner exceeded 10 minutes — killing process group and cleaning up.')
+  console.error('\nWATCHDOG TIMEOUT: Phase 7 runner exceeded 20 minutes — killing process group and cleaning up.')
   cleanup()
   process.exit(124)
 }, WATCHDOG_MS)
@@ -111,25 +112,6 @@ function waitForServer(url, timeoutMs = 45_000) {
   })
 }
 
-function copyAppWithoutEnv(dest) {
-  mkdirSync(dest, { recursive: true })
-  const skip = new Set(['node_modules', '.next', '.git', '.env', '.env.local', '.env.development', '.env.production', 'docs'])
-  for (const entry of readdirSync(REPO_ROOT)) {
-    if (/\.(mp4|mov|webm|m4v)(?:\.|$)/i.test(entry) || skip.has(entry) || entry.startsWith('.env')) continue
-    cpSync(path.join(REPO_ROOT, entry), path.join(dest, entry), { recursive: true })
-  }
-  // APFS clone node_modules (fast, isolated, avoids Turbopack symlink root error!)
-  try {
-    execFileSync('cp', ['-Rc', path.join(REPO_ROOT, 'node_modules'), path.join(dest, 'node_modules')])
-  } catch {
-    cpSync(path.join(REPO_ROOT, 'node_modules'), path.join(dest, 'node_modules'), { recursive: true })
-  }
-  // Verify NO .env.local exists inside isolated build copy!
-  if (existsSync(path.join(dest, '.env.local'))) {
-    throw new Error('SECURITY_CHECK_FAILED: .env.local must not exist inside isolated build copy.')
-  }
-}
-
 async function main() {
   const envDb = process.env.SUPABASE_DB_URL || ''
   if (envDb.includes(':54322') || process.env.SAMATVA_ALLOW_DEV_DB === '1') {
@@ -175,7 +157,7 @@ async function main() {
 
   console.log(`Starting isolated ${PROJECT_ID} at 0001–0016 for populated upgrade verification...`)
   startedStack = true
-  await runAsync('npx', ['supabase', 'start', '--workdir', tmpWorkdir, '--exclude', 'studio,edge-runtime,logflare,vector'], { capture: true })
+  await runAsync('npx', ['supabase', 'start', '--workdir', tmpWorkdir, '--exclude', 'studio,edge-runtime,logflare,vector,postgres-meta,imgproxy'], { capture: true })
 
   const statusRaw = await runAsync('npx', ['supabase', 'status', '--workdir', tmpWorkdir, '-o', 'json'], { capture: true })
   const cfg = JSON.parse(statusRaw)
@@ -185,7 +167,11 @@ async function main() {
   const container = `supabase_db_${PROJECT_ID}`
 
   const safeEnv = {
-    ...process.env,
+    PATH: process.env.PATH,
+    HOME: process.env.HOME,
+    TMPDIR: os.tmpdir(),
+    CHROME_EXECUTABLE: process.env.CHROME_EXECUTABLE,
+    NEXT_TELEMETRY_DISABLED: '1',
     SAMATVA_DISABLE_SARVAM: '1',
     SAMATVA_EVALUATOR_PROJECT: '',
     SAMATVA_EVALUATOR_PREVIEW: '0',
@@ -202,7 +188,10 @@ async function main() {
     SAMATVA_DB_CONTAINER: container,
     MAILPIT_URL: `http://127.0.0.1:${PORTS.inbucket}`,
   }
-  delete safeEnv.SARVAM_API_KEY
+  if (apiUrl !== `http://127.0.0.1:${PORTS.api}` ||
+      new URL(dbUrl).host !== `127.0.0.1:${PORTS.db}` || !anonKey) {
+    throw Error('Unexpected database or API endpoint in disposable stack')
+  }
 
   // Populate real Phase 6 business records (draft + order + stock check) BEFORE applying 0017 & 0018!
   const buyerUid = sql(container, "select id from auth.users where email = 'buyer1@samatva.local'")
@@ -261,12 +250,19 @@ async function main() {
   const guestEnv = { ...safeEnv, SAMATVA_EVALUATOR_PROJECT: 'acceptance' }
   await startServer(guestEnv)
   await runAsync('node', ['scripts/verify-evaluator.mjs', BASE_URL], { env: guestEnv })
+  await runAsync('node', ['scripts/verify-home-inputs.mjs', BASE_URL], { env: guestEnv })
+  if (process.env.SAMATVA_TEST_WEBKIT === '1') {
+    await runAsync('node', ['scripts/verify-home-inputs.mjs', BASE_URL, '--webkit'], { env: guestEnv })
+    await runAsync('node', ['scripts/verify-guest-scan.mjs', BASE_URL, '--webkit'], { env: guestEnv })
+  }
   const stopped = once(serverProc, 'exit')
   killGroup(serverProc)
   await stopped
   await startServer(safeEnv)
   await runAsync('node', ['scripts/verify-bookings.mjs'], { env: safeEnv })
   await runAsync('node', ['scripts/verify-ui-handoff.mjs'], { env: safeEnv })
+  await runAsync('node', ['scripts/verify-chat-pagination.mjs'], { env: safeEnv })
+  await runAsync('node', ['scripts/verify-guest-scan.mjs', BASE_URL], { env: safeEnv })
   await runAsync('node', ['scripts/verify-phase8-browser.mjs'], { env: safeEnv })
   await runAsync('node', ['scripts/verify-phase8-business.mjs'], { env: safeEnv })
   await runAsync('node', ['scripts/verify-phase7-mic-lifecycle.mjs'], { env: safeEnv })

@@ -1,29 +1,11 @@
+import { reviewHome } from './home-review.mjs'
 import assert from 'node:assert/strict'
-import { existsSync, readdirSync } from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
 import { chromium } from 'playwright-core'
+import { findChromium } from './chromium.mjs'
 
 const BASE_URL = process.env.SAMATVA_BASE_URL || 'http://127.0.0.1:3527'
 const SEED_PW = process.env.SAMATVA_SEED_PASSWORD || 'SamatvaLocal#2026'
 
-function findChromium() {
-  if (process.env.CHROME_EXECUTABLE && existsSync(process.env.CHROME_EXECUTABLE)) {
-    return process.env.CHROME_EXECUTABLE
-  }
-  const cacheDir = path.join(os.homedir(), 'Library', 'Caches', 'ms-playwright')
-  if (existsSync(cacheDir)) {
-    for (const d of readdirSync(cacheDir).filter((x) => x.startsWith('chromium-')).sort().reverse()) {
-      for (const candidate of [
-        path.join(cacheDir, d, 'chrome-mac-arm64', 'Google Chrome for Testing.app', 'Contents', 'MacOS', 'Google Chrome for Testing'),
-        path.join(cacheDir, d, 'chrome-mac', 'Chromium.app', 'Contents', 'MacOS', 'Chromium'),
-      ]) {
-        if (existsSync(candidate)) return candidate
-      }
-    }
-  }
-  return '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
-}
 
 async function login(page, email, nextPath = '/home') {
   await page.goto(`${BASE_URL}/login?next=${encodeURIComponent(nextPath)}`, { waitUntil: 'networkidle' })
@@ -50,8 +32,7 @@ try {
 
   // 1. Start at Home with a real typed request: "30 notebooks" -> Review -> View in Explore (MUST preserve qty 30!)
   await login(page, 'buyer1@samatva.local', '/home')
-  await page.fill('#p6-home-input', '30 notebooks')
-  await page.getByRole('button', { name: /^Review$/i }).click()
+  await reviewHome(page, '30 notebooks')
   const homeLine = page.locator('[data-draft-line^="goods-sku-"]').first()
   await homeLine.waitFor({ timeout: 8_000 })
   assert.equal((await homeLine.locator('.p6-qty-input').inputValue()).trim(), '30', 'Home composer must preserve qty 30')

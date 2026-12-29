@@ -298,3 +298,12 @@ test('SAMATVA_DISABLE_SARVAM=1 hard-blocks outbound Sarvam requests even when a 
     else process.env.SARVAM_API_KEY = prevKey
   }
 })
+
+test('an active limiter window survives repeated lookups at full capacity', () => {
+  resetRateLimitsForTests()
+  for (let i = 0; i < 4096; i++) checkRateLimit(String(i), 1, 60, 1000)
+  assert.equal(checkRateLimit('0', 1, 60, 2000).allowed, false)
+  assert.equal(checkRateLimit('1', 1, 60, 3000).allowed, false)
+  assert.equal(checkRateLimit('0', 1, 60, 61000).allowed, true)
+  resetRateLimitsForTests()
+})

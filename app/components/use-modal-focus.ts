@@ -4,12 +4,12 @@ import { useLayoutEffect, useRef, type RefObject } from 'react'
 
 // Skip the island while it slides offscreen. Its trigger gets focus back on close.
 // Explicit wrapping also keeps Tab away from browser chrome at either end.
-export function useModalFocus(open: boolean, trigger: RefObject<HTMLButtonElement | null>) {
+export function useModalFocus(open: boolean, trigger: RefObject<HTMLElement | null>, returnTo?: HTMLElement) {
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const modal = ref.current
     if (!open || !modal) return
-    const opener = trigger.current
+    const opener = returnTo ?? trigger.current
     const priorOverflow = document.body.style.overflow
     const page = document.getElementById('sam-page-content')
     const wasInert = page?.inert ?? false
@@ -43,6 +43,6 @@ export function useModalFocus(open: boolean, trigger: RefObject<HTMLButtonElemen
         }
       })
     }
-  }, [open, trigger])
+  }, [open, trigger, returnTo])
   return ref
 }

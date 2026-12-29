@@ -1,6 +1,47 @@
 import assert from 'node:assert/strict'
 import { browser, pageErrors, external, fresh, login, BASE_URL } from './isolated-browser.mjs'
 
+async function checkHomeHandoff(page) {
+  const input = page.locator('#p6-home-input')
+  const dialog = page.locator('.ask-plane[data-handoff]')
+  const endpoint = '**/api/requests/resolve'
+  const sent = []
+  const preview = async route => {
+    const body = route.request().postDataJSON()
+    sent.push(body)
+    await route.continue({ postData: JSON.stringify({ ...body, persist: false }) })
+  }
+  await page.route(endpoint, preview)
+  try {
+    await input.fill('   ')
+    await input.press('Enter')
+    assert.equal(await dialog.count(), 0)
+    await input.fill('30 A5 notebooks')
+    assert.equal(await dialog.count(), 0)
+    await input.press('Enter')
+    await dialog.locator('.sam-current .sam-reply').waitFor()
+    assert.equal(await dialog.locator('.sam-welcome-orb').count(), 0)
+    assert.equal(await page.locator('.sam-home-hero-composer .p6-review-panel').count(), 0)
+    assert.equal(await dialog.locator('.sam-message').innerText(), '30 A5 notebooks')
+    assert.equal(sent.length, 1)
+    assert.equal(sent[0].source, 'typed')
+    assert.match(sent[0].samThread, /^[a-f0-9]{32}$/)
+    assert.equal(await input.inputValue(), '')
+    assert.equal(new URL(page.url()).search, '')
+    await dialog.locator('.sam-dismiss').click()
+    await page.waitForFunction(() => document.activeElement?.id === 'p6-home-input')
+    await input.fill('hello')
+    await page.locator('.sam-home-hero-composer button[type=submit]').click()
+    await dialog.locator('.sam-current .sam-reply').waitFor()
+    assert.equal(sent.length, 2)
+    assert.equal(sent[1].samThread, sent[0].samThread)
+    await dialog.locator('.sam-dismiss').click()
+    await page.waitForFunction(() => document.activeElement?.id === 'p6-home-input')
+  } finally {
+    await page.unroute(endpoint, preview)
+  }
+}
+
 async function checkAskDock(page, trigger) {
   const dialog = page.getByRole('dialog')
   const bar = dialog.locator('.p6-composer-card')
@@ -176,11 +217,125 @@ async function checkFocus(page, trigger, closeName) {
 try {
   const page = await fresh()
   await page.goto(BASE_URL, { waitUntil: 'networkidle' })
-  const info = page.locator('.sam-welcome-perspectives')
-  assert.equal(await info.getByRole('heading').count(), 3)
-  assert.equal(await info.locator('a, button, svg, img').count(), 0)
-  assert.equal(await page.locator('#sample-demo, .sam-sample-section, .sam-welcome-shell button').count(), 0)
-  assert.equal(await page.getByRole('link', { name: 'Experience' }).getAttribute('href'), '/login?next=/home')
+  const hero = page.locator('#top')
+  assert.equal(await hero.getByRole('link').count(), 3)
+  const experience = await hero.getByRole('link', { name: 'Experience it' }).boundingBox()
+  const contact = await hero.getByRole('link', { name: 'Get in touch' }).boundingBox()
+  assert.ok(contact.y > experience.y + experience.height && contact.x === experience.x)
+  const intro = hero.locator('p')
+  assert.equal(await intro.locator('br + strong').innerText(), 'Samatva')
+  assert.ok(await intro.evaluate(el => getComputedStyle(el.querySelector('strong')).color !== getComputedStyle(el).color))
+  if (page.viewportSize().width >= 768) {
+    assert.equal(await intro.evaluate(el => Math.round(el.offsetHeight / parseFloat(getComputedStyle(el).lineHeight))), 2)
+    for (const name of ['Experience it', 'Get in touch']) {
+      const action = hero.getByRole('link', { name })
+      await action.scrollIntoViewIfNeeded()
+      const before = await action.boundingBox()
+      await action.hover()
+      await action.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)))
+      assert.deepEqual(await action.boundingBox(), before, name + ' moved on hover')
+    }
+  }
+  const process = page.locator('#process')
+  const ecosystem = process.getByRole('img', { name: /Samatva connects/ })
+  await ecosystem.scrollIntoViewIfNeeded()
+  await ecosystem.evaluate(image => image.decode())
+  const compact = await page.evaluate(() => matchMedia('(max-width: 879px)').matches)
+  const expected = compact ? 'samatva-connections-compact.svg' : 'samatva-connections.svg'
+  assert.equal(await ecosystem.evaluate(image => new URL(image.currentSrc).pathname), '/design/' + expected)
+  const diagram = await ecosystem.boundingBox()
+  assert.ok(Math.abs(diagram.width / diagram.height - (compact ? 400 / 560 : 1200 / 610)) < 0.01)
+  const offers = page.getByRole('list', { name: 'What we offer' })
+  assert.equal(await offers.count(), 1)
+  assert.equal(await offers.getByRole('listitem').count(), 12)
+  if (await page.evaluate(() => !matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+    const pause = page.getByRole('checkbox', { name: 'Pause feature scrolling' })
+    await pause.check()
+    assert.equal(await offers.evaluate(el => getComputedStyle(el).animationPlayState), 'paused')
+    await pause.uncheck()
+    assert.equal(await offers.evaluate(el => getComputedStyle(el).animationPlayState), 'running')
+  }
+  assert.equal(await page.locator('#sample-demo, .sam-sample-section, .sam-island').count(), 0)
+  assert.equal(await page.getByRole('link', { name: 'Experience it' }).getAttribute('href'), '/login?next=/home')
+  const plans = page.locator('#plans article')
+  assert.deepEqual(await plans.locator('h3').allTextContents(), ['Personal & Starter', 'Business', 'Enterprise', 'Customization you need'])
+  for (const plan of await plans.all()) assert.equal(await plan.locator('li').count(), 3)
+  assert.equal(await plans.locator('a, button').count(), 0)
+  assert.equal(await page.locator('#plans [data-featured]').count(), 0)
+  assert.doesNotMatch(await page.locator('#plans').innerText(), /simulated|automatic renewals/i)
+  const help = page.locator('#plans a')
+  assert.equal(await help.count(), 1)
+  assert.equal(await help.innerText(), 'Get help choosing a plan')
+  assert.equal(await help.getAttribute('href'), '/contact')
+  const platform = page.locator('#platform')
+  const panels = platform.locator('details')
+  const sectionHeight = (await platform.boundingBox()).height
+  assert.equal(await platform.locator('details[open]').count(), 0)
+  for (const index of [0, 1, 2, 2]) {
+    const panel = panels.nth(index)
+    const summary = panel.locator('summary')
+    await summary.click()
+    await platform.evaluate(el => Promise.all(el.getAnimations({ subtree: true }).map(a => a.finished)))
+    assert.equal((await platform.boundingBox()).height, sectionHeight)
+    if (await panel.evaluate(el => el.open)) {
+      assert.equal(await platform.locator('details[open]').count(), 1)
+      const heading = await summary.boundingBox()
+      const answer = await panel.locator('p').boundingBox()
+      const section = await platform.boundingBox()
+      assert.ok(answer.y >= heading.y + heading.height - 1)
+      assert.ok(answer.y + answer.height <= section.y + section.height)
+    }
+  }
+  assert.equal(await platform.locator('details[open]').count(), 0)
+  const footer = page.locator('#footer')
+  await footer.scrollIntoViewIfNeeded()
+  assert.equal(await footer.getByRole('navigation').count(), 6)
+  const legal = footer.getByRole('navigation', { name: 'Legal' })
+  assert.deepEqual(await legal.getByRole('link').evaluateAll(links => links.map(link => link.getAttribute('href'))),
+    ['/info/terms', '/info/privacy', '/info/cookies'])
+  const topicLinks = await footer.locator('nav a[href^="/info/"]').evaluateAll(links =>
+    links.map(link => link.getAttribute('href')))
+  assert.equal(topicLinks.length, 21)
+  assert.equal(new Set(topicLinks).size, topicLinks.length)
+  assert.equal(await footer.locator('a[href*="github.com"], a[href^="mailto:"]').count(), 0)
+  for (const name of [/Google Play/, /App Store/]) {
+    const store = footer.getByRole('button', { name })
+    assert.ok(await store.isDisabled())
+    assert.ok(await store.evaluate(el => {
+      const style = getComputedStyle(el)
+      return style.borderWidth === '0px' && style.backgroundColor === 'rgba(0, 0, 0, 0)' && style.boxShadow === 'none'
+    }))
+  }
+  const photos = footer.locator('img[src^="/design/footer/"]')
+  assert.equal(await photos.count(), 3)
+  await photos.evaluateAll(images => Promise.all(images.map(image => image.decode())))
+  const sceneUrls = await photos.evaluateAll(images => images.map(image => image.currentSrc))
+  assert.equal(new Set(sceneUrls).size, 3)
+  const bottomGap = await photos.first().evaluate(image =>
+    document.documentElement.scrollHeight - (image.getBoundingClientRect().bottom + window.scrollY))
+  assert.ok(Math.abs(bottomGap) <= 1, 'Footer lettering should meet the bottom edge')
+  const pausePhotos = footer.getByRole('checkbox', { name: 'Pause footer slideshow' })
+  const animations = () => photos.evaluateAll(images =>
+    images.flatMap(image => image.getAnimations().map(animation => animation.playState)))
+  if (await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+    assert.deepEqual(await animations(), [])
+  } else {
+    await pausePhotos.check()
+    assert.deepEqual(await animations(), ['paused', 'paused'])
+    await pausePhotos.uncheck()
+    assert.deepEqual(await animations(), ['running', 'running'])
+  }
+  await footer.getByRole('link', { name: 'Products', exact: true }).click()
+  await page.waitForURL('**/info/products')
+  await page.getByRole('heading', { name: 'Products', exact: true }).waitFor()
+  assert.equal(await page.getByRole('link', { name: 'Get in touch with us' }).getAttribute('href'), '/contact')
+  await page.getByRole('link', { name: 'Back to footer' }).click()
+  await page.waitForURL('**/#footer')
+  await page.getByRole('link', { name: 'Get in touch' }).first().click()
+  await page.waitForURL('**/contact')
+  assert.equal(await page.locator('a[href^="mailto:"]').count(), 1)
+  await page.getByRole('link', { name: 'Back home' }).click()
+  await page.getByRole('link', { name: 'Experience it' }).waitFor()
   await login(page, 'buyer1@samatva.local')
   const island = page.locator('.sam-island')
   await island.waitFor()
@@ -269,6 +424,7 @@ try {
       assert.equal(await page.locator('.sam-home-hero-composer .p6-example-chips').count(), 0)
       assert.ok(await bar.getByRole('button', { name: value ? 'Review' : 'Speak' }).isVisible())
     }
+    if (width === 1440 || width === 402) await checkHomeHandoff(page)
     await input.blur()
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   }

@@ -1,9 +1,9 @@
 import { profileControl } from './profile-controls.mjs'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readdirSync } from 'node:fs'
-import os from 'node:os'
+import { mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { chromium } from 'playwright-core'
+import { findChromium } from './chromium.mjs'
 
 // Phase 7-0019 — Real Chromium MediaRecorder Lifecycle & Bidirectional Stock-Race Regression Suite
 // Inspects ACTUAL track.readyState and MediaRecorder.state (not only DOM labels).
@@ -14,23 +14,6 @@ const SEED_PW = process.env.SAMATVA_SEED_PASSWORD || 'SamatvaLocal#2026'
 const SHOT_DIR = path.resolve('docs/screenshots/phase-7')
 mkdirSync(SHOT_DIR, { recursive: true })
 
-function findChromium() {
-  if (process.env.CHROME_EXECUTABLE && existsSync(process.env.CHROME_EXECUTABLE)) {
-    return process.env.CHROME_EXECUTABLE
-  }
-  const cacheDir = path.join(os.homedir(), 'Library', 'Caches', 'ms-playwright')
-  if (existsSync(cacheDir)) {
-    for (const d of readdirSync(cacheDir).filter((x) => x.startsWith('chromium-')).sort().reverse()) {
-      for (const c of [
-        path.join(cacheDir, d, 'chrome-mac-arm64', 'Google Chrome for Testing.app', 'Contents', 'MacOS', 'Google Chrome for Testing'),
-        path.join(cacheDir, d, 'chrome-mac', 'Chromium.app', 'Contents', 'MacOS', 'Chromium'),
-      ]) {
-        if (existsSync(c)) return c
-      }
-    }
-  }
-  return undefined
-}
 
 async function login(page, email, nextPath = '/home') {
   await page.goto(`${BASE_URL}/login?next=${encodeURIComponent(nextPath)}`, { waitUntil: 'networkidle' })
@@ -206,7 +189,7 @@ try {
     assistUploads = 0
     await resetMediaInstr(page)
     await page.evaluate(() => { window.__delayMic = true })
-    const mic = page.locator('.sam-home-hero-composer .p6-composer-card button[type="button"]')
+    const mic = page.locator('.sam-home-hero-composer .p6-composer-card .p6-tool-btn[type="button"]')
     await mic.click()
     await page.waitForTimeout(140)
     const labelDuringWait = await mic.getAttribute('aria-label') || ''
@@ -247,7 +230,7 @@ try {
     await page.goto(`${BASE_URL}/home`, { waitUntil: 'networkidle' })
     await resetMediaInstr(page)
     await page.evaluate(() => { window.__delayMic = true })
-    const mic = page.locator('.sam-home-hero-composer .p6-composer-card button[type="button"]')
+    const mic = page.locator('.sam-home-hero-composer .p6-composer-card .p6-tool-btn[type="button"]')
     await mic.click()
     await page.waitForTimeout(150)
     // Click Cancel (or mic button while pending)
@@ -285,7 +268,7 @@ try {
     assistUploads = 0
     await page.goto(`${BASE_URL}/home`, { waitUntil: 'networkidle' })
     await resetMediaInstr(page)
-    const mic = page.locator('.sam-home-hero-composer .p6-composer-card button[type="button"]')
+    const mic = page.locator('.sam-home-hero-composer .p6-composer-card .p6-tool-btn[type="button"]')
     await mic.click()
     await page.getByRole('button', { name: /^Stop$/i }).first().waitFor()
     await page.waitForTimeout(300)
@@ -325,7 +308,7 @@ try {
     await page.goto(`${BASE_URL}/home`, { waitUntil: 'networkidle' })
     await resetMediaInstr(page)
     await page.evaluate(() => { window.__delayDecode = true })
-    const mic = page.locator('.sam-home-hero-composer .p6-composer-card button[type="button"]')
+    const mic = page.locator('.sam-home-hero-composer .p6-composer-card .p6-tool-btn[type="button"]')
     await mic.click()
     await page.getByRole('button', { name: /^Stop$/i }).first().waitFor()
     await page.waitForTimeout(800)
@@ -394,7 +377,7 @@ try {
         }
         return route.continue()
       })
-      const mic = page.locator('.sam-home-hero-composer .p6-composer-card button[type="button"]')
+      const mic = page.locator('.sam-home-hero-composer .p6-composer-card .p6-tool-btn[type="button"]')
       await mic.click()
       await page.getByRole('button', { name: /^Stop$/i }).first().waitFor()
       await page.waitForTimeout(850)
@@ -459,7 +442,7 @@ try {
     await page.goto(`${BASE_URL}/home`, { waitUntil: 'networkidle' })
     await resetMediaInstr(page)
     await page.evaluate(() => { window.__denyMic = true })
-    const mic = page.locator('.sam-home-hero-composer .p6-composer-card button[type="button"]')
+    const mic = page.locator('.sam-home-hero-composer .p6-composer-card .p6-tool-btn[type="button"]')
     await mic.click()
     await page.getByText(/permission was denied/i).waitFor({ timeout: 5_000 })
     assert.equal((await mediaSnap(page)).liveTracks, 0)
@@ -486,7 +469,7 @@ try {
     assistUploads = 0
     await page.goto(`${BASE_URL}/home`, { waitUntil: 'networkidle' })
     await resetMediaInstr(page)
-    const mic = page.locator('.sam-home-hero-composer .p6-composer-card button[type="button"]')
+    const mic = page.locator('.sam-home-hero-composer .p6-composer-card .p6-tool-btn[type="button"]')
     await mic.click()
     await page.getByRole('button', { name: /^Stop$/i }).first().waitFor()
     await page.getByRole('button', { name: /Use recording/i }).waitFor({ timeout: 14_500 })
@@ -509,7 +492,7 @@ try {
   await runCase('9. 5 consecutive Home WAV preview cycles succeed with diagnostics', async () => {
     assistUploads = 0
     await page.goto(`${BASE_URL}/home`, { waitUntil: 'networkidle' })
-    const mic = page.locator('.sam-home-hero-composer .p6-composer-card button[type="button"]')
+    const mic = page.locator('.sam-home-hero-composer .p6-composer-card .p6-tool-btn[type="button"]')
     for (let i = 0; i < 5; i++) {
       await resetMediaInstr(page)
       const t0 = Date.now()
@@ -540,6 +523,7 @@ try {
     await page.goto(`${BASE_URL}/home`, { waitUntil: 'networkidle' })
     await page.fill('#p6-home-input', '30 A5 notebooks')
     await page.getByRole('button', { name: /^Review$/i }).click()
+    await page.locator('.sam-current .sam-review-controls > summary').click()
     const line = page.locator('[data-draft-line^="goods-"]').first()
     await line.waitFor()
     const input = line.locator('input[type="number"]').first()
@@ -571,6 +555,7 @@ try {
     await page.goto(`${BASE_URL}/home`, { waitUntil: 'networkidle' })
     await page.fill('#p6-home-input', '12 A5 notebooks')
     await page.getByRole('button', { name: /^Review$/i }).click()
+    await page.locator('.sam-current .sam-review-controls > summary').click()
     const line2 = page.locator('[data-draft-line^="goods-"]').first()
     await line2.waitFor()
     const input2 = line2.locator('input[type="number"]').first()

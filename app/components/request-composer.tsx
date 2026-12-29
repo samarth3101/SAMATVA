@@ -1,5 +1,6 @@
 'use client'
 
+import { useAskSam, type HomeRequest } from './island-host'
 import { SamDrop } from './sam-drop'
 import { SampleCheckout } from './sample-market'
 import { Conversation } from './voice-tools'
@@ -194,6 +195,7 @@ export function RequestComposer({
   initialServerRevision = null,
   initialShopOptionsBySku = {},
   compact = false,
+  homeRequest,
   onClose,
 }: {
   userId?: string
@@ -206,11 +208,14 @@ export function RequestComposer({
   initialServerRevision?: number | null
   initialShopOptionsBySku?: Record<number, ShopOpt[]>
   compact?: boolean
+  homeRequest?: HomeRequest
   onClose?: () => void
 }) {
   const router = useRouter()
   const initialScopeKey = `${activeWorkspaceId ?? 'personal'}::${actingMode}`
   const initialDraftId = initialDraft && /^[0-9a-f-]{36}$/i.test(initialDraft.id) ? initialDraft.id : initialDraft?.id ?? 'local'
+  const askSam = useAskSam()
+  const inputSource = useRef<HomeRequest['source']>('typed')
   const [text, setText] = useState(initialText || initialDraft?.originalText || '')
   const [correction, setCorrection] = useState('')
   const [draft, setDraft] = useState<RequestDraft | null>(initialDraft)
@@ -240,7 +245,7 @@ export function RequestComposer({
   const [taskSummary, setTaskSummary] = useState<TaskSummary[]>([])
   const [quoteMatches, setQuoteMatches] = useState<QuoteReqMatch[]>([])
   const [includeAllWorkspaces, setIncludeAllWorkspaces] = useState(false)
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState(Boolean(homeRequest))
   const [photoOpen, setPhotoOpen] = useState(false)
   const [error, setError] = useState('')
   const [optionalAssistNote, setOptionalAssistNote] = useState('')
@@ -323,7 +328,9 @@ export function RequestComposer({
     deniedMessage: t(language, 'mic_denied_note'),
     unsupportedMessage: t(language, 'mic_unsupported_note'),
     onTranscript: (spokenText) => {
+      inputSource.current = 'transcript'
       setText(spokenText)
+      focusComposer()
     },
     onBeforeStart: () => {
       cancelSpeechNow()
@@ -743,7 +750,7 @@ export function RequestComposer({
   const history = useSamHistory(compact ? userId : undefined, activeWorkspaceId, actingMode)
   const labels = chatLabels[language]
   const [resumed, setResumed] = useState(false)
-  const [sending, setSending] = useState('')
+  const [sending, setSending] = useState(homeRequest?.text ?? '')
   const docked = compact && Boolean(resumed || busy || draft || error || conflictMsg)
   const message = sending || draft?.originalText
   const older = history.turns.filter(turn => turn.id !== draft?.id || Boolean(sending))
@@ -785,6 +792,17 @@ export function RequestComposer({
     }
   }, [busy, docked, draft?.id])
 
+  // The history hook has assigned this workspace's thread by now. Cancel a
+  // discarded mount (including Strict Mode replay) before starting its request.
+  useEffect(() => {
+    if (!homeRequest) return
+    let cancelled = false
+    queueMicrotask(() => {
+      if (!cancelled) void runResolve(homeRequest.text, homeRequest.source, null)
+    })
+    return () => { cancelled = true }
+  }, [homeRequest])
+
   async function runResolve(
     inputText: string,
     source: 'typed' | 'transcript' | 'reviewed_document',
@@ -807,6 +825,7 @@ export function RequestComposer({
     const submittedVersion = inputVersionRef.current
     let delivered = false
     if (newMessage) {
+      inputSource.current = 'typed'
       setSending(trimmed)
       setText('')
     }
@@ -826,15 +845,16 @@ export function RequestComposer({
       } else {
         await saveChainRef.current
       }
-      if (seqRef.current !== seq) return
+      const estimate = newMessage ? (draft ? draft.samChat?.estimate : await history.latestEstimate()) : undefined
+      if (seqRef.current !== seq || ctrl.signal.aborted) return
       const res = await fetch('/api/requests/resolve', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        signal: ctrl.signal,
+        signal: AbortSignal.any([ctrl.signal, AbortSignal.timeout(25000)]),
         body: JSON.stringify({
           text: trimmed,
           samThread: history.thread.current,
-          estimate: newMessage ? (draft ? draft.samChat?.estimate : history.latestEstimate) : undefined,
+          estimate,
           source,
           language,
           activeWorkspaceId,
@@ -935,6 +955,7 @@ export function RequestComposer({
       if (seqRef.current === seq) {
         // Restore a failed send only if the user hasn't started another message.
         if (newMessage && !delivered && inputVersionRef.current === submittedVersion) {
+          inputSource.current = source
           setText(value => value || inputText)
         }
         setSending('')
@@ -1043,10 +1064,7 @@ export function RequestComposer({
   function handleUseSampleTranscript() {
     const sample = t(language, 'example_project')
     recorder.resetMic()
-    setText(sample)
-    recorder.setMicState('idle')
-    recorder.setMicMessage('Sample transcript loaded (simulated, zero live calls). Edit if needed, then tap Review.')
-    void runResolve(sample, 'transcript', null)
+    submitMessage(sample, 'transcript')
   }
 
   function handlePhotoTap() {
@@ -1429,7 +1447,26 @@ export function RequestComposer({
     </button>
   )
 
+  function focusComposer() {
+    requestAnimationFrame(() => composerRef.current?.querySelector<HTMLElement>('.p6-composer-input')?.focus({ preventScroll: true }))
+  }
+
+  function submitMessage(value: string, source: HomeRequest['source']) {
+    const trimmed = value.trim()
+    if (busy || recorder.isBusy || !trimmed || recording) return
+    if (compact) {
+      void runResolve(trimmed, source, null)
+      return
+    }
+    const opener = composerRef.current?.querySelector('input')
+    if (!opener || !askSam?.current?.({ text: trimmed, source, opener })) return
+    recorder.resetMic()
+    inputSource.current = 'typed'
+    setText('')
+  }
+
   function editRequest(value: string) {
+    if (!value.trim()) inputSource.current = 'typed'
     recorder.onInputEdited()
     setText(value)
   }
@@ -1440,27 +1477,29 @@ export function RequestComposer({
       className="p6-composer-card"
       onSubmit={(e) => {
         e.preventDefault()
-        if (busy || recorder.isBusy || !text.trim() || recording) return
-        void runResolve(text, 'typed', null)
+        submitMessage(text, inputSource.current)
       }}
     >
       {!compact ? (
         <>
-          {isPersonal ? <SamatvaBrandMark size={26} /> : (
-            <Link className="sam-request-upload" href="/scan" aria-label={t(language, 'scan_title')} title={t(language, 'scan_title')}>
-              <Paperclip size={21} aria-hidden />
-            </Link>
-          )}
+          <SamatvaBrandMark size={26} />
           <input
             id="p6-home-input"
             type="text"
-            enterKeyHint="go"
+            enterKeyHint="send"
+            onKeyDown={event => {
+              if (event.key === 'Enter' && (event.repeat || event.nativeEvent.isComposing)) event.preventDefault()
+            }}
             className="p6-composer-input"
             aria-label={t(language, 'home_prompt')}
             placeholder={t(language, 'home_request')}
             value={text}
             onChange={(e) => editRequest(e.target.value)}
           />
+          <button type="button" className="sam-request-upload" onClick={() => setPhotoOpen(true)}
+            disabled={busy || recording || recorder.isBusy} aria-label={t(language, 'btn_photo')} title={t(language, 'btn_photo')}>
+            <Paperclip size={21} aria-hidden />
+          </button>
           {text.trim() && !recording ? (
             <button type="submit" className="p6-tool-btn" aria-label={t(language, 'btn_review')} disabled={busy || recorder.isBusy}>
               {busy ? '…' : <ArrowRight size={20} aria-hidden />}
@@ -2170,12 +2209,13 @@ export function RequestComposer({
     <div className="request-entry" data-resting={!compact} data-recording={recording}
       data-docked={docked || undefined} style={{ display: 'grid', gap: 'var(--sam-space-3)' }}>
       {composer}
-      {photoOpen && isPersonal && <PhotoReview key={currentScopeKey} kind="list" language={language}
+      {photoOpen && <PhotoReview workspace={activeWorkspaceId} key={currentScopeKey} kind="list" language={language}
         remaining={text.trimEnd() ? 648 - text.trimEnd().length : 650}
         onClose={() => setPhotoOpen(false)} onApply={item => {
           const entry = [item.text, item.unit].filter(Boolean).join(' ')
+          inputSource.current = 'reviewed_document'
           editRequest([text.trimEnd(), entry].filter(Boolean).join(', '))
-          requestAnimationFrame(() => composerRef.current?.querySelector('textarea')?.focus())
+          focusComposer()
         }} />}
       {compact ? (
         <div ref={responseRef} tabIndex={-1} className="sam-response">

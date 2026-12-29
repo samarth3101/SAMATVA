@@ -1,9 +1,8 @@
+import { reviewHome } from './home-review.mjs'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, readdirSync } from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
 import { chromium } from 'playwright-core'
+import { findChromium } from './chromium.mjs'
 
 // Local synthetic fixtures only. Run inside the disposable Phase 6 runner.
 assert.equal(process.env.SAMATVA_DISABLE_SARVAM, '1')
@@ -29,23 +28,6 @@ function psql(sql) {
   }).trim()
 }
 
-function findChromium() {
-  if (process.env.CHROME_EXECUTABLE && existsSync(process.env.CHROME_EXECUTABLE)) {
-    return process.env.CHROME_EXECUTABLE
-  }
-  const cacheDir = path.join(os.homedir(), 'Library', 'Caches', 'ms-playwright')
-  if (existsSync(cacheDir)) {
-    for (const d of readdirSync(cacheDir).filter((x) => x.startsWith('chromium-')).sort().reverse()) {
-      for (const c of [
-        path.join(cacheDir, d, 'chrome-mac-arm64', 'Google Chrome for Testing.app', 'Contents', 'MacOS', 'Google Chrome for Testing'),
-        path.join(cacheDir, d, 'chrome-mac', 'Chromium.app', 'Contents', 'MacOS', 'Chromium'),
-      ]) {
-        if (existsSync(c)) return c
-      }
-    }
-  }
-  return undefined
-}
 
 async function login(page, email, nextPath = '/home') {
   await page.goto(`${BASE_URL}/login?next=${encodeURIComponent(nextPath)}`, { waitUntil: 'networkidle' })
@@ -80,11 +62,7 @@ const session=async()=>{
   await login(page,'buyer2@samatva.local')
   return page
 }
-const review=async(page,text)=>{
-  await page.fill('#p6-home-input',text)
-  await page.locator('.p6-composer-card [type=submit]').first().click()
-  await page.waitForURL(/draft=/)
-}
+const review = (page, text) => reviewHome(page, text, { recover: true })
 const saved=page=>page.waitForResponse(r=>r.url().endsWith('/api/requests/draft')&&r.request().method()==='POST')
 try{
   await run('No blind overwrite after failed conflict read',async()=>{
@@ -138,7 +116,7 @@ try{
     assert.equal(await second.locator('.p6-qty-input').first().inputValue(),'24')
     if(await send(second).count() && await send(second).isEnabled()){
       const [response]=await Promise.all([second.waitForResponse(r=>r.url().endsWith('/api/services/enquiries')),send(second).click()])
-      console.log('Reused original operation ID',key===response.request().postDataJSON().idempotencyKey)
+      assert.equal(response.request().postDataJSON().idempotencyKey, key)
     }
     assert.equal(count(),before+1,'One service request created '+(count()-before)+' rows')
   })

@@ -1,5 +1,6 @@
 // Disposable local-only stack. Never link a remote project or read .env.local.
-import { execFileSync } from 'node:child_process'
+import { promisify } from 'node:util'
+import { execFile, execFileSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 export const api = 'http://127.0.0.1:58321'
@@ -11,6 +12,31 @@ export function sql(query) {
     { input: query, encoding: 'utf8' },
   ).trim()
 }
+// Keep Docker startup and the worker query off the request timing loop.
+const run = promisify(execFile)
+export async function sampleSql(query) {
+  const { stdout } = await run('docker', [
+    'exec', container, 'psql', '-X', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', '-Atc', query,
+  ], { timeout: 30000 })
+  return stdout.trim()
+}
+
+// Never overlap worker ticks. Drain any outstanding sample and propagate
+// monitoring failures before checking results or removing the stack.
+export function monitorEvery(ms, sample) {
+  let pending
+  let failure
+  const timer = setInterval(() => {
+    if (pending || failure) return
+    pending = sample().catch(error => { failure = error }).finally(() => { pending = undefined })
+  }, ms)
+  return async () => {
+    clearInterval(timer)
+    await pending
+    if (failure) throw failure
+  }
+}
+
 export function lab(dir, command) {
   const run = (...args) =>
     execFileSync('./node_modules/.bin/supabase', [...args, '--workdir', dir], {
