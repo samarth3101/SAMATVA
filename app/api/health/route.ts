@@ -1,5 +1,6 @@
 import { getSupabasePublicConfig, isSarvamDisabled } from '../../../lib/config'
 import { jsonNoStore } from '../../../lib/http'
+import { textAvailable } from '../../../lib/text-campaign'
 import { activeScope } from '../../../lib/provider-scope'
 
 export const runtime = 'nodejs'
@@ -31,7 +32,8 @@ export async function GET() {
       supabaseReachable,
       authStatus,
       sarvamDisabled: isSarvamDisabled(),
-      sarvamLiveEnabled: Boolean(activeScope()),
+      sarvamLiveEnabled: textAvailable() || Boolean(activeScope()),
+      sarvamTextEnabled: textAvailable(),
       timestamp: new Date().toISOString(),
     },
     cfg ? (supabaseReachable ? 200 : 503) : 200,

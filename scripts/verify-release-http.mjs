@@ -21,7 +21,7 @@ async function check(path, status, privateData = false) {
 
 const health = await (await check('/api/health', 200, true)).json()
 assert.ok(health.ok && health.connectedConfigured && health.supabaseReachable && health.authStatus === 'healthy')
-assert.ok(health.sarvamDisabled && !health.sarvamLiveEnabled, 'This release expects simulated providers')
+assert.ok((process.env.EXPECT_SARVAM_TEXT === '1' ? (!health.sarvamDisabled && health.sarvamTextEnabled && health.sarvamLiveEnabled) : (health.sarvamDisabled && !health.sarvamLiveEnabled)), 'Unexpected provider configuration')
 for (const path of ['/login', '/scan']) await (await check(path, 200, true)).text()
 for (const path of ['/home', '/activity', '/bookings']) {
   const res = await check(path, 307, true)

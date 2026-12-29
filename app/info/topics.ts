@@ -219,7 +219,7 @@ export const topics: Topic[] = [
     intro:
       'Samatva uses your sign-in details to identify your account. It stores activity such as orders and bookings so you can return to them.',
     detail:
-      'People you transact with may see the information you share in requests and quotes. Contact us if you have questions about your information or want to request deletion.',
+      'If you choose to draft an enquiry with Sarvam AI, we share that message with Sarvam. Leave out personal and confidential information. People you transact with may see the information you share in requests and quotes. Contact us if you have questions about your information or want to request deletion.',
   },
   {
     group: 'Legal',

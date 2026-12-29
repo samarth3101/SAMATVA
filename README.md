@@ -27,7 +27,7 @@ Built for the **Sarvam Year-End Hackathon · Open Initiative**. Samatva supports
 3. Say **make it 10** in the same chat. The estimate changes to ₹430. Try adding binding to see how a service that needs a quote differs from priced goods.
 4. Open **Activity** to follow a sample order, or [try the document scanner](https://samatva-market.vercel.app/scan) with the sample invoice. Review the text before using it.
 
-**What’s live?** The hosted app runs real account isolation, a shared sample catalogue and simulated checkout. Ask Sam uses catalogue rules for estimates. Document scanning runs on your device. Live Sarvam calls, cloud transcription, real payments and dispatch are off in the public demo. [See the results of the private Sarvam tests](docs/sarvam-verification.md).
+**What’s live?** The hosted app runs real account isolation, a shared sample catalogue and simulated checkout. Ask Sam uses catalogue rules for estimates. Document scanning runs on your device. Select **Draft enquiry with Sarvam AI** below a short Ask Sam response for a live Sarvam 105B draft. Only the selected message is shared. Cloud transcription, real payments and dispatch remain off. [See the results of the private Sarvam tests](docs/sarvam-verification.md).
 
 ## Ask Sam
 
@@ -95,7 +95,7 @@ A customer can say *“कांदे घरी आहेत”* (“I have oni
 | [Mayura translation](lib/language-trial.ts) | Translates short messages while preserving the original text and checking commercial terms. |
 | [Transliteration](lib/language-trial.ts) | Converts short search terms between Latin and Devanagari scripts. |
 
-The public demo and local walkthroughs use synthetic data and simulated AI. A [private hosted test](docs/sarvam-verification.md) exercised all six capabilities with seven one-time submissions. Noisy shops, handwriting and phone cameras still need field testing.
+The hosted evaluator offers [live enquiry drafting](app/api/sam-text/route.ts) for messages of up to 320 characters. Each user can request three drafts. A network can request ten per hour. Across the demo, ten attempts per minute and 100 total are available until the end of January 5, 2027 IST. Each attempt reserves its slot before dispatch, with no retries and up to 180 output tokens. The draft is for review only. Catalogue estimates and checkout work independently. Local walkthroughs keep cloud calls disabled. A [private hosted test](docs/sarvam-verification.md) exercised all six capabilities with seven one-time submissions. Noisy shops, handwriting and phone cameras still need field testing.
 
 ### Visual shopping and wording checks
 

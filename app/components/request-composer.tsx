@@ -1,6 +1,7 @@
 'use client'
 
 import { useAskSam, type HomeRequest } from './island-host'
+import { SarvamEnquiry } from './sarvam-enquiry'
 import { SamDrop } from './sam-drop'
 import { SampleCheckout } from './sample-market'
 import { Conversation } from './voice-tools'
@@ -750,6 +751,7 @@ export function RequestComposer({
   const history = useSamHistory(compact ? userId : undefined, activeWorkspaceId, actingMode)
   const labels = chatLabels[language]
   const [resumed, setResumed] = useState(false)
+  const [aiDraft, setAiDraft] = useState<string | null>(null)
   const [sending, setSending] = useState(homeRequest?.text ?? '')
   const docked = compact && Boolean(resumed || busy || draft || error || conflictMsg)
   const message = sending || draft?.originalText
@@ -917,6 +919,7 @@ export function RequestComposer({
         setResumed(true)
         setOptionalAssistNote('')
       }
+      setAiDraft(data.sarvamTextEnabled && newMessage ? nextDraft.id : null)
       setDraft(nextDraft)
       delivered = true
       setReadbackText(data.readbackText ?? '')
@@ -2239,7 +2242,12 @@ export function RequestComposer({
                 <span>{language === 'hi-IN' ? 'सैम सोच रही है…' : language === 'mr-IN' ? 'सॅम विचार करत आहे…' : 'Sam is thinking…'}</span>
               </div>
             )}
-            <div className="sam-feedback" hidden={busy}>{feedback}</div>
+            <div className="sam-feedback" hidden={busy}>
+              {feedback}
+              {!busy && !error && draft && draft.id === aiDraft && draft.originalText && draft.originalText.length <= 320 && (
+                <SarvamEnquiry key={draft.id + draft.originalText} text={draft.originalText} />
+              )}
+            </div>
           </div>
         </div>
       ) : feedback}

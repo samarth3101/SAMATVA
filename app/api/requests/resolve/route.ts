@@ -8,6 +8,7 @@ import {
 } from '../../../../lib/dal'
 import { evaluatorGuestsEnabled } from '../../../../lib/evaluator-preview'
 import { isSarvamDisabled } from '../../../../lib/config'
+import { textAvailable } from '../../../../lib/text-campaign'
 import { trialFor } from '../../../../lib/provider-scope'
 import { sha256Hex } from '../../../../lib/provider-executor'
 import { formatMicroInr, getSlotPlan } from '../../../../lib/provider-manifest'
@@ -433,6 +434,7 @@ export async function POST(req: Request) {
       matchingQuoteRequests,
       persistedId,
       persistedRevision,
+      sarvamTextEnabled: textAvailable(),
       providerMode,
       providerProvenance,
       unresolvedForOptionalAssist,

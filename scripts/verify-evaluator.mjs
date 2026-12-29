@@ -40,7 +40,7 @@ try {
     const health = await page.request.get('/api/health')
     assert.equal(health.status(), 200)
     const status = await health.json()
-    assert.ok(status.ok && status.connectedConfigured && status.sarvamDisabled && !status.sarvamLiveEnabled)
+    assert.ok(status.ok && status.connectedConfigured && (process.env.EXPECT_SARVAM_TEXT === '1' ? (!status.sarvamDisabled && status.sarvamTextEnabled && status.sarvamLiveEnabled) : (status.sarvamDisabled && !status.sarvamLiveEnabled)))
     await page.goto('/')
     assert.equal(await page.locator('a[href*="/world"]').count(), 0)
     assert.equal((await page.request.get('/world')).status(), 404)
