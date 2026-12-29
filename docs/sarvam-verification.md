@@ -1,6 +1,6 @@
 # Hosted Sarvam verification · 27 December 2026
 
-The [evaluator demo](https://samatva-market.vercel.app/) uses simulated assistance. One temporary authenticated account tested the deployed API routes with synthetic inputs. Merchant extraction was limited to a dedicated shop. No orders or inventory changes were confirmed.
+At the time of this test the evaluator used simulated assistance. The [current evaluator](https://samatva-market.vercel.app/) also offers opt-in live Sarvam 105B enquiry drafts. One temporary authenticated account tested the deployed API routes with synthetic inputs. Merchant extraction was limited to a dedicated shop. No orders or inventory changes were confirmed.
 
 | Capability | What the live check showed |
 | --- | --- |

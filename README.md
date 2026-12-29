@@ -95,7 +95,7 @@ A customer can say *“कांदे घरी आहेत”* (“I have oni
 | [Mayura translation](lib/language-trial.ts) | Translates short messages while preserving the original text and checking commercial terms. |
 | [Transliteration](lib/language-trial.ts) | Converts short search terms between Latin and Devanagari scripts. |
 
-The hosted evaluator offers [live enquiry drafting](app/api/sam-text/route.ts) for messages of up to 320 characters. Each user can request three drafts. A network can request ten per hour. Across the demo, ten attempts per minute and 100 total are available until the end of January 5, 2027 IST. Each attempt reserves its slot before dispatch, with no retries and up to 180 output tokens. The draft is for review only. Catalogue estimates and checkout work independently. Local walkthroughs keep cloud calls disabled. A [private hosted test](docs/sarvam-verification.md) exercised all six capabilities with seven one-time submissions. Noisy shops, handwriting and phone cameras still need field testing.
+The hosted evaluator offers [live enquiry drafting](app/api/sam-text/route.ts) for messages of up to 320 characters. Each user can request three drafts. A network can request ten per hour. Across the demo, ten attempts per minute and 100 total are available until the end of January 5, 2027 IST. Each attempt reserves its slot before dispatch, with no retries and up to 320 output tokens. The draft is for review only. Catalogue estimates and checkout work independently. Local walkthroughs keep cloud calls disabled. A [private hosted test](docs/sarvam-verification.md) exercised all six capabilities with seven one-time submissions. Noisy shops, handwriting and phone cameras still need field testing.
 
 ### Visual shopping and wording checks
 

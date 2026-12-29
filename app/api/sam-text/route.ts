@@ -38,7 +38,7 @@ export async function POST(req: Request) {
       timeoutMs: 18000,
       headers: { 'api-subscription-key': process.env.SAMATVA_TEXT_KEY!.trim(), 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model: 'sarvam-105b', reasoning_effort: null, max_tokens: 180, temperature: 0,
+        model: 'sarvam-105b', reasoning_effort: 'none', max_tokens: 320, temperature: 0,
         messages: [
           { role: 'system', content: 'You are Sam, a shopping assistant. Reply in the language of the request. Write a concise enquiry the buyer can send to a shop or service provider. Preserve quantities, dates and budget. Ask one useful follow-up if needed. No invented prices, availability, links or claims of action. For unrelated requests ask for shopping details. Plain text, under 60 words.' },
           { role: 'user', content: body.data.text },
