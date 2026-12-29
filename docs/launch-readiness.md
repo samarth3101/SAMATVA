@@ -1,6 +1,6 @@
 # SAMATVA · Evaluator launch report
 
-**Decision — Ready for an evaluator launch.** This report covers the local release checks. Verify the hosted build separately after each deployment, including the retirement of the World routes.
+**Evaluator release.** See the [current engineering audit](evaluator-engineering-audit.md) for the checkout walkthrough, release checks and limitations. The original test baseline below predates the sample checkout.
 
 Phases 13–15 below are the release scope used here. The repository did not specify separate acceptance criteria for those phases.
 
@@ -22,9 +22,9 @@ An evaluator can experience connected local commerce using fictional participant
 2. At the opening prices, 15 packs of two cost ₹1,290. ₹110 remains. Binding still needs a quote. The estimate does not reserve or order anything.
 3. Say “under ₹1,000”. The same basket is ₹290 over budget. Send “remove binding”, then “make it 10”. The ten notebooks cost ₹430.
 4. Try “Vegetarian dinner for 15 under ₹2,000. I already have rice and oil” or “Open a café with 18 seats in Baner”. These are editable starter lists. Locality is a preference. Alternatives outside the area are marked.
-5. Close the chat and open **Buy products** to compare connected listings. Try **Scan** with a sample document and check **Activity**. Guest sessions support browsing and personal drafts. Permanent accounts are required for commercial actions.
+5. Close the chat and open **Buy products** to compare connected listings. Try **Scan** with a sample document and check **Activity**. Guest sessions also support simulated checkout and order tracking. Permanent accounts are required for commercial actions.
 
-## Verification on December 29, 2026
+## Earlier baseline at migration 0030 · December 29, 2026
 
 The release candidate was built in a fresh local directory with no project environment file. No production system or paid provider was used in these tests.
 
@@ -47,8 +47,8 @@ These timings measure local tests. They do not establish hosted capacity.
 
 - The deterministic rehearsal uses all 1,000 fictional shoppers in separate runs across 500 kinds of goods. The chosen test inputs produce 750 pickups, 250 cancellations, 666 accepted quotes and 334 above-budget quotes that must be refused. These counts are test cases, not sales, users or concurrent sessions.
 - The engineering console runs only on a trusted workstation with `npm run world:lab`. The engineering controls have no route in the customer build. Synthetic data is versioned in the repository and is not confidential. Never substitute private records.
-- Guest estimates use rule-based interpretation and sample prices. They are separate from the connected ordering paths. Text and reviewed transcripts can be interpreted. Local speech depends on the device. This release does not add general-purpose voice dialogue, live payment collection, autonomous dispatch or a shared customer simulation.
-- Public AI stays simulated. Keep the paid trial closed. No production schema change is required from migration 0030.
+- Guest estimates use rule-based interpretation and sample prices. They are separate from the connected ordering paths. Text and reviewed transcripts can be interpreted. Local speech depends on the device. Migrations 0031–0034 add shared fictional reservations and order tracking. General-purpose voice dialogue, real payments and autonomous dispatch remain outside the evaluator scope.
+- Public AI stays simulated. Keep the paid trial closed. The current application requires migrations through 0034.
 
 ## Reproduce and release
 

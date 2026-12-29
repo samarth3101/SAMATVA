@@ -1,8 +1,9 @@
+import type { Occasion } from '../plan-context.ts'
 // Parse on device. Only the catalogue keys below cross the World API boundary.
 import { markets, products, services, actor } from './model.ts'
 
 export type Need = { item: string; qty: number; brand?: string }
-export type Plan = { lines: Need[]; area: string; budget: number; note: string }
+export type Plan = { occasion?: Occasion; lines: Need[]; area: string; budget: number; note: string }
 export const emptyPlan = (): Plan => ({ lines: [], area: '', budget: 0, note: '' })
 export const kinds = new Set(services.map((s) => actor(s.seller).kind))
 export const names = new Set(products.map((p) => p.name))
@@ -82,8 +83,43 @@ const numbers = new Map<string, number>()
 ].forEach((words, i) => words.split(' ').forEach((w) => numbers.set(w, i + 1)))
 const integer = (s: string) => /^\d+$/.test(s)
 type Result = { plan: Plan; reply?: never } | { reply: string; plan?: never }
+function template({ kind, size: count }: Occasion) {
+  const cafe = kind === 'cafe'
+  const recipe: [string, number][] = cafe
+    ? [
+        ['Wooden chair', count],
+        ['Dining table', Math.ceil(count / 4)],
+        ['Electric kettle', 1],
+        ['Coffee 100 g', 2],
+        ['Paper cups', 1],
+        ['Electrician', 1],
+        ['Plumber', 1],
+      ]
+    : [
+        ['Rice', Math.ceil(count / 10)],
+        ['Toor dal', Math.ceil(count / 15)],
+        ['Paneer 200 g', Math.ceil(count / 3)],
+        ['Onion', Math.ceil(count / 12)],
+        ['Tomato', Math.ceil(count / 10)],
+        ['Sunflower oil 1 L', 1],
+      ]
+  return new Map(recipe)
+}
+function describe({ kind, size: count }: Occasion) {
+  const cafe = kind === 'cafe'
+  return cafe
+    ? 'Starter list for ' + count + ' seats. Rent, permits and labour are excluded.'
+    : 'Suggested vegetarian basket for ' + count + ' people. Check portions and dietary needs.'
+}
 export function interpret(message: string, prior: Plan = emptyPlan()): Result {
-  let s = normalize(message)
+  const raw = message
+    .replace(/[०-९]/g, (c) => String(c.charCodeAt(0) - 2406))
+    .replace(/(\d+)(?:\.(\d{1,2}))?\s*(k|lakhs?|हजार|लाख)(?=\s|$|[.,!?])/gi, (_, n, f, scale) =>
+      String((Number(n) * 100 + Number((f || '').padEnd(2, '0'))) * (/^(k|हजार)$/i.test(scale) ? 10 : 1000)),
+    )
+  let s = normalize(raw)
+    .replace(/ कर दो$/, '')
+    .replace(/^(?:(?:actually|please|now|instead|आता|अब) )+/, '')
     .replace(/(\d)(kg|kgs|किलो|litres?|ml|grams?|gm|g)(?= |$)/g, '$1 $2')
     .split(' ')
     .map((word) => numbers.get(word) ?? word)
@@ -92,20 +128,43 @@ export function interpret(message: string, prior: Plan = emptyPlan()): Result {
   if (/^(hi+|hello|hey|namaste|नमस्ते|नमस्कार)( sam)?$/.test(s))
     return fail('Hi! What would you like to find in Pune? Try a product, a service or a budget.')
   if (!s || message.length > 360) return fail('Try a shorter request with a product or service.')
-  if (/[0-9०-९][./][0-9०-९]|[-−]\s*[0-9०-९]/.test(message))
+  if (/[0-9०-९][./][0-9०-९]|[-−]\s*[0-9०-९]/.test(raw))
     return fail('Please use whole, positive quantities and rupee amounts.')
   const money =
     s.match(
-      /(?:under |within |below |budget (?:of )?|up to |₹\s*|rs |inr |बजट |बजेट )(?:₹\s*)?(\d+)(?: (lakh|k)\b)?/,
+      /(?:under |within |below |budget (?:of )?|up to |₹\s*|rs |inr |बजट |बजेट )(?:₹\s*)?(\d+)(?![0-9a-z])/,
     ) ?? s.match(/(\d+) (?:rupees|रुपये|रुपयात|रुपयों)/)
-  const budget = money
-    ? Number(money[1]) * (money[2] === 'lakh' ? 100000 : money[2] === 'k' ? 1000 : 1) * 100
-    : 0
+  const budget = money ? Number(money[1]) * 100 : 0
   if (money && (!budget || budget > 1e10)) return fail('Enter a budget from ₹1 to ₹10 crore.')
   if (money) s = s.replace(money[0], ' ').trim()
   const foundAreas = areas.filter((a) => has(s, a))
   if (foundAreas.length > 1) return fail('Which one area should I prioritize?')
   const area = foundAreas[0] ?? ''
+  const resize =
+    prior.occasion &&
+    s.match(
+      /^(?:(?:make (?:it|that)|change (?:it )?to|for|only) )?(\d+) (people|persons?|guests?|seats?|पाहुणे|लोक|लोग|जणांसाठी|लोगों के लिए|सीट|जागा)(?: instead| करा| कर दो)?$/,
+    )
+  if (resize && prior.occasion) {
+    const size = Number(resize[1])
+    if (size < 1 || size > 200) return fail('Choose between 1 and 200 people.')
+    if (/^(seats?|सीट|जागा)$/.test(resize[2]) && prior.occasion.kind !== 'cafe')
+      return fail('Do you want a café setup or a meal for that many people?')
+    const occasion = { ...prior.occasion, size }
+    const amounts = template(occasion)
+    const lines = prior.lines.map((l) =>
+      occasion.fixed.includes(l.item) ? l : { ...l, qty: amounts.get(l.item) ?? l.qty },
+    )
+    return {
+      plan: {
+        lines,
+        occasion,
+        note: describe(occasion),
+        area: area || prior.area,
+        budget: budget || prior.budget,
+      },
+    }
+  }
   const brand = brands.find((b) => has(s, b))
   const tokens = s.split(/\s+/)
   if (
@@ -168,53 +227,49 @@ export function interpret(message: string, prior: Plan = emptyPlan()): Result {
   if (cafe)
     for (let i = hits.length - 1; i >= 0; i--)
       if (['Coffee 100 g', 'Café', 'Seat'].includes(hits[i].item)) hits.splice(i, 1)
+  let occasion: Occasion | undefined
   let note = ''
   if (dinner || cafe) {
     const count = Number(
-      s.match(/(\d+) (?:guests?|people|persons?|seats?|पाहुणे|लोग)/)?.[1] ??
+      s.match(/(\d+) (?:guests?|people|persons?|seats?|पाहुणे|लोग|लोक|जणांसाठी)/)?.[1] ??
         s.match(/for (\d+)/)?.[1] ??
         (cafe ? 12 : 0),
     )
     if (!count || count > 200) return fail('How many people? Try “vegetarian dinner for 15 guests”.')
-    const recipe: [string, number][] = cafe
-      ? [
-          ['Wooden chair', count],
-          ['Dining table', Math.ceil(count / 4)],
-          ['Electric kettle', 1],
-          ['Coffee 100 g', 2],
-          ['Paper cups', 1],
-          ['Electrician', 1],
-          ['Plumber', 1],
-        ]
-      : [
-          ['Rice', Math.ceil(count / 10)],
-          ['Toor dal', Math.ceil(count / 15)],
-          ['Paneer 200 g', Math.ceil(count / 3)],
-          ['Onion', Math.ceil(count / 12)],
-          ['Tomato', Math.ceil(count / 10)],
-          ['Sunflower oil 1 L', 1],
-        ]
-    for (const [item, n] of recipe) if (!hits.some((h) => h.item === item)) hits.push({ item, qty: n })
-    note = cafe
-      ? 'Starter list for ' + count + ' seats. Rent, permits and labour are excluded.'
-      : 'Suggested vegetarian basket for ' + count + ' people. Check portions and dietary needs.'
+    occasion = { kind: cafe ? 'cafe' : 'meal', size: count, fixed: hits.map((h) => h.item) }
+    for (const [item, n] of template(occasion))
+      if (!hits.some((h) => h.item === item)) hits.push({ item, qty: n })
+    note = describe(occasion)
   }
   if (hits.length !== new Set(hits.map((h) => h.item)).size)
     return fail('Please give one total quantity for each item.')
   const next = new Map<string, Need>()
   const follow = edit || (!hits.length && !note)
   if (follow && !(/^only /.test(s) && hits.length)) for (const l of prior.lines) next.set(l.item, l)
+  if (!occasion && follow && prior.occasion && next.size) {
+    const fixed = [...new Set([...prior.occasion.fixed, ...hits.map((h) => h.item)])].filter(
+      (item) => !removed.has(item),
+    )
+    occasion = { ...prior.occasion, fixed }
+    note = describe(occasion)
+  }
   for (const hit of hits) {
     const current = next.get(hit.item)
     if (current && /^(?:add|also|plus|और|आणि|जोडा) /.test(s)) hit.qty += current.qty
     next.set(hit.item, hit)
   }
   for (const item of removed) next.delete(item)
-  if (!hits.length && !removed.size && !note) {
-    if (qty !== undefined && /^(?:(?:make (?:it|that)|change to|only) )?\d+$/.test(s)) {
+  if (!hits.length && !removed.size) {
+    if (
+      qty !== undefined &&
+      /^(?:(?:make (?:it|that)|change to|only) )?\d+(?: kg| kgs| किलो)?(?: instead| करा| कर दो)?$/.test(s)
+    ) {
       if (next.size !== 1)
         return fail('Which item should change? Try “make it 3 kg rice” or “make it 5” for a single item.')
       const last = prior.lines[0]
+      if (/(?: kg| किलो)/.test(s) && !products.some((p) => p.name === last.item && p.unit === 'kg'))
+        return fail('Please specify ' + last.item + ' in catalogue packs, not kg.')
+      if (occasion) occasion.fixed = [last.item]
       next.set(last.item, { ...last, qty })
     } else if (
       !area &&
@@ -231,6 +286,7 @@ export function interpret(message: string, prior: Plan = emptyPlan()): Result {
   return {
     plan: {
       lines,
+      ...(occasion ? { occasion } : {}),
       area: area || (/anywhere|all areas|cheaper|cheapest/.test(s) ? '' : follow ? prior.area : ''),
       budget: budget || (/no budget/.test(s) ? 0 : follow ? prior.budget : 0),
       note: note || (follow ? prior.note : ''),

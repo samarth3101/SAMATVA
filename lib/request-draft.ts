@@ -1,3 +1,4 @@
+import { occasionSchema } from './plan-context.ts'
 // Shared, typed multi-intent request draft model and deterministic resolver for Phase 6B.
 // Keeps provider extraction separate from catalogue resolution, money, dates, and permissions.
 // Same logic drives typed input, editable speech transcripts, and reviewed corrections.
@@ -133,6 +134,7 @@ export function reconcileDraftPendingOps(
 export const samThreadSchema = z.string().regex(/^[0-9a-f]{32}$/)
 // Untrusted conversational context only. No prices, seller IDs or permissions.
 export const estimateContextSchema = z.strictObject({
+  occasion: occasionSchema.optional(),
   lines: z.array(z.strictObject({
     item: z.string().min(1).max(90),
     qty: z.number().int().min(1).max(10000),

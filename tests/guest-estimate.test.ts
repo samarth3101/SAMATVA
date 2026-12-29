@@ -81,3 +81,42 @@ test('acceptance guest entry is limited to the offline disposable backend', () =
     process.env = prev
   }
 })
+
+test('Indian shorthand, Marathi digits and incomplete amounts never truncate the budget', () => {
+  for (const [amount, paise] of [
+    ['1k', 100000],
+    ['1.5K', 150000],
+    ['२ हजार', 200000],
+    ['1.25 lakh', 12500000],
+  ] as const) {
+    assert.equal(guestEstimate('Dinner for 5 under ₹' + amount, false)?.estimate?.budget, paise)
+  }
+  assert.match(guestEstimate('Dinner for 5 under ₹1k', true)!.reply, /₹397 left/)
+  assert.match(guestEstimate('Dinner for 5 under ₹1000000k', true)!.reply, /crore/)
+})
+test('resizing keeps exclusions, explicit quantities, extra items, area and budget', () => {
+  let e = guestEstimate('Vegetarian dinner for 15 in Baner under ₹2000 without rice', true)?.estimate
+  e = guestEstimate('make it 4 onions', true, e)?.estimate
+  e = guestEstimate('add 1 kg potato', true, e)?.estimate
+  const changed = guestEstimate('make it 20 people', true, e)!
+  assert.match(changed.reply, /20 people/)
+  assert.doesNotMatch(changed.reply, /Rice/)
+  assert.equal(changed.estimate?.lines.find((l) => l.item === 'Onion')?.qty, 4)
+  assert.equal(changed.estimate?.lines.find((l) => l.item === 'Potato')?.qty, 1)
+  assert.equal(changed.estimate?.lines.find((l) => l.item === 'Paneer 200 g')?.qty, 7)
+  assert.equal(changed.estimate?.area, 'Baner')
+  assert.equal(changed.estimate?.budget, 200000)
+  assert.ok(estimateContextSchema.safeParse(changed.estimate).success)
+  assert.match(guestEstimate('आता २५ जणांसाठी', true, changed.estimate)!.reply, /25 people/)
+})
+test('seat and kg corrections never add unrelated listings', () => {
+  const cafe = guestEstimate('Open a café with 18 seats in Baner', true)!
+  const larger = guestEstimate('make it 24 seats', true, cafe.estimate)!
+  assert.match(larger.reply, /24 Wooden chair/)
+  assert.match(larger.reply, /6 Dining table/)
+  assert.doesNotMatch(larger.reply, /24 Seat/)
+  assert.deepEqual(guestEstimate('make it 300 seats', true, larger.estimate)?.estimate, larger.estimate)
+  const rice = guestEstimate('rice under ₹1k', true)!
+  assert.match(guestEstimate('actually make it 3 kg', true, rice.estimate)!.reply, /3 kg Rice/)
+  assert.match(guestEstimate('अब ४ किलो कर दो', true, rice.estimate)!.reply, /4 kg Rice/)
+})

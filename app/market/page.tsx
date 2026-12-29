@@ -1,3 +1,4 @@
+import { evaluatorGuestsEnabled } from '../../lib/evaluator-preview'
 import { redirect } from 'next/navigation'
 import { getBuyerPage } from '../../lib/dal'
 import { trialFor } from '../../lib/provider-scope'
@@ -25,6 +26,7 @@ export default async function ConnectedMarketPage({
       displayName={auth.ctx.profile.display_name}
       preferredLanguage={auth.ctx.profile.preferred_language}
       preferenceVersion={auth.ctx.profile.preference_version}
+      sampleBuyer={!!auth.ctx.user.is_anonymous && evaluatorGuestsEnabled()}
       emailVerified={Boolean(auth.ctx.user.email_confirmed_at)}
       providerMode={Boolean(trialFor(auth.ctx.user)) ? 'live' : 'simulated'}
       workspaces={auth.ctx.workspaces}

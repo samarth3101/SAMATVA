@@ -1,3 +1,5 @@
+import { SamplePlan } from '../components/sample-market'
+import { evaluatorGuestsEnabled } from '../../lib/evaluator-preview'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { ArrowRight, Globe, LockKeyhole, LogOut, ShieldCheck } from 'lucide-react'
@@ -56,6 +58,7 @@ export default async function AccountPage() {
           </div>
         </div>
 
+        {user.is_anonymous && evaluatorGuestsEnabled() && <SamplePlan />}
         <section className="sam-card" id="workspaces">
           <div className="sam-card-head">
             <h2 style={{ display: 'flex', alignItems: 'center', gap: 8, margin: 0 }}>

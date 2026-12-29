@@ -1,4 +1,4 @@
-// An estimate can only produce text. Never turn a simulation ID into a shop, SKU or order.
+// A chat estimate cannot create a reservation. Sample checkout is a separate, explicit flow.
 import { actor, rupees } from './world/model.ts'
 import { interpret, normalize, validItem, areas } from './world/intent.ts'
 import { localCandidates, options, summary } from './world/market.ts'
@@ -10,10 +10,10 @@ function location(seller: string, region: string) {
   return name.endsWith(' · ' + region) ? name : name + ', ' + region
 }
 export function guestEstimate(text: string, hasMatch: boolean, context?: Estimate) {
-  const s = normalize(text)
+  const s = normalize(text).replace(/^(?:(?:actually|please|now|instead|आता|अब) )+/, '')
   const editing =
     context &&
-    /^(?:add |also |include |plus |and |make |change |remove |drop |without |instead |replace |only |keep |no |और |आणि |जोडा |\d+$)/.test(
+    /^(?:add |also |include |plus |and |make |change |remove |drop |without |instead |replace |only |keep |no |और |आणि |जोडा |for |\d+ (?:kg|किलो|people|seats?|guests?|लोग|जणांसाठी)|\d+$)/.test(
       s,
     )
   const planning =
@@ -73,7 +73,12 @@ export function guestEstimate(text: string, hasMatch: boolean, context?: Estimat
             (o) => location(o.seller, o.region) + (o.service ? ' · quote needed' : ' · ' + rupees(o.total)),
           )
       : []
-  const estimate = { lines: plan.lines, area: plan.area, budget: plan.budget }
+  const estimate = {
+    lines: plan.lines,
+    area: plan.area,
+    budget: plan.budget,
+    ...(plan.occasion ? { occasion: plan.occasion } : {}),
+  }
   return {
     estimate,
     reply: [

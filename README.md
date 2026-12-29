@@ -34,7 +34,7 @@ SAMATVA World is an internal tool for testing fictional stock, supplier relation
 
 ## Marketplace operations · Phase 10
 
-Apply the forward migrations through `0030` in a local Supabase project. Open **Account → Bookings**. A shop owner can offer a time and a buyer can hold, confirm or cancel it. For asynchronous history, run `select private.market_tick(100)` as the database operator or enable the [optional job](supabase/operations/market-worker.sql) with pg_cron. The test runner handles this on its own disposable stack.
+Apply the forward migrations through `0034` in a local Supabase project. Open **Account → Bookings**. A shop owner can offer a time and a buyer can hold, confirm or cancel it. For asynchronous history, run `select private.market_tick(100)` as the database operator or enable the [optional job](supabase/operations/market-worker.sql) with pg_cron. The test runner handles this on its own disposable stack.
 
 [System design, state ownership, caching and load tests](docs/phase-10-architecture.md)
 
@@ -42,11 +42,11 @@ Apply the forward migrations through `0030` in a local Supabase project. Open **
 
 Open [SAMATVA](https://samatva-market.vercel.app/) and choose **Experience → Continue as evaluator**. Each guest gets a separate buyer session. Try asking for “30 A5 notebooks” or browse **Buy products → Stationery & office**. Use sample data only. Signing out ends access to that guest’s history.
 
-The demo uses a synthetic catalogue and simulated AI. Guests can try the basket and save personal drafts. Orders, enquiries and reservations require a permanent account. The walkthrough accounts work only in the local setup. See the [evaluator security review](docs/phase-10-security.md) for access rules and remaining warnings.
+The demo uses a synthetic catalogue and simulated AI. Guests can save drafts, try checkout, simulate delivery or refunds and view receipts in Activity. A permanent account is required for commercial orders, enquiries and reservations. See the [engineering audit and verification steps](docs/evaluator-engineering-audit.md). The walkthrough accounts work only in the local setup. See the [evaluator security review](docs/phase-10-security.md) for access rules and remaining warnings.
 
 ## Ask Sam
 
-In the release candidate, evaluators can ask “30 A5 notebooks and 2 bindings in Kothrud under ₹1,400”, then “under ₹1,000”. Sam shows a **sample estimate**, separates pending service quotes from priced goods, and updates the budget. Estimates use synthetic data. They cannot place orders or make reservations. Normal connected enquiries keep their own price and stock checks.
+Evaluators can ask “30 A5 notebooks and 2 bindings in Kothrud under ₹1,400”, then “under ₹1,000”. Sam shows a **sample estimate**, separates pending service quotes from priced goods, and updates the budget. Estimates use synthetic data. Choose **Review sample checkout** to compare totals and explicitly reserve fictional stock. In Account, try Business reporting and cancel without any real payment. Normal connected enquiries keep their own price and stock checks.
 
 Open **Ask Sam** from the navigation bar and type a request. Your messages stay beside Sam’s replies. Open **Review your request** to check quantities and suppliers before you confirm. Earlier replies are read-only.
 
@@ -203,7 +203,7 @@ git diff --check
 
 The [v0.6.0 verification record](docs/engineering-and-verification.md) covers migrations `0001–0016`, 72 passing unit tests, 16 independent catalogue checks, `verify-draft-recovery.mjs`, type checking, the secret scan, PG17 restore, the ₹2,400 Phase 4 demo, all Phase 6 Chromium suites and all seven Phase 5 and legacy regression suites.
 
-The acceptance runner checks the populated upgrade through migration `0030`, World, bookings, on-device OCR, photo review, wording checks, provider accounting, backup and restore, chat history, microphone behavior and the four-role browser journey. It requires Docker, `psql` and Chromium or Chrome. Set `CHROME_EXECUTABLE` if needed.
+The acceptance runner checks the populated upgrade through migration `0034`, World, bookings, on-device OCR, photo review, wording checks, provider accounting, backup and restore, chat history, microphone behavior and the four-role browser journey. It requires Docker, `psql` and Chromium or Chrome. Set `CHROME_EXECUTABLE` if needed.
 
 ```sh
 env -u SARVAM_API_KEY SAMATVA_DISABLE_SARVAM=1 npm run test:acceptance

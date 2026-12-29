@@ -1,3 +1,4 @@
+import { evaluatorGuestsEnabled } from '../../../../lib/evaluator-preview'
 import { getAuthContext } from '../../../../lib/dal'
 import { guardMutationRequest, HttpError, jsonNoStore, readJsonBody } from '../../../../lib/http'
 import { extractPgError, quoteRequestSchema } from '../../../../lib/validation'
@@ -20,7 +21,8 @@ export async function POST(req: Request) {
       return jsonNoStore({ error: parsed.error.issues[0]?.message ?? 'Invalid basket.' }, 400)
     }
 
-    const { data, error } = await auth.ctx.supabase.rpc('get_shop_quotes', {
+    const rpc = auth.ctx.user.is_anonymous && evaluatorGuestsEnabled() ? 'sample_quotes' : 'get_shop_quotes'
+    const { data, error } = await auth.ctx.supabase.rpc(rpc, {
       p_items: parsed.data.items,
       p_mode: parsed.data.mode,
     })

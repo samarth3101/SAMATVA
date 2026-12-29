@@ -2232,3 +2232,19 @@ body:has(#sam-page-content > .sam-login) { padding-bottom: 0; }
 .sam-conversation p { margin: 4px 0; }
 .sam-photo .sam-consent { display: flex; align-items: center; gap: 10px; }
 .sam-photo .sam-consent input[type=checkbox] { width: 18px; min-height: 18px; flex: none; }
+
+.sample-order {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  text-align: left;
+  color: var(--sam-ink);
+}
+.sample-order summary { cursor: pointer; }
+.sample-actions { display: flex; gap: 8px 16px; flex-wrap: wrap; align-items: center; }
+.sample-order button, .sample-actions button { white-space: normal; }
+.sample-order small { color: var(--sam-ink-secondary); }
+.sample-order + .sample-order { border-top: 1px solid var(--sam-line); padding-top: 12px; }

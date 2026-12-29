@@ -1,3 +1,4 @@
+import { evaluatorGuestsEnabled } from '../../lib/evaluator-preview'
 import { z } from 'zod'
 import { redirect } from 'next/navigation'
 import { getMarketPage, getActivityPage } from '../../lib/dal'
@@ -46,6 +47,7 @@ export default async function ActivityPage({
 
   return (
     <ActivityClient
+      samples={!!auth.ctx.user.is_anonymous && evaluatorGuestsEnabled()}
       userId={auth.ctx.user.id}
       displayName={auth.ctx.profile.display_name}
       workspaces={auth.ctx.workspaces}

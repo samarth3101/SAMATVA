@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react'
 
-export type SamTurn = { id: string; message: string; reply: string }
+import type { RequestDraft } from '../../lib/request-draft'
+export type SamTurn = { estimate?: NonNullable<RequestDraft['samChat']>['estimate']; id: string; message: string; reply: string }
 type HistoryPage = { turns: SamTurn[]; before: string | null }
 
 // Only an opaque conversation reference belongs in browser storage. Text stays
@@ -81,6 +82,7 @@ export function useSamHistory(userId: string | undefined, workspace: string | nu
   const hidden = !expanded && earlier.length > 0
   return {
     turns: expanded ? [...earlier, ...turns] : turns,
+    latestEstimate: turns.length ? undefined : saved.at(-1)?.estimate,
     thread, remember, forget, loading, failed,
     hasMore: hidden || Boolean(before),
     loadOlder() {

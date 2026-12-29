@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowRight, CheckCircle2, Clock } from 'lucide-react'
+import { useSampleOrders } from './sample-market'
 import { sortActivityTasks } from '../../lib/activity-priority'
 import { friendlyStatusLabel, normalizeLang, t, type UiLang } from '../../lib/i18n'
 import { formatIstDateTime } from '../../lib/timezone'
@@ -12,7 +13,7 @@ import { ConnectedShell } from './connected-shell'
 import { DuskHero } from './design-primitives'
 
 export function ActivityClient({
-  userId,
+  samples, userId,
   displayName,
   workspaces,
   activeWorkspaceId,
@@ -22,6 +23,7 @@ export function ActivityClient({
   items,
   incomplete, bucket, wsFilter, totals, next, hasCursor,
 }: {
+  samples: boolean
   userId: string
   displayName: string
   workspaces: WorkspaceDTO[]
@@ -72,6 +74,7 @@ export function ActivityClient({
     }
   }, [sorted, wsFilter])
 
+  const sample = useSampleOrders(samples && !hasCursor && ['personal','all'].includes(wsFilter),bucket)
   const counts = totals ?? fallbackCounts
   return (
     <>
@@ -117,7 +120,7 @@ export function ActivityClient({
             data-active={bucket === 'needs_you'}
             onClick={() => setBucket('needs_you')}
           >
-            {t(lang, 'activity_needs_you')} <span className="p6-num">({counts.needs_you})</span>
+            {t(lang, 'activity_needs_you')} <span className="p6-num">({(counts.needs_you ?? 0) + sample.count('needs_you')})</span>
           </button>
           <button
             type="button"
@@ -127,7 +130,7 @@ export function ActivityClient({
             data-active={bucket === 'waiting'}
             onClick={() => setBucket('waiting')}
           >
-            {t(lang, 'activity_waiting')} <span className="p6-num">({counts.waiting})</span>
+            {t(lang, 'activity_waiting')} <span className="p6-num">({(counts.waiting ?? 0) + sample.count('waiting')})</span>
           </button>
           <button
             type="button"
@@ -137,11 +140,13 @@ export function ActivityClient({
             data-active={bucket === 'completed'}
             onClick={() => setBucket('completed')}
           >
-            {t(lang, 'activity_completed')} <span className="p6-num">({counts.completed})</span>
+            {t(lang, 'activity_completed')} <span className="p6-num">({(counts.completed ?? 0) + sample.count('completed')})</span>
           </button>
         </div>
 
-        {filtered.length === 0 && !incomplete && !hasCursor ? (
+        <div style={{ minWidth: 0, display: 'grid', gap: 16, alignContent: 'start' }}>
+        {sample.view}
+        {sample.view && !filtered.length && !incomplete && !next ? null : filtered.length === 0 && !incomplete && !hasCursor ? (
           <section className="sam-empty" style={{ background: 'var(--sam-surface)' }}>
             {bucket === 'needs_you' ? <CheckCircle2 size={28} color="var(--sam-forest)" aria-hidden="true" /> : <Clock size={28} color="var(--sam-forest)" aria-hidden="true" />}
             <strong style={{ color: 'var(--sam-ink)', fontSize: 18 }}>
@@ -205,6 +210,7 @@ export function ActivityClient({
             )}
           </section>
         )}
+        </div>
       </main>
     </>
   )

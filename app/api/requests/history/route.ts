@@ -34,7 +34,7 @@ export async function GET(req: Request) {
   for (const row of page) {
     const draft = requestDraftSchema.safeParse(row.draft_json)
     if (!draft.success || draft.data.samChat?.thread !== thread) continue
-    turns.push({ id: row.id, message: draft.data.originalText, reply: draft.data.samChat.reply })
+    turns.push({ id: row.id, message: draft.data.originalText, reply: draft.data.samChat.reply, estimate: draft.data.samChat.estimate })
   }
   return jsonNoStore({
     turns: turns.reverse(),

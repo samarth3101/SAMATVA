@@ -15,6 +15,7 @@ const files = execFileSync(
     '-not', '-path', './package-lock.json',
     '-not', '-name', '*.png',
     '-not', '-name', '*.mp4',
+    '-not', '-name', '*.mp4.sb-*',
     '-not', '-name', '*.svg',
     '-not', '-name', '*.ico',
     '-not', '-name', '*.tsbuildinfo',

@@ -1,6 +1,7 @@
 'use client'
 
 import { SamDrop } from './sam-drop'
+import { SampleCheckout } from './sample-market'
 import { Conversation } from './voice-tools'
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -833,7 +834,7 @@ export function RequestComposer({
         body: JSON.stringify({
           text: trimmed,
           samThread: history.thread.current,
-          estimate: newMessage ? draft?.samChat?.estimate : undefined,
+          estimate: newMessage ? (draft ? draft.samChat?.estimate : history.latestEstimate) : undefined,
           source,
           language,
           activeWorkspaceId,
@@ -1617,6 +1618,7 @@ export function RequestComposer({
             {speaking ? <Square size={14} aria-hidden /> : <Volume2 size={15} aria-hidden />}
             {speaking ? t(language, 'btn_stop_audio') : t(language, 'btn_read_summary')}
           </button>
+          {draft.samChat.estimate && serverIdRef.current === draft.id && <SampleCheckout key={draft.id} id={draft.id} />}
           {showSummary && !speaking && <p role="status">Local voice unavailable. The estimate is shown above.</p>}
         </section>
       ) : compact && draft?.intent === 'greeting' ? (

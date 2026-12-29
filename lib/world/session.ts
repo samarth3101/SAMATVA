@@ -1,3 +1,4 @@
+import { occasionSchema } from '../plan-context.ts'
 import { z } from 'zod'
 import { areas, validItem, emptyPlan, type Plan } from './intent.ts'
 import { listing, type Book } from './market.ts'
@@ -22,6 +23,7 @@ const id = z.string().regex(/^[OJ][1-9]\d{0,4}$/)
 const quantity = z.number().int().min(1).max(10000)
 const brands = new Set(products.map((p) => p.brand))
 export const planSchema = z.object({
+  occasion: occasionSchema.optional(),
   lines: z
     .array(
       z.object({

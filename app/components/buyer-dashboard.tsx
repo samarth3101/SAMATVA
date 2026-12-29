@@ -38,7 +38,9 @@ import type {
   WorkspaceDTO,
 } from '../../lib/types'
 
+import { SampleBasket } from './sample-market'
 type Props = {
+  sampleBuyer: boolean
   userId: string
   displayName: string
   preferredLanguage?: string
@@ -73,7 +75,7 @@ export function BuyerDashboard({
   displayName,
   preferredLanguage,
   preferenceVersion,
-  emailVerified,
+  sampleBuyer, emailVerified,
   providerMode,
   workspaces,
   initialVariants,
@@ -666,7 +668,7 @@ export function BuyerDashboard({
         <div className="topline">
           <span>
             Signed in as {displayName} · Live Postgres ({PILOT_TIMEZONE}) ·{' '}
-            {emailVerified ? 'Email verified' : 'Email unverified'} ·{' '}
+            {sampleBuyer ? 'Sample data only' : emailVerified ? 'Email verified' : 'Email unverified'} ·{' '}
             {providerMode === 'live' ? 'Sarvam live enabled' : 'Simulated assistant (0 credits)'}
           </span>
           <button onClick={() => void refreshState()} disabled={busy}>
@@ -1226,7 +1228,7 @@ export function BuyerDashboard({
                       pendingPlaceRef.current = null
                     }}
                   >
-                    Shared delivery
+                    {sampleBuyer ? 'Sample delivery' : 'Shared delivery'}
                   </button>
                   <button
                     type="button"
@@ -1320,7 +1322,10 @@ export function BuyerDashboard({
                   )
                 })}
 
-                {selected ? (
+                {selected && sampleBuyer ? (
+                  <SampleBasket key={basketSig+selected.shop_org_id} items={items} mode={mode}
+                    quote={selected} disabled={busy || quoting || quoteStale} />
+                ) : selected ? (
                   <>
                     <label
                       className="auth-field"
@@ -1370,7 +1375,7 @@ export function BuyerDashboard({
               </>
             )}
 
-            <div className="pool">
+            {!sampleBuyer && <div className="pool">
               <Bike />
               <div>
                 <b>Share the trip</b>
@@ -1381,7 +1386,7 @@ export function BuyerDashboard({
                   ₹30 split across households. At 3 orders, the shop waives the delivery fee.
                 </p>
               </div>
-            </div>
+            </div>}
           </aside>
         </div>
       </main>

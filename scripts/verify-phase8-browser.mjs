@@ -153,7 +153,14 @@ try {
   assert.equal(sent.length, 1)
   assert.equal(sent[0].target.kind, 'list')
   assert.match(sent[0].jpeg, /^\/9j/)
-  await tester.locator('.ask-plane #p6-ask-input').press('Enter')
+  await review.waitFor({ state: 'hidden' })
+  const submitted = tester.locator('.ask-plane #p6-ask-input')
+  assert.equal(await submitted.inputValue(), '3 notebooks')
+  const [resolution] = await Promise.all([
+    tester.waitForResponse(r => r.url().endsWith('/api/requests/resolve'), { timeout: 15000 }),
+    submitted.press('Enter'),
+  ])
+  assert.equal(resolution.status(), 200)
   await tester.locator('.sam-review-controls > summary').click()
   await tester.getByText('Check wording', { exact: true }).click()
   const check = tester.getByText('Send wording to Prism for a second check')
