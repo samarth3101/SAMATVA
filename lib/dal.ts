@@ -1,4 +1,5 @@
 import 'server-only'
+import { getActivityEnquiries, getActivityRestocks } from './activity-reads'
 
 import type { SupabaseClient, User } from '@supabase/supabase-js'
 import { createServerSupabase } from './supabase/server'
@@ -48,12 +49,12 @@ export type AuthContext = {
   supplierWorkspaces: WorkspaceDTO[]
 }
 
-export async function getAuthContext(): Promise<
+export async function getVerifiedIdentity(client?: SupabaseClient): Promise<
   | { state: 'unavailable'; reason: string }
   | { state: 'unauthenticated' }
-  | { state: 'authenticated'; ctx: AuthContext }
+  | { state: 'authenticated'; ctx: Pick<AuthContext, 'user' | 'supabase'> }
 > {
-  const supabase = await createServerSupabase()
+  const supabase = client ?? await createServerSupabase()
   if (!supabase) {
     return {
       state: 'unavailable',
@@ -85,6 +86,17 @@ export async function getAuthContext(): Promise<
 
   if (!user) return { state: 'unauthenticated' }
 
+  return { state: 'authenticated', ctx: { supabase, user } }
+}
+
+export async function getAuthContext(): Promise<
+  | { state: 'unavailable'; reason: string }
+  | { state: 'unauthenticated' }
+  | { state: 'authenticated'; ctx: AuthContext }
+> {
+  const auth = await getVerifiedIdentity()
+  if (auth.state !== 'authenticated') return auth
+  const { supabase, user } = auth.ctx
   const [{ data: profileRowV6, error: profErr }, wsV2Res] = await Promise.all([
     supabase
       .from('profiles')
@@ -126,6 +138,15 @@ export async function getAuthContext(): Promise<
     }
   }
 
+  return makeContext(supabase, user, profileRow, workspaceRows)
+}
+
+function makeContext(
+  supabase: SupabaseClient,
+  user: User,
+  profileRow: Record<string, unknown> | null,
+  workspaceRows: WorkspaceDTO[] | null,
+): { state: 'authenticated'; ctx: AuthContext } {
   const workspaces = (workspaceRows ?? []).map((w) => ({
     organization_id: w.organization_id,
     kind: w.kind,
@@ -203,7 +224,16 @@ export async function getCatalogVariants(supabase: SupabaseClient): Promise<Cata
   })
 }
 
-export async function getExploreCatalog(supabase: SupabaseClient): Promise<{
+export async function requestPacks(db: SupabaseClient, text: string, known: number[] = []) {
+  const { data, error } = await db.rpc('request_packs', { p_text: text, p_known: known })
+  if (error) throw new Error('Catalogue lookup unavailable')
+  return (data ?? []) as CatalogVariantDTO[]
+}
+
+export async function getExploreCatalog(
+  supabase: SupabaseClient,
+  mode?: 'directory' | { text: string; known: number[] },
+): Promise<{
   categories: CatalogCategoryDTO[]
   variants: CatalogVariantDTO[]
   conversions: UnitConversionDTO[]
@@ -211,30 +241,36 @@ export async function getExploreCatalog(supabase: SupabaseClient): Promise<{
   services: ServiceListingDTO[]
   shops: { shop_org_id: string; shop_name: string; locality: string; delivery_window_label: string }[]
 }> {
-  const [catRes, variants, convRes, offersRes, svcRes] = await Promise.all([
-    supabase
-      .from('catalog_categories')
-      .select('id, slug, name_en, name_mr, name_hi, item_kind, sort_order')
-      .order('sort_order', { ascending: true }),
-    getCatalogVariants(supabase),
-    supabase
-      .from('unit_conversions')
-      .select('id, from_variant_sku, to_variant_sku, multiplier, label'),
-    supabase
-      .from('shop_availability_projection')
-      .select(
-        'shop_org_id, sku, shop_name, locality, distance_meters, delivery_window_label, accepting_orders, retail_price_paise, active, is_available, availability_band, last_confirmed_at, version',
-      )
-      .order('distance_meters', { ascending: true })
-      .order('sku', { ascending: true }),
-    supabase
-      .from('service_listings')
-      .select(
-        'id, provider_org_id, variant_sku, title, description, scope_text, service_area, timing_label, indicative_price_paise, quote_required, active',
-      )
-      .eq('active', true)
-      .order('created_at', { ascending: true }),
+  async function products() {
+    if (mode === 'directory') return { items: [], offers: [], conversions: [] }
+    const { readPacks } = await import('./discovery')
+    if (!mode) return readPacks(supabase, { query: '', category: '', sku: null, locality: '' })
+    const items = await requestPacks(supabase, mode.text, mode.known)
+    return { items, offers: [], conversions: [] }
+  }
+  const resolving = mode && mode !== 'directory'
+  const [catRes, packs, directory, svcRes] = await Promise.all([
+    resolving
+      ? Promise.resolve({ data: [], error: null })
+      : supabase
+          .from('catalog_categories')
+          .select('id, slug, name_en, name_mr, name_hi, item_kind, sort_order')
+          .order('sort_order', { ascending: true }),
+    products(),
+    resolving ? Promise.resolve({ data: [], error: null }) : supabase.rpc('market_directory'),
+    resolving
+      ? supabase.rpc('request_services', { p_text: mode.text })
+      : supabase
+          .from('service_listings')
+          .select(
+            'id, provider_org_id, variant_sku, title, description, scope_text, service_area, timing_label, indicative_price_paise, quote_required, active',
+          )
+          .eq('active', true)
+          .order('created_at', { ascending: true })
+          .order('id')
+          .limit(200),
   ])
+  if (catRes.error || directory.error || svcRes.error) throw new Error('Directory unavailable')
 
   const svcRows = (svcRes.data ?? []) as Array<Record<string, unknown>>
   const providerIds = Array.from(new Set(svcRows.map((s) => String(s.provider_org_id))))
@@ -250,33 +286,11 @@ export async function getExploreCatalog(supabase: SupabaseClient): Promise<{
     for (const o of orgs ?? []) providerNames.set(String(o.id), String(o.name))
   }
 
-  const offers = (offersRes.data ?? []) as PublicOfferDTO[]
-  const shopMap = new Map<
-    string,
-    { shop_org_id: string; shop_name: string; locality: string; delivery_window_label: string }
-  >()
-  for (const o of offers) {
-    if (!shopMap.has(o.shop_org_id)) {
-      shopMap.set(o.shop_org_id, {
-        shop_org_id: o.shop_org_id,
-        shop_name: o.shop_name,
-        locality: o.locality,
-        delivery_window_label: o.delivery_window_label,
-      })
-    }
-  }
-
   return {
     categories: (catRes.data ?? []) as CatalogCategoryDTO[],
-    variants,
-    conversions: ((convRes.data ?? []) as Array<Record<string, unknown>>).map((c) => ({
-      id: String(c.id),
-      from_variant_sku: Number(c.from_variant_sku),
-      to_variant_sku: Number(c.to_variant_sku),
-      multiplier: Number(c.multiplier),
-      label: String(c.label),
-    })),
-    offers,
+    variants: packs.items,
+    conversions: packs.conversions,
+    offers: packs.offers,
     services: svcRows.map((s) => ({
       id: String(s.id),
       provider_org_id: String(s.provider_org_id),
@@ -287,12 +301,11 @@ export async function getExploreCatalog(supabase: SupabaseClient): Promise<{
       scope_text: String(s.scope_text ?? ''),
       service_area: String(s.service_area ?? ''),
       timing_label: String(s.timing_label ?? 'By appointment'),
-      indicative_price_paise:
-        s.indicative_price_paise === null ? null : Number(s.indicative_price_paise),
+      indicative_price_paise: s.indicative_price_paise === null ? null : Number(s.indicative_price_paise),
       quote_required: Boolean(s.quote_required),
       active: Boolean(s.active),
     })),
-    shops: Array.from(shopMap.values()),
+    shops: directory.data ?? [],
   }
 }
 
@@ -488,14 +501,21 @@ export async function getProcurementBundle(
 }
 
 export async function getServiceEnquiries(supabase: SupabaseClient): Promise<ServiceEnquiryDTO[]> {
-  const { data, error } = await supabase
+  return readServiceEnquiries(supabase).catch(() => [])
+}
+
+async function readServiceEnquiries(supabase: SupabaseClient, ids?: string[]): Promise<ServiceEnquiryDTO[]> {
+  if (ids && !ids.length) return []
+  const query = supabase
     .from('service_enquiries')
     .select(
       'id, enquiry_number, buyer_user_id, provider_org_id, service_listing_id, requested_date, service_area, scope_note, quoted_price_paise, proposed_slot_label, quote_expires_at, provider_note, status, version, created_at, updated_at, service_listings(title)',
     )
     .order('created_at', { ascending: false })
     .limit(60)
-  if (error) return []
+  if (ids) query.in('id', ids)
+  const { data, error } = await query
+  if (error) throw new Error(error.message)
 
   const rows = (data ?? []) as Array<Record<string, unknown>>
   const providerIds = Array.from(new Set(rows.map((r) => String(r.provider_org_id))))
@@ -536,12 +556,75 @@ export async function getServiceEnquiries(supabase: SupabaseClient): Promise<Ser
   })
 }
 
-export async function getUnifiedActivity(ctx: AuthContext): Promise<ActivityItemDTO[]> {
-  const [orders, enquiries, proc, svcEnqs] = await Promise.all([
-    getBuyerOrders(ctx.supabase, ctx.user.id).catch(() => [] as BuyerOrderDTO[]),
-    getAvailabilityEnquiries(ctx.supabase).catch(() => [] as AvailabilityEnquiryDTO[]),
-    getProcurementBundle(ctx.supabase).catch(() => ({ requests: [], quotes: [], wholesaleOffers: [] })),
-    getServiceEnquiries(ctx.supabase).catch(() => [] as ServiceEnquiryDTO[]),
+async function getActivityClaims(ctx: AuthContext, ids?: string[]) {
+  if (ids && !ids.length) return []
+  const orgIds = ctx.workspaces.map((w) => w.organization_id).join(',')
+  if (!orgIds) return []
+  const query = ctx.supabase
+    .from('supplier_claims')
+    .select('id, shop_org_id, supplier_org_id, sku, outstanding_qty, value_due_paise, status, shared_with_supplier, version, updated_at, created_at')
+    .or(`shop_org_id.in.(${orgIds}),supplier_org_id.in.(${orgIds})`)
+    .neq('status', 'closed')
+    .order('updated_at', { ascending: false })
+    .limit(30)
+  if (ids) query.in('id', ids)
+  const { data, error } = await query
+  if (error) throw new Error(error.message)
+  return data ?? []
+}
+
+type ActivityRef = { kind: string; id: string }
+export async function getActivityPage(
+  ctx: AuthContext,
+  scope = 'all',
+  bucket = 'needs_you',
+  after: unknown = null,
+  mode?: ActingMode,
+  snapshot?: unknown,
+) {
+  const { data, error } = snapshot ? { data: snapshot, error: null } : await ctx.supabase.rpc('activity_window', {
+    p_scope: scope,
+    p_bucket: bucket,
+    p_after: after,
+    p_mode: mode ?? null,
+  })
+  if (error || !data) {
+    const fallback = await getUnifiedActivity(ctx)
+    return { ...fallback, incomplete: true, window: null }
+  }
+  const window = data as {
+    items: ActivityRef[]
+    counts: Record<'needs_you' | 'waiting' | 'completed', number>
+    next: ActivityRef | null
+  }
+  const page = await getUnifiedActivity(ctx, window.items)
+  // A decision can change between reading the index and hydrating a row.
+  const visible = page.items.filter(
+    (i) => i.bucket === bucket && (scope === 'all' || (i.workspaceId ?? 'personal') === scope),
+  )
+  return { items: visible, incomplete: page.incomplete || visible.length !== window.items.length, window }
+}
+
+export async function getUnifiedActivity(ctx: AuthContext, refs?: ActivityRef[]) {
+  const ids = (kind: string) => refs?.filter(r => r.kind === kind).map(r => r.id)
+  // Keep the available tasks, but never interpret a failed source as an empty inbox.
+  let incomplete = false
+  async function read<T>(source: string, rows: Promise<T[]>): Promise<T[]> {
+    try {
+      return await rows
+    } catch {
+      incomplete = true
+      console.warn('Activity read failed', { source })
+      return []
+    }
+  }
+
+  const [orders, enquiries, restocks, svcEnqs, claimRows] = await Promise.all([
+    read('orders', getBuyerOrders(ctx.supabase, ctx.user.id, ids('order'))),
+    read('enquiries', getActivityEnquiries(ctx.supabase, ids('enquiry'))),
+    read('restocks', getActivityRestocks(ctx.supabase, ids('proc'))),
+    read('services', readServiceEnquiries(ctx.supabase, ids('service'))),
+    read('claims', getActivityClaims(ctx, ids('claim'))),
   ])
 
   const shopOrgIds = new Set(ctx.shopWorkspaces.map((w) => w.organization_id))
@@ -550,54 +633,42 @@ export async function getUnifiedActivity(ctx: AuthContext): Promise<ActivityItem
   const nowMs = Date.now()
   const items: ActivityItemDTO[] = []
 
-  // Open shared claims for shops and suppliers this user belongs to (prioritized as conflicts/shortages)
-  const claimOrgs = ctx.workspaces.map((w) => w.organization_id)
-  if (claimOrgs.length > 0) {
-    const { data: claimRows } = await ctx.supabase
-      .from('supplier_claims')
-      .select('id, shop_org_id, supplier_org_id, sku, outstanding_qty, value_due_paise, status, shared_with_supplier, version, updated_at, created_at')
-      .or(`shop_org_id.in.(${claimOrgs.join(',')}),supplier_org_id.in.(${claimOrgs.join(',')})`)
-      .neq('status', 'closed')
-      .order('updated_at', { ascending: false })
-      .limit(30)
-
-    for (const c of (claimRows ?? []) as Array<Record<string, unknown>>) {
-      const shopId = String(c.shop_org_id)
-      const supId = c.supplier_org_id ? String(c.supplier_org_id) : null
-      const isShop = shopOrgIds.has(shopId)
-      const isSup = Boolean(supId && supplierOrgIds.has(supId) && c.shared_with_supplier)
-      if (!isShop && !isSup) continue
-      const status = String(c.status)
-      const outstanding = Number(c.outstanding_qty ?? 0)
-      const valueRs = Math.round(Number(c.value_due_paise ?? 0) / 100)
-      const targetOrg = isShop ? shopId : supId!
-      const mode: ActingMode = isShop ? 'sell_retail' : 'sell_wholesale'
-      const needsYou =
-        (isShop && ['draft', 'correction_proposed', 'acknowledged', 'partially_resolved'].includes(status)) ||
-        (isSup && status === 'shared')
-      items.push({
-        id: `claim-${c.id}`,
-        entityId: String(c.id),
-        entityType: 'claim',
-        workspaceId: targetOrg,
-        actingMode: mode,
-        bucket: needsYou ? 'needs_you' : 'waiting',
-        priorityRank: needsYou ? 1 : 3,
-        reason: `${outstanding} unit${outstanding === 1 ? '' : 's'} still due (₹${valueRs}).`,
-        primaryActionLabel: isShop ? 'Review delivery' : 'Acknowledge claim',
-        version: Number(c.version ?? 1),
-        kind: 'claim',
-        title: `Shortage claim · ${outstanding} units due`,
-        subtitle: `₹${valueRs} goods value`,
-        status,
-        ownerLabel: needsYou ? 'Your review needed' : isShop ? 'Supplier' : 'Shopkeeper',
-        href: isShop
-          ? `/merchant?org=${encodeURIComponent(shopId)}&tab=2&focus=${encodeURIComponent(String(c.id))}`
-          : `/supplier?org=${encodeURIComponent(supId!)}&focus=${encodeURIComponent(String(c.id))}`,
-        timestamp: String(c.updated_at || c.created_at),
-        urgent: needsYou,
-      })
-    }
+  for (const c of claimRows) {
+    const shopId = String(c.shop_org_id)
+    const supId = c.supplier_org_id ? String(c.supplier_org_id) : null
+    const isShop = shopOrgIds.has(shopId)
+    const isSup = Boolean(supId && supplierOrgIds.has(supId) && c.shared_with_supplier)
+    if (!isShop && !isSup) continue
+    const status = String(c.status)
+    const outstanding = Number(c.outstanding_qty ?? 0)
+    const valueRs = Math.round(Number(c.value_due_paise ?? 0) / 100)
+    const targetOrg = isShop ? shopId : supId!
+    const mode: ActingMode = isShop ? 'sell_retail' : 'sell_wholesale'
+    const needsYou =
+      (isShop && ['draft', 'correction_proposed', 'acknowledged', 'partially_resolved'].includes(status)) ||
+      (isSup && status === 'shared')
+    items.push({
+      id: `claim-${c.id}`,
+      entityId: String(c.id),
+      entityType: 'claim',
+      workspaceId: targetOrg,
+      actingMode: mode,
+      bucket: needsYou ? 'needs_you' : 'waiting',
+      priorityRank: needsYou ? 1 : 3,
+      reason: `${outstanding} unit${outstanding === 1 ? '' : 's'} still due (₹${valueRs}).`,
+      primaryActionLabel: isShop ? 'Review delivery' : 'Acknowledge claim',
+      version: Number(c.version ?? 1),
+      kind: 'claim',
+      title: `Shortage claim · ${outstanding} units due`,
+      subtitle: `₹${valueRs} goods value`,
+      status,
+      ownerLabel: needsYou ? 'Your review needed' : isShop ? 'Supplier' : 'Shopkeeper',
+      href: isShop
+        ? `/merchant?org=${encodeURIComponent(shopId)}&tab=2&focus=${encodeURIComponent(String(c.id))}`
+        : `/supplier?org=${encodeURIComponent(supId!)}&focus=${encodeURIComponent(String(c.id))}`,
+      timestamp: String(c.updated_at || c.created_at),
+      urgent: needsYou,
+    })
   }
 
   for (const o of orders) {
@@ -696,16 +767,11 @@ export async function getUnifiedActivity(ctx: AuthContext): Promise<ActivityItem
     })
   }
 
-  for (const r of proc.requests) {
+  for (const r of restocks) {
     const isRetailer = shopOrgIds.has(r.retailer_org_id)
     const isSupplier = supplierOrgIds.has(r.supplier_org_id)
-    const rQuotes = proc.quotes.filter((q) => q.procurement_request_id === r.id)
-    const hasExpiredSent = rQuotes.some(
-      (q) => q.status === 'sent' && new Date(q.expires_at).getTime() <= nowMs,
-    )
-    const activeSentQuote = rQuotes.find(
-      (q) => q.status === 'sent' && new Date(q.expires_at).getTime() > nowMs,
-    )
+    const hasExpiredSent = r.quotes.some((q) => new Date(q.expires_at).getTime() <= nowMs)
+    const activeSentQuote = r.quotes.find((q) => new Date(q.expires_at).getTime() > nowMs)
     const done = ['received', 'declined', 'cancelled'].includes(r.status)
     const needsYou =
       !done &&
@@ -821,29 +887,49 @@ export async function getUnifiedActivity(ctx: AuthContext): Promise<ActivityItem
     })
   }
 
-  return items.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+  return {
+    items: items.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()),
+    incomplete,
+  }
 }
 
-export async function getBuyerCatalog(supabase: SupabaseClient): Promise<{
-  variants: CatalogVariantDTO[]
-  offers: PublicOfferDTO[]
-}> {
-  const [variants, offersRes] = await Promise.all([
-    getCatalogVariants(supabase),
-    supabase
-      .from('shop_availability_projection')
-      .select(
-        'shop_org_id, sku, shop_name, locality, distance_meters, delivery_window_label, accepting_orders, retail_price_paise, active, is_available, availability_band, last_confirmed_at, version',
-      )
-      .order('distance_meters', { ascending: true })
-      .order('sku', { ascending: true }),
+// The token used by PostgREST is checked independently by Auth. Never return a
+// snapshot until the identities agree, including during a session refresh.
+export async function getMarketPage<T = unknown>(
+  view: 'home' | 'buyer' | 'explore' | 'activity' | 'bookings',
+  args: Record<string, unknown> = {},
+) {
+  const db = await createServerSupabase()
+  const unavailable = { state: 'unavailable', reason: 'Unable to load this page. Please try again.' } as const
+  if (!db) return unavailable
+  const start = performance.now()
+  const elapsed = () => Math.round(performance.now() - start)
+  const [identity, read] = await Promise.all([
+    getVerifiedIdentity(db).then(auth => ({ auth, ms: elapsed() })),
+    db.rpc('market_snapshot', { p_view: view, p_args: args }).then(result => ({ result, ms: elapsed() })),
   ])
-  if (offersRes.error) throw new Error(offersRes.error.message)
-  return { variants, offers: (offersRes.data ?? []) as PublicOfferDTO[] }
+  if (process.env.SAMATVA_PERF === '1' || elapsed() > 500)
+    console.info('market read', { view, identityMs: identity.ms, databaseMs: read.ms })
+  const { auth } = identity
+  if (auth.state !== 'authenticated') return auth
+  const { data, error } = read.result
+  if (error || data?.actor !== auth.ctx.user.id || !Array.isArray(data.workspaces) || !data.page)
+    return unavailable
+  return { ...makeContext(db, auth.ctx.user, data.profile, data.workspaces), page: data.page as T }
 }
 
-export async function getBuyerOrders(supabase: SupabaseClient, buyerUserId: string): Promise<BuyerOrderDTO[]> {
-  const { data: ordersData, error } = await supabase
+export function getBuyerPage(after: number[] | null = null) {
+  return getMarketPage<{
+    items: CatalogVariantDTO[]
+    offers: PublicOfferDTO[]
+    orders: BuyerOrderDTO[]
+    next: number[] | null
+  }>('buyer', { after })
+}
+
+export async function getBuyerOrders(supabase: SupabaseClient, buyerUserId: string, ids?: string[]): Promise<BuyerOrderDTO[]> {
+  if (ids && !ids.length) return []
+  const query = supabase
     .from('orders')
     .select(
       'id, order_number, shop_org_id, fulfilment_mode, delivery_window_label, status, subtotal_paise, fee_paise, total_paise, buyer_note, status_note, version, created_at, updated_at, order_lines(sku, pack_name_snapshot, unit_label_snapshot, unit_price_paise, quantity, line_total_paise)',
@@ -851,6 +937,8 @@ export async function getBuyerOrders(supabase: SupabaseClient, buyerUserId: stri
     .eq('buyer_user_id', buyerUserId)
     .order('created_at', { ascending: false })
     .limit(50)
+  if (ids) query.in('id', ids)
+  const { data: ordersData, error } = await query
   if (error) throw new Error(error.message)
 
   const shopIds = Array.from(new Set((ordersData ?? []).map((o) => o.shop_org_id as string)))
@@ -862,10 +950,7 @@ export async function getBuyerOrders(supabase: SupabaseClient, buyerUserId: stri
 
   const [namesRes, slotStatesRes] = await Promise.all([
     shopIds.length
-      ? supabase
-          .from('shop_availability_projection')
-          .select('shop_org_id, shop_name')
-          .in('shop_org_id', shopIds)
+      ? supabase.rpc('directory_names', { p_ids: shopIds })
       : Promise.resolve({ data: [] }),
     poolOrderIds.length
       ? supabase.rpc('get_buyer_order_slot_states', { p_order_ids: poolOrderIds })

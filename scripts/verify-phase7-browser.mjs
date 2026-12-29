@@ -297,14 +297,23 @@ try {
     await checkNoOverflow(racePage, `home-${lbl}-en`)
   }
   await racePage.setViewportSize({ width: 390, height: 844 })
-  await (await profileControl(racePage, 'Language')).selectOption('mr-IN')
+  // An optimistic render can precede the preference write. Match each save
+  // before closing this context and signing in as the same buyer on mobile.
+  async function saveLanguage(language) {
+    const control = await profileControl(racePage, 'Language')
+    const [saved] = await Promise.all([
+      racePage.waitForResponse(r => r.url().endsWith('/api/workspaces/preference') &&
+        r.request().method() === 'POST' && r.request().postDataJSON()?.language === language),
+      control.selectOption(language),
+    ])
+    assert.equal(saved.status(), 200)
+    assert.equal((await saved.json()).language, language)
+  }
+  await saveLanguage('mr-IN')
   await racePage.getByText('तुम्हाला काय हवे आहे?').first().waitFor({ timeout: 5_000 })
   await checkNoOverflow(racePage, 'home-390-mr')
   await racePage.screenshot({ path: path.join(SHOT_DIR, 'home-mr-390.png'), fullPage: false })
-  await Promise.all([
-    racePage.waitForResponse((r) => r.url().includes('/api/workspaces/preference') && r.status() === 200),
-    (await profileControl(racePage, 'Language')).selectOption('en-IN'),
-  ])
+  await saveLanguage('en-IN')
   await audioCtx.close()
   await raceCtx.close()
   console.log('PASS · Late transcript guarded, unverified voice honest, Help interpret 503 offline, dry-run non-operator scoped, responsive 320–1440px')
@@ -582,6 +591,27 @@ try {
   await dReq.getByRole('button', { name: /Submit quote \(₹410 delivered\)/i }).click()
   await deccan.locator('.sam-alert.ok').waitFor({ timeout: 10_000 })
   console.log('PASS · Finding 2 (₹410 branch): Per-unit selection persisted from Ask into Trade and submitted ₹410 quote')
+
+  // Confirm the actual inbox projections while the quote is still actionable.
+  // Use separate pages to preserve the original zero-reload trade session.
+  const shopInbox = await kiranCtx.newPage()
+  const buyerInbox = await buyerCtx.newPage()
+  const supplierInbox = await deccanCtx.newPage()
+  try {
+    await Promise.all([shopInbox, buyerInbox, supplierInbox].map(page => page.goto(`${BASE_URL}/activity`)))
+    const restockTitle = 'Restock · 12 × A5 ruled notebook'
+    await shopInbox.getByRole('article').filter({ hasText: restockTitle })
+      .getByText(/quoted ₹410 delivered/).first().waitFor({ timeout: 8000 })
+    for (const page of [buyerInbox, supplierInbox]) {
+      await page.getByRole('tab').nth(1).click()
+    }
+    await supplierInbox.getByText(restockTitle, { exact: true }).first().waitFor({ timeout: 8000 })
+    await buyerInbox.getByText('30 × A5 ruled notebook', { exact: true }).first().waitFor({ timeout: 8000 })
+    assert.equal(await buyerInbox.getByText(/Restock ·|₹410 delivered/).count(), 0)
+    console.log('PASS · Activity separates customer enquiry, shop quote and supplier restock')
+  } finally {
+    await Promise.all([shopInbox, buyerInbox, supplierInbox].map(page => page.close()))
+  }
 
   // Kiran approves PO, confirms 12 received, offers ₹1,350 retail pickup
   await kiran.getByRole('button', { name: 'Approve ₹410 purchase order' }).first().waitFor({ timeout: 12_000 })

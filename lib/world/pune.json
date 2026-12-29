@@ -1,0 +1,2289 @@
+{
+  "synthetic": true,
+  "markets": [
+    {
+      "id": "M01",
+      "name": "Neighbourhood high street",
+      "area": "Kothrud",
+      "rule": "Daily retail, pickup windows, returns"
+    },
+    {
+      "id": "M02",
+      "name": "Weekly haat",
+      "area": "Pirangut",
+      "rule": "Wednesday stalls, temporary inventory and closing time"
+    },
+    {
+      "id": "M03",
+      "name": "Produce mandi",
+      "area": "Market Yard",
+      "rule": "Wholesale lots, crates, grade and weight"
+    },
+    {
+      "id": "M04",
+      "name": "Grain & spice wholesale",
+      "area": "Gultekdi",
+      "rule": "Sacks, minimum quantities and negotiated rates"
+    },
+    {
+      "id": "M05",
+      "name": "Flower bazaar",
+      "area": "Market Yard",
+      "rule": "Early morning orders and same-day spoilage"
+    },
+    {
+      "id": "M06",
+      "name": "Fish & meat market",
+      "area": "Camp",
+      "rule": "Cutoff times, freshness and cold storage"
+    },
+    {
+      "id": "M07",
+      "name": "Books & school lane",
+      "area": "Kothrud",
+      "rule": "School lists, used books and stationery"
+    },
+    {
+      "id": "M08",
+      "name": "Building materials yard",
+      "area": "Bavdhan",
+      "rule": "Bags, lengths, freight and partial receipts"
+    },
+    {
+      "id": "M09",
+      "name": "Industrial cluster",
+      "area": "Bhosari",
+      "rule": "Parts, bolts, production inputs and service contracts"
+    },
+    {
+      "id": "M10",
+      "name": "Cloth bazaar",
+      "area": "Raviwar Peth",
+      "rule": "Fabric by metre, colour lots and alterations"
+    },
+    {
+      "id": "M11",
+      "name": "Electronics lane",
+      "area": "Budhwar Peth",
+      "rule": "Model compatibility, serials and repair"
+    },
+    {
+      "id": "M12",
+      "name": "Mall & organised retail",
+      "area": "Viman Nagar",
+      "rule": "Branch-specific stock and exchanges"
+    },
+    {
+      "id": "M13",
+      "name": "Food street",
+      "area": "Camp",
+      "rule": "Prepared meals, takeaway and timed pickup"
+    },
+    {
+      "id": "M14",
+      "name": "Hospitality district",
+      "area": "Baner",
+      "rule": "Room nights, event leads and kitchen supplies"
+    },
+    {
+      "id": "M15",
+      "name": "Campus & institutional buying",
+      "area": "Shivajinagar",
+      "rule": "Bulk requests, internal approvals and budgets"
+    },
+    {
+      "id": "M16",
+      "name": "Village producer network",
+      "area": "Mulshi",
+      "rule": "Harvest collections, cooperatives and consolidation"
+    },
+    {
+      "id": "M17",
+      "name": "Tourism & craft bazaar",
+      "area": "Lonavala",
+      "rule": "Visitor demand, souvenirs and local stays"
+    },
+    {
+      "id": "M18",
+      "name": "Highway services",
+      "area": "Talegaon",
+      "rule": "Roadside meals, motel stays and fleet maintenance"
+    },
+    {
+      "id": "M19",
+      "name": "Reuse & repair market",
+      "area": "Juna Bazaar",
+      "rule": "Unique used items, grading, trade-in and repair"
+    },
+    {
+      "id": "M20",
+      "name": "Wholesale fulfilment hub",
+      "area": "Chakan",
+      "rule": "Route consolidation and warehouse transfer"
+    },
+    {
+      "id": "M21",
+      "name": "Home & social commerce",
+      "area": "Wakad",
+      "rule": "Pre-orders, home kitchens and maker batches"
+    },
+    {
+      "id": "M22",
+      "name": "Festival pop-up",
+      "area": "Deccan",
+      "rule": "Seasonal stall dates and bookings"
+    },
+    {
+      "id": "M23",
+      "name": "Business park",
+      "area": "Hinjawadi",
+      "rule": "Office supply, staff meals and facilities"
+    },
+    {
+      "id": "M24",
+      "name": "Online procurement desk",
+      "area": "Pune region",
+      "rule": "Private RFQs, approvals and expiry"
+    }
+  ],
+  "participants": [
+    {
+      "id": "R01",
+      "group": "Retail",
+      "name": "Kiran Stationery",
+      "kind": "Stationery",
+      "market": "M07",
+      "offer": "A5 ruled notebooks"
+    },
+    {
+      "id": "R02",
+      "group": "Retail",
+      "name": "Asha Kirana",
+      "kind": "Kirana",
+      "market": "M01",
+      "offer": "Oil and tea"
+    },
+    {
+      "id": "R03",
+      "group": "Retail",
+      "name": "Kothrud BuildSupply",
+      "kind": "Construction dealer",
+      "market": "M08",
+      "offer": "50 kg cement bags"
+    },
+    {
+      "id": "R04",
+      "group": "Retail",
+      "name": "Mogra Medical",
+      "kind": "Pharmacy",
+      "market": "M01",
+      "offer": "Non-drug supplies only"
+    },
+    {
+      "id": "R05",
+      "group": "Retail",
+      "name": "Lok Tools",
+      "kind": "Hardware",
+      "market": "M08",
+      "offer": "Drill bits"
+    },
+    {
+      "id": "R06",
+      "group": "Retail",
+      "name": "Sakali Fresh",
+      "kind": "Greengrocer",
+      "market": "M02",
+      "offer": "Leafy greens"
+    },
+    {
+      "id": "R07",
+      "group": "Retail",
+      "name": "Anar Basket",
+      "kind": "Fruit stall",
+      "market": "M03",
+      "offer": "Seasonal fruit"
+    },
+    {
+      "id": "R08",
+      "group": "Retail",
+      "name": "Gokul Corner",
+      "kind": "Dairy booth",
+      "market": "M01",
+      "offer": "Milk and curd"
+    },
+    {
+      "id": "R09",
+      "group": "Retail",
+      "name": "Konkan Catch",
+      "kind": "Fishmonger",
+      "market": "M06",
+      "offer": "Fresh fish"
+    },
+    {
+      "id": "R10",
+      "group": "Retail",
+      "name": "Meadow Cuts",
+      "kind": "Butcher",
+      "market": "M06",
+      "offer": "Poultry portions"
+    },
+    {
+      "id": "R11",
+      "group": "Retail",
+      "name": "Bhakri Flour Mill",
+      "kind": "Grain mill",
+      "market": "M04",
+      "offer": "Fresh flour"
+    },
+    {
+      "id": "R12",
+      "group": "Retail",
+      "name": "Red Chilli House",
+      "kind": "Spice shop",
+      "market": "M04",
+      "offer": "Masala by weight"
+    },
+    {
+      "id": "R13",
+      "group": "Retail",
+      "name": "Petal Stop",
+      "kind": "Florist",
+      "market": "M05",
+      "offer": "Marigold garlands"
+    },
+    {
+      "id": "R14",
+      "group": "Retail",
+      "name": "Srushti Books",
+      "kind": "Bookshop",
+      "market": "M07",
+      "offer": "Textbooks"
+    },
+    {
+      "id": "R15",
+      "group": "Retail",
+      "name": "Campus Copy",
+      "kind": "Print & copy",
+      "market": "M07",
+      "offer": "Print jobs"
+    },
+    {
+      "id": "R16",
+      "group": "Retail",
+      "name": "Office Loft",
+      "kind": "Office supplies",
+      "market": "M23",
+      "offer": "Folders and files"
+    },
+    {
+      "id": "R17",
+      "group": "Retail",
+      "name": "Prakash Electric",
+      "kind": "Electrical",
+      "market": "M08",
+      "offer": "Switch plates"
+    },
+    {
+      "id": "R18",
+      "group": "Retail",
+      "name": "Blue Pipe Works",
+      "kind": "Plumbing supplies",
+      "market": "M08",
+      "offer": "PVC fittings"
+    },
+    {
+      "id": "R19",
+      "group": "Retail",
+      "name": "Rang Mahal",
+      "kind": "Paint dealer",
+      "market": "M08",
+      "offer": "Wall paint"
+    },
+    {
+      "id": "R20",
+      "group": "Retail",
+      "name": "Stone & Clay",
+      "kind": "Tile showroom",
+      "market": "M08",
+      "offer": "Floor tiles"
+    },
+    {
+      "id": "R21",
+      "group": "Retail",
+      "name": "Timberline",
+      "kind": "Furniture",
+      "market": "M12",
+      "offer": "Dining sets"
+    },
+    {
+      "id": "R22",
+      "group": "Retail",
+      "name": "Steel Shelf",
+      "kind": "Kitchenware",
+      "market": "M01",
+      "offer": "Steel vessels"
+    },
+    {
+      "id": "R23",
+      "group": "Retail",
+      "name": "Navi Mobile",
+      "kind": "Mobile accessories",
+      "market": "M11",
+      "offer": "Phone cases"
+    },
+    {
+      "id": "R24",
+      "group": "Retail",
+      "name": "Core Byte",
+      "kind": "Computer store",
+      "market": "M11",
+      "offer": "Keyboards"
+    },
+    {
+      "id": "R25",
+      "group": "Retail",
+      "name": "Cool Home",
+      "kind": "Appliances",
+      "market": "M12",
+      "offer": "Fans"
+    },
+    {
+      "id": "R26",
+      "group": "Retail",
+      "name": "Focus Optical",
+      "kind": "Optician",
+      "market": "M01",
+      "offer": "Frames only"
+    },
+    {
+      "id": "R27",
+      "group": "Retail",
+      "name": "Soft Leaf",
+      "kind": "Beauty supplies",
+      "market": "M12",
+      "offer": "Cosmetic kits"
+    },
+    {
+      "id": "R28",
+      "group": "Retail",
+      "name": "Tiny Steps",
+      "kind": "Baby care",
+      "market": "M01",
+      "offer": "Diaper packs"
+    },
+    {
+      "id": "R29",
+      "group": "Retail",
+      "name": "Paw Pantry",
+      "kind": "Pet supplies",
+      "market": "M01",
+      "offer": "Pet food"
+    },
+    {
+      "id": "R30",
+      "group": "Retail",
+      "name": "Utsav Sarees",
+      "kind": "Traditional wear",
+      "market": "M10",
+      "offer": "Sarees"
+    },
+    {
+      "id": "R31",
+      "group": "Retail",
+      "name": "Thread Lane",
+      "kind": "Fabric merchant",
+      "market": "M10",
+      "offer": "Fabric by metre"
+    },
+    {
+      "id": "R32",
+      "group": "Retail",
+      "name": "Cotton Circle",
+      "kind": "Apparel",
+      "market": "M12",
+      "offer": "Ready-made clothing"
+    },
+    {
+      "id": "R33",
+      "group": "Retail",
+      "name": "Walkwell",
+      "kind": "Footwear",
+      "market": "M12",
+      "offer": "Sandals"
+    },
+    {
+      "id": "R34",
+      "group": "Retail",
+      "name": "Bindu Trinkets",
+      "kind": "Costume jewellery",
+      "market": "M17",
+      "offer": "Handmade earrings"
+    },
+    {
+      "id": "R35",
+      "group": "Retail",
+      "name": "Pot & Loom",
+      "kind": "Handicraft stall",
+      "market": "M17",
+      "offer": "Painted pottery"
+    },
+    {
+      "id": "R36",
+      "group": "Retail",
+      "name": "Play Yard",
+      "kind": "Sports goods",
+      "market": "M07",
+      "offer": "Cricket equipment"
+    },
+    {
+      "id": "R37",
+      "group": "Retail",
+      "name": "Gully Games",
+      "kind": "Toys",
+      "market": "M12",
+      "offer": "Board games"
+    },
+    {
+      "id": "R38",
+      "group": "Retail",
+      "name": "Sapling Stop",
+      "kind": "Nursery",
+      "market": "M02",
+      "offer": "Saplings"
+    },
+    {
+      "id": "R39",
+      "group": "Retail",
+      "name": "Kisan Shelf",
+      "kind": "Farm equipment",
+      "market": "M16",
+      "offer": "Hand tools"
+    },
+    {
+      "id": "R40",
+      "group": "Retail",
+      "name": "Agro Drip",
+      "kind": "Irrigation",
+      "market": "M16",
+      "offer": "Drip lines"
+    },
+    {
+      "id": "R41",
+      "group": "Retail",
+      "name": "Motor Mile",
+      "kind": "Auto parts",
+      "market": "M18",
+      "offer": "Spare filters"
+    },
+    {
+      "id": "R42",
+      "group": "Retail",
+      "name": "Chakra Cycles",
+      "kind": "Cycle shop",
+      "market": "M01",
+      "offer": "Bicycle spares"
+    },
+    {
+      "id": "R43",
+      "group": "Retail",
+      "name": "Clean Cart",
+      "kind": "Cleaning supplies",
+      "market": "M23",
+      "offer": "Refill packs"
+    },
+    {
+      "id": "R44",
+      "group": "Retail",
+      "name": "Neighbour Mart",
+      "kind": "Supermarket",
+      "market": "M12",
+      "offer": "Household staples"
+    },
+    {
+      "id": "R45",
+      "group": "Retail",
+      "name": "Nori Pantry",
+      "kind": "International grocery",
+      "market": "M12",
+      "offer": "Ramen and sauces"
+    },
+    {
+      "id": "R46",
+      "group": "Retail",
+      "name": "Second Page",
+      "kind": "Used books",
+      "market": "M19",
+      "offer": "Single-copy books"
+    },
+    {
+      "id": "R47",
+      "group": "Retail",
+      "name": "Once More",
+      "kind": "Refurbished devices",
+      "market": "M19",
+      "offer": "Used laptops"
+    },
+    {
+      "id": "R48",
+      "group": "Retail",
+      "name": "Deepa Decor",
+      "kind": "Seasonal stall",
+      "market": "M22",
+      "offer": "Festival lamps"
+    },
+    {
+      "id": "R49",
+      "group": "Retail",
+      "name": "Village Collective",
+      "kind": "Self-help group shop",
+      "market": "M21",
+      "offer": "Pickles and papad"
+    },
+    {
+      "id": "R50",
+      "group": "Retail",
+      "name": "Green Refill",
+      "kind": "Zero-waste store",
+      "market": "M01",
+      "offer": "Loose pulses"
+    },
+    {
+      "id": "H01",
+      "group": "Stays",
+      "name": "Ghat Lodge",
+      "kind": "Budget lodge",
+      "market": "M18",
+      "offer": "Economy rooms"
+    },
+    {
+      "id": "H02",
+      "group": "Stays",
+      "name": "Meridian House",
+      "kind": "Business hotel",
+      "market": "M23",
+      "offer": "Weeknight stays"
+    },
+    {
+      "id": "H03",
+      "group": "Stays",
+      "name": "The Banyan Court",
+      "kind": "Luxury hotel",
+      "market": "M14",
+      "offer": "Suites and banquets"
+    },
+    {
+      "id": "H04",
+      "group": "Stays",
+      "name": "Peth Wada",
+      "kind": "Heritage-style stay",
+      "market": "M17",
+      "offer": "Heritage rooms"
+    },
+    {
+      "id": "H05",
+      "group": "Stays",
+      "name": "Paper Moon",
+      "kind": "Boutique hotel",
+      "market": "M14",
+      "offer": "Design rooms"
+    },
+    {
+      "id": "H06",
+      "group": "Stays",
+      "name": "Mist Valley",
+      "kind": "Resort",
+      "market": "M17",
+      "offer": "Weekend packages"
+    },
+    {
+      "id": "H07",
+      "group": "Stays",
+      "name": "Mulshi Nest",
+      "kind": "Homestay",
+      "market": "M16",
+      "offer": "Family stays"
+    },
+    {
+      "id": "H08",
+      "group": "Stays",
+      "name": "Backpack Courtyard",
+      "kind": "Backpacker hostel",
+      "market": "M17",
+      "offer": "Shared dorm beds"
+    },
+    {
+      "id": "H09",
+      "group": "Stays",
+      "name": "Waystone",
+      "kind": "Highway motel",
+      "market": "M18",
+      "offer": "Overnight rooms"
+    },
+    {
+      "id": "H10",
+      "group": "Stays",
+      "name": "Saanjh Nivas",
+      "kind": "Guest house",
+      "market": "M15",
+      "offer": "Visiting faculty stays"
+    },
+    {
+      "id": "H11",
+      "group": "Stays",
+      "name": "Atrium Residences",
+      "kind": "Serviced apartments",
+      "market": "M23",
+      "offer": "Monthly stays"
+    },
+    {
+      "id": "H12",
+      "group": "Stays",
+      "name": "Mati Farms",
+      "kind": "Farm stay",
+      "market": "M16",
+      "offer": "Farm visits"
+    },
+    {
+      "id": "H13",
+      "group": "Stays",
+      "name": "Hill Canvas",
+      "kind": "Campsite",
+      "market": "M17",
+      "offer": "Tent nights"
+    },
+    {
+      "id": "H14",
+      "group": "Stays",
+      "name": "Seva Sadan",
+      "kind": "Pilgrim lodging",
+      "market": "M01",
+      "offer": "Group beds"
+    },
+    {
+      "id": "H15",
+      "group": "Stays",
+      "name": "Monsoon Villas",
+      "kind": "Holiday villas",
+      "market": "M17",
+      "offer": "Whole-property stays"
+    },
+    {
+      "id": "H16",
+      "group": "Stays",
+      "name": "Junction Pods",
+      "kind": "Capsule hotel",
+      "market": "M18",
+      "offer": "Short stays"
+    },
+    {
+      "id": "F01",
+      "group": "Food",
+      "name": "Sahyadri Kitchen",
+      "kind": "Restaurant",
+      "market": "M14",
+      "offer": "Thalis"
+    },
+    {
+      "id": "F02",
+      "group": "Food",
+      "name": "Dabba Route",
+      "kind": "Tiffin service",
+      "market": "M21",
+      "offer": "Lunch subscriptions"
+    },
+    {
+      "id": "F03",
+      "group": "Food",
+      "name": "Mitra Chai",
+      "kind": "Tea stall",
+      "market": "M13",
+      "offer": "Tea by cup"
+    },
+    {
+      "id": "F04",
+      "group": "Food",
+      "name": "Oven Storybook",
+      "kind": "Bakery",
+      "market": "M01",
+      "offer": "Bread and cakes"
+    },
+    {
+      "id": "F05",
+      "group": "Food",
+      "name": "Amba Mithai",
+      "kind": "Sweet shop",
+      "market": "M13",
+      "offer": "Festival boxes"
+    },
+    {
+      "id": "F06",
+      "group": "Food",
+      "name": "Maval Dhaba",
+      "kind": "Dhaba",
+      "market": "M18",
+      "offer": "Highway meals"
+    },
+    {
+      "id": "F07",
+      "group": "Food",
+      "name": "Bean Ledger",
+      "kind": "Café",
+      "market": "M23",
+      "offer": "Coffee"
+    },
+    {
+      "id": "F08",
+      "group": "Food",
+      "name": "Mula Meals",
+      "kind": "Caterer",
+      "market": "M24",
+      "offer": "Events by headcount"
+    },
+    {
+      "id": "F09",
+      "group": "Food",
+      "name": "Quick Wok",
+      "kind": "Cloud kitchen",
+      "market": "M21",
+      "offer": "Delivery meals"
+    },
+    {
+      "id": "F10",
+      "group": "Food",
+      "name": "Modak Cart",
+      "kind": "Street vendor",
+      "market": "M22",
+      "offer": "Fresh snacks"
+    },
+    {
+      "id": "F11",
+      "group": "Food",
+      "name": "Rice & Roll",
+      "kind": "Japanese-inspired counter",
+      "market": "M12",
+      "offer": "Bento sets"
+    },
+    {
+      "id": "F12",
+      "group": "Food",
+      "name": "Mess No. 4",
+      "kind": "Canteen",
+      "market": "M15",
+      "offer": "Student meals"
+    },
+    {
+      "id": "W01",
+      "group": "Supply",
+      "name": "Deccan Paper Co.",
+      "kind": "Stationery wholesaler",
+      "market": "M20",
+      "offer": "Paper and notebook cartons"
+    },
+    {
+      "id": "W02",
+      "group": "Supply",
+      "name": "Sahyadri Traders",
+      "kind": "FMCG distributor",
+      "market": "M03",
+      "offer": "Oil and daily essentials"
+    },
+    {
+      "id": "W03",
+      "group": "Supply",
+      "name": "Deccan Wholesale",
+      "kind": "Spice wholesaler",
+      "market": "M04",
+      "offer": "Tea and spices"
+    },
+    {
+      "id": "W04",
+      "group": "Supply",
+      "name": "Ghat Materials",
+      "kind": "Building material stockist",
+      "market": "M08",
+      "offer": "Cement and fittings"
+    },
+    {
+      "id": "W05",
+      "group": "Supply",
+      "name": "Swan Care Supply",
+      "kind": "Personal care distributor",
+      "market": "M20",
+      "offer": "Non-drug essentials"
+    },
+    {
+      "id": "W06",
+      "group": "Supply",
+      "name": "Pimpri Components",
+      "kind": "Industrial distributor",
+      "market": "M09",
+      "offer": "Hardware and parts"
+    },
+    {
+      "id": "W07",
+      "group": "Supply",
+      "name": "Valley Growers",
+      "kind": "Farmer producer organisation",
+      "market": "M16",
+      "offer": "Graded fruit and greens"
+    },
+    {
+      "id": "W08",
+      "group": "Supply",
+      "name": "Mula Milk Union",
+      "kind": "Dairy cooperative",
+      "market": "M16",
+      "offer": "Milk and butter"
+    },
+    {
+      "id": "W09",
+      "group": "Supply",
+      "name": "Blue Dock",
+      "kind": "Cold chain wholesaler",
+      "market": "M06",
+      "offer": "Fish and poultry"
+    },
+    {
+      "id": "W10",
+      "group": "Supply",
+      "name": "Field Mill",
+      "kind": "Grain processor",
+      "market": "M04",
+      "offer": "Rice and pulses"
+    },
+    {
+      "id": "W11",
+      "group": "Supply",
+      "name": "Scent Fields",
+      "kind": "Flower grower",
+      "market": "M16",
+      "offer": "Flowers and saplings"
+    },
+    {
+      "id": "W12",
+      "group": "Supply",
+      "name": "Neem Workshop",
+      "kind": "Furniture maker",
+      "market": "M09",
+      "offer": "Wooden chairs"
+    },
+    {
+      "id": "W13",
+      "group": "Supply",
+      "name": "Tech Bay",
+      "kind": "Electronics distributor",
+      "market": "M11",
+      "offer": "Appliances and accessories"
+    },
+    {
+      "id": "W14",
+      "group": "Supply",
+      "name": "Warp Network",
+      "kind": "Textile distributor",
+      "market": "M10",
+      "offer": "Linen and apparel"
+    },
+    {
+      "id": "W15",
+      "group": "Supply",
+      "name": "Hands Together",
+      "kind": "Artisan cooperative",
+      "market": "M16",
+      "offer": "Crafts"
+    },
+    {
+      "id": "W16",
+      "group": "Supply",
+      "name": "Recess Supply",
+      "kind": "School goods distributor",
+      "market": "M20",
+      "offer": "Toys and sports gear"
+    },
+    {
+      "id": "W17",
+      "group": "Supply",
+      "name": "Tide Imports",
+      "kind": "Domestic importer-distributor",
+      "market": "M20",
+      "offer": "International pantry goods"
+    },
+    {
+      "id": "W18",
+      "group": "Supply",
+      "name": "Sheet Works",
+      "kind": "Paper manufacturer",
+      "market": "M09",
+      "offer": "Notebooks and paper"
+    },
+    {
+      "id": "W19",
+      "group": "Supply",
+      "name": "Riverbank Farms",
+      "kind": "Grain producer group",
+      "market": "M16",
+      "offer": "Paddy and pulses"
+    },
+    {
+      "id": "B01",
+      "group": "Institutions",
+      "name": "Prerna School",
+      "kind": "School",
+      "market": "M15",
+      "offer": "School supplies budget"
+    },
+    {
+      "id": "B02",
+      "group": "Institutions",
+      "name": "Nadi College",
+      "kind": "College",
+      "market": "M15",
+      "offer": "Campus procurement"
+    },
+    {
+      "id": "B03",
+      "group": "Institutions",
+      "name": "Kadam Office",
+      "kind": "Corporate office",
+      "market": "M23",
+      "offer": "Facilities budget"
+    },
+    {
+      "id": "B04",
+      "group": "Institutions",
+      "name": "Unity Care",
+      "kind": "Hospital",
+      "market": "M24",
+      "offer": "Facilities only"
+    },
+    {
+      "id": "B05",
+      "group": "Institutions",
+      "name": "Mitra Dental",
+      "kind": "Clinic",
+      "market": "M01",
+      "offer": "Administrative supplies"
+    },
+    {
+      "id": "B06",
+      "group": "Institutions",
+      "name": "Garden Heights",
+      "kind": "Housing society",
+      "market": "M01",
+      "offer": "Common works"
+    },
+    {
+      "id": "B07",
+      "group": "Institutions",
+      "name": "Nirman Projects",
+      "kind": "Construction contractor",
+      "market": "M08",
+      "offer": "Site buying"
+    },
+    {
+      "id": "B08",
+      "group": "Institutions",
+      "name": "Arc Components",
+      "kind": "Factory",
+      "market": "M09",
+      "offer": "Workshop inputs"
+    },
+    {
+      "id": "B09",
+      "group": "Institutions",
+      "name": "Aadhar Library",
+      "kind": "Community NGO",
+      "market": "M15",
+      "offer": "Learning kits"
+    },
+    {
+      "id": "B10",
+      "group": "Institutions",
+      "name": "Civic Hall",
+      "kind": "Public institution",
+      "market": "M24",
+      "offer": "Illustrative enquiries only"
+    },
+    {
+      "id": "B11",
+      "group": "Institutions",
+      "name": "Open Stage",
+      "kind": "Event organiser",
+      "market": "M22",
+      "offer": "Event procurement"
+    },
+    {
+      "id": "B12",
+      "group": "Institutions",
+      "name": "Hill Students",
+      "kind": "PG residence",
+      "market": "M23",
+      "offer": "Monthly operations"
+    },
+    {
+      "id": "S01",
+      "group": "Services",
+      "name": "Pune Bindery Studio",
+      "kind": "Binding",
+      "market": "M07",
+      "offer": "Spiral binding"
+    },
+    {
+      "id": "S02",
+      "group": "Services",
+      "name": "Flow Fix",
+      "kind": "Plumber",
+      "market": "M01",
+      "offer": "Tap repair visit"
+    },
+    {
+      "id": "S03",
+      "group": "Services",
+      "name": "Safe Wire",
+      "kind": "Electrician",
+      "market": "M01",
+      "offer": "Lighting installation"
+    },
+    {
+      "id": "S04",
+      "group": "Services",
+      "name": "Device Lab",
+      "kind": "Repair workshop",
+      "market": "M11",
+      "offer": "Device diagnostics"
+    },
+    {
+      "id": "S05",
+      "group": "Services",
+      "name": "Wash Lane",
+      "kind": "Commercial laundry",
+      "market": "M14",
+      "offer": "Linen per kg"
+    },
+    {
+      "id": "S06",
+      "group": "Services",
+      "name": "Bloom Studio",
+      "kind": "Event florist",
+      "market": "M05",
+      "offer": "Venue decoration"
+    },
+    {
+      "id": "S07",
+      "group": "Services",
+      "name": "Rotor Works",
+      "kind": "Equipment servicing",
+      "market": "M09",
+      "offer": "Inspection visits"
+    },
+    {
+      "id": "S08",
+      "group": "Services",
+      "name": "Fresh Room",
+      "kind": "Housekeeping",
+      "market": "M14",
+      "offer": "Cleaning per visit"
+    },
+    {
+      "id": "S09",
+      "group": "Services",
+      "name": "Roots & Rows",
+      "kind": "Gardening",
+      "market": "M16",
+      "offer": "Maintenance plans"
+    },
+    {
+      "id": "S10",
+      "group": "Services",
+      "name": "Tailor Table",
+      "kind": "Tailor",
+      "market": "M10",
+      "offer": "Alterations"
+    },
+    {
+      "id": "S11",
+      "group": "Services",
+      "name": "Studio Nine",
+      "kind": "Photographer",
+      "market": "M22",
+      "offer": "Event coverage"
+    },
+    {
+      "id": "S12",
+      "group": "Services",
+      "name": "Curl Corner",
+      "kind": "Salon",
+      "market": "M12",
+      "offer": "Booked appointments"
+    },
+    {
+      "id": "S13",
+      "group": "Services",
+      "name": "Skill Bridge",
+      "kind": "Tutor",
+      "market": "M15",
+      "offer": "Hourly classes"
+    },
+    {
+      "id": "S14",
+      "group": "Services",
+      "name": "Pit Lane",
+      "kind": "Mechanic",
+      "market": "M18",
+      "offer": "Vehicle repair"
+    },
+    {
+      "id": "S15",
+      "group": "Services",
+      "name": "Ledger Desk",
+      "kind": "Bookkeeping",
+      "market": "M23",
+      "offer": "Monthly books"
+    },
+    {
+      "id": "S16",
+      "group": "Services",
+      "name": "Blue Signal",
+      "kind": "Design studio",
+      "market": "M21",
+      "offer": "Packaging artwork"
+    },
+    {
+      "id": "L01",
+      "group": "Operations",
+      "name": "Westline Freight",
+      "kind": "Truck operator",
+      "market": "M20",
+      "offer": "Bulk haulage"
+    },
+    {
+      "id": "L02",
+      "group": "Operations",
+      "name": "Last Mile Riders",
+      "kind": "Courier group",
+      "market": "M23",
+      "offer": "Local delivery"
+    },
+    {
+      "id": "L03",
+      "group": "Operations",
+      "name": "Rack House",
+      "kind": "Warehouse",
+      "market": "M20",
+      "offer": "Pallet storage"
+    },
+    {
+      "id": "L04",
+      "group": "Operations",
+      "name": "Loop Back",
+      "kind": "Returns collector",
+      "market": "M19",
+      "offer": "Reverse logistics"
+    },
+    {
+      "id": "L05",
+      "group": "Operations",
+      "name": "Farm Link",
+      "kind": "Collection centre",
+      "market": "M16",
+      "offer": "Producer collection"
+    },
+    {
+      "id": "L06",
+      "group": "Operations",
+      "name": "Frost Road",
+      "kind": "Cold chain operator",
+      "market": "M20",
+      "offer": "Cold transport"
+    }
+  ],
+  "customers": [
+    {
+      "id": "C01",
+      "name": "Meera",
+      "kind": "Parent",
+      "language": "Marathi",
+      "need": "30 A5 notebooks and two reports bound"
+    },
+    {
+      "id": "C02",
+      "name": "Kavya",
+      "kind": "Student",
+      "language": "Hindi",
+      "need": "Second-hand textbook and binding"
+    },
+    {
+      "id": "C03",
+      "name": "Aman",
+      "kind": "Tenant",
+      "language": "Hinglish",
+      "need": "Tap repair with parts quoted separately"
+    },
+    {
+      "id": "C04",
+      "name": "Vasudha",
+      "kind": "Senior shopper",
+      "language": "Marathi",
+      "need": "Repeat staples, read the quantities aloud"
+    },
+    {
+      "id": "C05",
+      "name": "Kunal",
+      "kind": "Shared flat organiser",
+      "language": "English",
+      "need": "Split grocery needs among flatmates"
+    },
+    {
+      "id": "C06",
+      "name": "Isha",
+      "kind": "Caregiver",
+      "language": "Hindi",
+      "need": "Availability of cotton rolls only"
+    },
+    {
+      "id": "C07",
+      "name": "Rafi",
+      "kind": "Shift worker",
+      "language": "Hindi",
+      "need": "Meal plan and a short stay"
+    },
+    {
+      "id": "C08",
+      "name": "Tara",
+      "kind": "Independent creator",
+      "language": "English",
+      "need": "Packaging mock-up for a stall"
+    },
+    {
+      "id": "C09",
+      "name": "Dev",
+      "kind": "Farm household",
+      "language": "Marathi",
+      "need": "Drip line and tools"
+    },
+    {
+      "id": "C10",
+      "name": "Amrita",
+      "kind": "Festival shopper",
+      "language": "Marathi",
+      "need": "Clay lamps and morning flowers"
+    },
+    {
+      "id": "C11",
+      "name": "Joel",
+      "kind": "Visitor",
+      "language": "English",
+      "need": "Dorm enquiry and bento pickup"
+    },
+    {
+      "id": "C12",
+      "name": "Noor",
+      "kind": "Event host",
+      "language": "Hindi",
+      "need": "Venue quote for 120 guests"
+    },
+    {
+      "id": "C13",
+      "name": "Sana",
+      "kind": "Home baker",
+      "language": "Hinglish",
+      "need": "Flour and butter, compare packs"
+    },
+    {
+      "id": "C14",
+      "name": "Riya",
+      "kind": "Commuter",
+      "language": "English",
+      "need": "Filter replacement near a roadside stay"
+    },
+    {
+      "id": "C15",
+      "name": "Mohan",
+      "kind": "Assisted shopper",
+      "language": "Marathi",
+      "need": "Review a spoken grocery list before sending"
+    },
+    {
+      "id": "C16",
+      "name": "Rohit",
+      "kind": "Business traveller",
+      "language": "English",
+      "need": "Two nights and laundry"
+    },
+    {
+      "id": "C17",
+      "name": "Leela",
+      "kind": "Cost-conscious buyer",
+      "language": "Hindi",
+      "need": "Check a refurbished laptop and repair terms"
+    },
+    {
+      "id": "C18",
+      "name": "Nitin",
+      "kind": "New homeowner",
+      "language": "Marathi",
+      "need": "Paint, tiles and an installation quote"
+    }
+  ],
+  "connections": [
+    {
+      "buyer": "R01",
+      "provider": "W01",
+      "need": "A5 notebooks"
+    },
+    {
+      "buyer": "R01",
+      "provider": "S01",
+      "need": "Binding"
+    },
+    {
+      "buyer": "R02",
+      "provider": "W02",
+      "need": "Sunflower oil"
+    },
+    {
+      "buyer": "R02",
+      "provider": "W03",
+      "need": "Tea"
+    },
+    {
+      "buyer": "R03",
+      "provider": "W04",
+      "need": "Cement"
+    },
+    {
+      "buyer": "R03",
+      "provider": "L01",
+      "need": "Freight"
+    },
+    {
+      "buyer": "R04",
+      "provider": "W05",
+      "need": "Cotton rolls"
+    },
+    {
+      "buyer": "R05",
+      "provider": "W06",
+      "need": "Tool sets"
+    },
+    {
+      "buyer": "R06",
+      "provider": "W07",
+      "need": "Vegetable crates"
+    },
+    {
+      "buyer": "R07",
+      "provider": "W07",
+      "need": "Fruit crates"
+    },
+    {
+      "buyer": "R08",
+      "provider": "W08",
+      "need": "Milk pouches"
+    },
+    {
+      "buyer": "R09",
+      "provider": "W09",
+      "need": "Chilled fish"
+    },
+    {
+      "buyer": "R10",
+      "provider": "W09",
+      "need": "Chilled poultry"
+    },
+    {
+      "buyer": "R11",
+      "provider": "W10",
+      "need": "Wheat"
+    },
+    {
+      "buyer": "R12",
+      "provider": "W03",
+      "need": "Whole spices"
+    },
+    {
+      "buyer": "R13",
+      "provider": "W11",
+      "need": "Loose flowers"
+    },
+    {
+      "buyer": "R14",
+      "provider": "W01",
+      "need": "Books"
+    },
+    {
+      "buyer": "R15",
+      "provider": "W01",
+      "need": "Paper reams"
+    },
+    {
+      "buyer": "R16",
+      "provider": "W01",
+      "need": "File packs"
+    },
+    {
+      "buyer": "R17",
+      "provider": "W06",
+      "need": "Switches"
+    },
+    {
+      "buyer": "R18",
+      "provider": "W04",
+      "need": "Pipe cartons"
+    },
+    {
+      "buyer": "R19",
+      "provider": "W04",
+      "need": "Paint tins"
+    },
+    {
+      "buyer": "R20",
+      "provider": "W04",
+      "need": "Tile boxes"
+    },
+    {
+      "buyer": "R21",
+      "provider": "W12",
+      "need": "Wooden chairs"
+    },
+    {
+      "buyer": "R22",
+      "provider": "W06",
+      "need": "Cookware"
+    },
+    {
+      "buyer": "R23",
+      "provider": "W13",
+      "need": "Cases"
+    },
+    {
+      "buyer": "R24",
+      "provider": "W13",
+      "need": "Peripherals"
+    },
+    {
+      "buyer": "R25",
+      "provider": "W13",
+      "need": "Appliances"
+    },
+    {
+      "buyer": "R26",
+      "provider": "W05",
+      "need": "Frames"
+    },
+    {
+      "buyer": "R27",
+      "provider": "W05",
+      "need": "Cosmetics"
+    },
+    {
+      "buyer": "R28",
+      "provider": "W05",
+      "need": "Diapers"
+    },
+    {
+      "buyer": "R29",
+      "provider": "W02",
+      "need": "Pet food"
+    },
+    {
+      "buyer": "R30",
+      "provider": "W14",
+      "need": "Sarees"
+    },
+    {
+      "buyer": "R31",
+      "provider": "W14",
+      "need": "Fabric rolls"
+    },
+    {
+      "buyer": "R32",
+      "provider": "W14",
+      "need": "Garments"
+    },
+    {
+      "buyer": "R33",
+      "provider": "W14",
+      "need": "Footwear"
+    },
+    {
+      "buyer": "R34",
+      "provider": "W15",
+      "need": "Accessories"
+    },
+    {
+      "buyer": "R35",
+      "provider": "W15",
+      "need": "Pottery"
+    },
+    {
+      "buyer": "R36",
+      "provider": "W16",
+      "need": "Sports kits"
+    },
+    {
+      "buyer": "R37",
+      "provider": "W16",
+      "need": "Games"
+    },
+    {
+      "buyer": "R38",
+      "provider": "W11",
+      "need": "Plants"
+    },
+    {
+      "buyer": "R39",
+      "provider": "W06",
+      "need": "Farm tools"
+    },
+    {
+      "buyer": "R40",
+      "provider": "W04",
+      "need": "Tubing"
+    },
+    {
+      "buyer": "R41",
+      "provider": "W06",
+      "need": "Filter cartons"
+    },
+    {
+      "buyer": "R42",
+      "provider": "W06",
+      "need": "Chains"
+    },
+    {
+      "buyer": "R43",
+      "provider": "W02",
+      "need": "Cleaning products"
+    },
+    {
+      "buyer": "R44",
+      "provider": "W02",
+      "need": "Groceries"
+    },
+    {
+      "buyer": "R44",
+      "provider": "W08",
+      "need": "Dairy"
+    },
+    {
+      "buyer": "R45",
+      "provider": "W17",
+      "need": "Imported packaged foods"
+    },
+    {
+      "buyer": "R46",
+      "provider": "L04",
+      "need": "Collection"
+    },
+    {
+      "buyer": "R47",
+      "provider": "S04",
+      "need": "Device repairs"
+    },
+    {
+      "buyer": "R48",
+      "provider": "W15",
+      "need": "Clay lamps"
+    },
+    {
+      "buyer": "R49",
+      "provider": "W03",
+      "need": "Spices"
+    },
+    {
+      "buyer": "R50",
+      "provider": "W10",
+      "need": "Pulses"
+    },
+    {
+      "buyer": "H01",
+      "provider": "S05",
+      "need": "Laundry"
+    },
+    {
+      "buyer": "H02",
+      "provider": "F02",
+      "need": "Staff lunches"
+    },
+    {
+      "buyer": "H02",
+      "provider": "S05",
+      "need": "Laundry"
+    },
+    {
+      "buyer": "H03",
+      "provider": "W08",
+      "need": "Dairy"
+    },
+    {
+      "buyer": "H03",
+      "provider": "S06",
+      "need": "Event flowers"
+    },
+    {
+      "buyer": "H04",
+      "provider": "R35",
+      "need": "Guest gifts"
+    },
+    {
+      "buyer": "H05",
+      "provider": "W14",
+      "need": "Bed linen"
+    },
+    {
+      "buyer": "H06",
+      "provider": "W07",
+      "need": "Produce"
+    },
+    {
+      "buyer": "H06",
+      "provider": "S09",
+      "need": "Garden care"
+    },
+    {
+      "buyer": "H07",
+      "provider": "R08",
+      "need": "Milk"
+    },
+    {
+      "buyer": "H08",
+      "provider": "S05",
+      "need": "Laundry"
+    },
+    {
+      "buyer": "H09",
+      "provider": "R43",
+      "need": "Cleaning supplies"
+    },
+    {
+      "buyer": "H10",
+      "provider": "R02",
+      "need": "Pantry supplies"
+    },
+    {
+      "buyer": "H11",
+      "provider": "S02",
+      "need": "Maintenance"
+    },
+    {
+      "buyer": "H12",
+      "provider": "R38",
+      "need": "Saplings"
+    },
+    {
+      "buyer": "H13",
+      "provider": "F08",
+      "need": "Packed dinners"
+    },
+    {
+      "buyer": "H14",
+      "provider": "W10",
+      "need": "Grain"
+    },
+    {
+      "buyer": "H15",
+      "provider": "S05",
+      "need": "Linen care"
+    },
+    {
+      "buyer": "H16",
+      "provider": "S08",
+      "need": "Cleaning"
+    },
+    {
+      "buyer": "F01",
+      "provider": "W10",
+      "need": "Rice"
+    },
+    {
+      "buyer": "F01",
+      "provider": "W07",
+      "need": "Vegetables"
+    },
+    {
+      "buyer": "F02",
+      "provider": "W10",
+      "need": "Rice"
+    },
+    {
+      "buyer": "F02",
+      "provider": "W08",
+      "need": "Curd"
+    },
+    {
+      "buyer": "F03",
+      "provider": "R08",
+      "need": "Milk"
+    },
+    {
+      "buyer": "F03",
+      "provider": "R12",
+      "need": "Spices"
+    },
+    {
+      "buyer": "F04",
+      "provider": "R11",
+      "need": "Flour"
+    },
+    {
+      "buyer": "F04",
+      "provider": "W08",
+      "need": "Butter"
+    },
+    {
+      "buyer": "F05",
+      "provider": "W08",
+      "need": "Milk solids"
+    },
+    {
+      "buyer": "F06",
+      "provider": "W10",
+      "need": "Wheat"
+    },
+    {
+      "buyer": "F07",
+      "provider": "W17",
+      "need": "Coffee beans"
+    },
+    {
+      "buyer": "F07",
+      "provider": "W08",
+      "need": "Milk"
+    },
+    {
+      "buyer": "F08",
+      "provider": "W10",
+      "need": "Rice"
+    },
+    {
+      "buyer": "F08",
+      "provider": "W07",
+      "need": "Produce"
+    },
+    {
+      "buyer": "F09",
+      "provider": "R45",
+      "need": "Sauces"
+    },
+    {
+      "buyer": "F09",
+      "provider": "L02",
+      "need": "Last mile"
+    },
+    {
+      "buyer": "F10",
+      "provider": "R49",
+      "need": "Pickles"
+    },
+    {
+      "buyer": "F11",
+      "provider": "W17",
+      "need": "Nori sheets"
+    },
+    {
+      "buyer": "F12",
+      "provider": "W10",
+      "need": "Dal"
+    },
+    {
+      "buyer": "W01",
+      "provider": "W18",
+      "need": "Paper goods"
+    },
+    {
+      "buyer": "W02",
+      "provider": "L01",
+      "need": "Freight"
+    },
+    {
+      "buyer": "W03",
+      "provider": "L03",
+      "need": "Storage"
+    },
+    {
+      "buyer": "W04",
+      "provider": "L01",
+      "need": "Freight"
+    },
+    {
+      "buyer": "W05",
+      "provider": "L03",
+      "need": "Storage"
+    },
+    {
+      "buyer": "W06",
+      "provider": "L01",
+      "need": "Freight"
+    },
+    {
+      "buyer": "W07",
+      "provider": "L05",
+      "need": "Collection route"
+    },
+    {
+      "buyer": "W08",
+      "provider": "L06",
+      "need": "Chilled transport"
+    },
+    {
+      "buyer": "W09",
+      "provider": "L06",
+      "need": "Refrigeration"
+    },
+    {
+      "buyer": "W10",
+      "provider": "W19",
+      "need": "Grain lots"
+    },
+    {
+      "buyer": "W11",
+      "provider": "L05",
+      "need": "Collection"
+    },
+    {
+      "buyer": "W12",
+      "provider": "R05",
+      "need": "Bits"
+    },
+    {
+      "buyer": "W13",
+      "provider": "L03",
+      "need": "Storage"
+    },
+    {
+      "buyer": "W14",
+      "provider": "L01",
+      "need": "Freight"
+    },
+    {
+      "buyer": "W15",
+      "provider": "L05",
+      "need": "Collection"
+    },
+    {
+      "buyer": "W16",
+      "provider": "L03",
+      "need": "Storage"
+    },
+    {
+      "buyer": "W17",
+      "provider": "L03",
+      "need": "Warehousing"
+    },
+    {
+      "buyer": "W18",
+      "provider": "L01",
+      "need": "Freight"
+    },
+    {
+      "buyer": "W19",
+      "provider": "L05",
+      "need": "Collection"
+    },
+    {
+      "buyer": "B01",
+      "provider": "R01",
+      "need": "Class notebooks"
+    },
+    {
+      "buyer": "B01",
+      "provider": "S01",
+      "need": "Report binding"
+    },
+    {
+      "buyer": "B02",
+      "provider": "F12",
+      "need": "Meals"
+    },
+    {
+      "buyer": "B02",
+      "provider": "R24",
+      "need": "Keyboards"
+    },
+    {
+      "buyer": "B03",
+      "provider": "R16",
+      "need": "Files"
+    },
+    {
+      "buyer": "B03",
+      "provider": "F07",
+      "need": "Coffee"
+    },
+    {
+      "buyer": "B04",
+      "provider": "R43",
+      "need": "Cleaning products"
+    },
+    {
+      "buyer": "B04",
+      "provider": "W14",
+      "need": "Linen"
+    },
+    {
+      "buyer": "B05",
+      "provider": "R16",
+      "need": "Folders"
+    },
+    {
+      "buyer": "B06",
+      "provider": "S02",
+      "need": "Plumbing"
+    },
+    {
+      "buyer": "B06",
+      "provider": "S03",
+      "need": "Lighting"
+    },
+    {
+      "buyer": "B07",
+      "provider": "R03",
+      "need": "Cement"
+    },
+    {
+      "buyer": "B07",
+      "provider": "R17",
+      "need": "Switches"
+    },
+    {
+      "buyer": "B08",
+      "provider": "W06",
+      "need": "Parts"
+    },
+    {
+      "buyer": "B08",
+      "provider": "S07",
+      "need": "Equipment inspection"
+    },
+    {
+      "buyer": "B09",
+      "provider": "R46",
+      "need": "Books"
+    },
+    {
+      "buyer": "B10",
+      "provider": "S08",
+      "need": "Cleaning"
+    },
+    {
+      "buyer": "B11",
+      "provider": "F08",
+      "need": "Meals"
+    },
+    {
+      "buyer": "B11",
+      "provider": "H03",
+      "need": "Venue"
+    },
+    {
+      "buyer": "B11",
+      "provider": "S06",
+      "need": "Flowers"
+    },
+    {
+      "buyer": "B12",
+      "provider": "F02",
+      "need": "Meals"
+    },
+    {
+      "buyer": "B12",
+      "provider": "S05",
+      "need": "Laundry"
+    },
+    {
+      "buyer": "S01",
+      "provider": "R15",
+      "need": "Printed sheets"
+    },
+    {
+      "buyer": "S02",
+      "provider": "R18",
+      "need": "Pipe fittings"
+    },
+    {
+      "buyer": "S03",
+      "provider": "R17",
+      "need": "Switch plates"
+    },
+    {
+      "buyer": "S04",
+      "provider": "R24",
+      "need": "Components"
+    },
+    {
+      "buyer": "S05",
+      "provider": "R43",
+      "need": "Detergent"
+    },
+    {
+      "buyer": "S06",
+      "provider": "R13",
+      "need": "Garlands"
+    },
+    {
+      "buyer": "S07",
+      "provider": "R05",
+      "need": "Tools"
+    },
+    {
+      "buyer": "S08",
+      "provider": "R43",
+      "need": "Cleaning products"
+    },
+    {
+      "buyer": "S09",
+      "provider": "R38",
+      "need": "Plants"
+    },
+    {
+      "buyer": "S10",
+      "provider": "R31",
+      "need": "Fabric"
+    },
+    {
+      "buyer": "S11",
+      "provider": "R15",
+      "need": "Photo printing"
+    },
+    {
+      "buyer": "S12",
+      "provider": "R27",
+      "need": "Beauty kits"
+    },
+    {
+      "buyer": "S13",
+      "provider": "R14",
+      "need": "Workbooks"
+    },
+    {
+      "buyer": "S14",
+      "provider": "R41",
+      "need": "Filters"
+    },
+    {
+      "buyer": "S15",
+      "provider": "R16",
+      "need": "Files"
+    },
+    {
+      "buyer": "S16",
+      "provider": "R15",
+      "need": "Proof prints"
+    },
+    {
+      "buyer": "L01",
+      "provider": "S14",
+      "need": "Vehicle service"
+    },
+    {
+      "buyer": "L02",
+      "provider": "R42",
+      "need": "Bike parts"
+    },
+    {
+      "buyer": "L03",
+      "provider": "S07",
+      "need": "Inspection"
+    },
+    {
+      "buyer": "L04",
+      "provider": "L01",
+      "need": "Transport"
+    },
+    {
+      "buyer": "L05",
+      "provider": "R41",
+      "need": "Filters"
+    },
+    {
+      "buyer": "L06",
+      "provider": "S07",
+      "need": "Inspection"
+    },
+    {
+      "buyer": "C01",
+      "provider": "R01",
+      "need": "A5 ruled notebooks"
+    },
+    {
+      "buyer": "C01",
+      "provider": "S01",
+      "need": "Spiral binding"
+    },
+    {
+      "buyer": "C02",
+      "provider": "R46",
+      "need": "Single-copy books"
+    },
+    {
+      "buyer": "C02",
+      "provider": "S01",
+      "need": "Spiral binding"
+    },
+    {
+      "buyer": "C03",
+      "provider": "S02",
+      "need": "Tap repair visit"
+    },
+    {
+      "buyer": "C03",
+      "provider": "R18",
+      "need": "PVC fittings"
+    },
+    {
+      "buyer": "C04",
+      "provider": "R02",
+      "need": "Oil and tea"
+    },
+    {
+      "buyer": "C04",
+      "provider": "R08",
+      "need": "Milk and curd"
+    },
+    {
+      "buyer": "C05",
+      "provider": "R44",
+      "need": "Household staples"
+    },
+    {
+      "buyer": "C05",
+      "provider": "R50",
+      "need": "Loose pulses"
+    },
+    {
+      "buyer": "C06",
+      "provider": "R04",
+      "need": "Non-drug supplies only"
+    },
+    {
+      "buyer": "C07",
+      "provider": "F02",
+      "need": "Lunch subscriptions"
+    },
+    {
+      "buyer": "C07",
+      "provider": "H16",
+      "need": "Short stays"
+    },
+    {
+      "buyer": "C08",
+      "provider": "R15",
+      "need": "Print jobs"
+    },
+    {
+      "buyer": "C08",
+      "provider": "S16",
+      "need": "Packaging artwork"
+    },
+    {
+      "buyer": "C09",
+      "provider": "R40",
+      "need": "Drip lines"
+    },
+    {
+      "buyer": "C09",
+      "provider": "R39",
+      "need": "Hand tools"
+    },
+    {
+      "buyer": "C10",
+      "provider": "R48",
+      "need": "Festival lamps"
+    },
+    {
+      "buyer": "C10",
+      "provider": "R13",
+      "need": "Marigold garlands"
+    },
+    {
+      "buyer": "C11",
+      "provider": "H08",
+      "need": "Shared dorm beds"
+    },
+    {
+      "buyer": "C11",
+      "provider": "F11",
+      "need": "Bento sets"
+    },
+    {
+      "buyer": "C12",
+      "provider": "H03",
+      "need": "Suites and banquets"
+    },
+    {
+      "buyer": "C12",
+      "provider": "S11",
+      "need": "Event coverage"
+    },
+    {
+      "buyer": "C12",
+      "provider": "F08",
+      "need": "Events by headcount"
+    },
+    {
+      "buyer": "C13",
+      "provider": "R11",
+      "need": "Fresh flour"
+    },
+    {
+      "buyer": "C13",
+      "provider": "W08",
+      "need": "Milk and butter"
+    },
+    {
+      "buyer": "C14",
+      "provider": "S14",
+      "need": "Vehicle repair"
+    },
+    {
+      "buyer": "C14",
+      "provider": "H09",
+      "need": "Overnight rooms"
+    },
+    {
+      "buyer": "C15",
+      "provider": "R06",
+      "need": "Leafy greens"
+    },
+    {
+      "buyer": "C15",
+      "provider": "R02",
+      "need": "Oil and tea"
+    },
+    {
+      "buyer": "C16",
+      "provider": "H02",
+      "need": "Weeknight stays"
+    },
+    {
+      "buyer": "C16",
+      "provider": "S05",
+      "need": "Linen per kg"
+    },
+    {
+      "buyer": "C17",
+      "provider": "R47",
+      "need": "Used laptops"
+    },
+    {
+      "buyer": "C17",
+      "provider": "S04",
+      "need": "Device diagnostics"
+    },
+    {
+      "buyer": "C18",
+      "provider": "R19",
+      "need": "Wall paint"
+    },
+    {
+      "buyer": "C18",
+      "provider": "R20",
+      "need": "Floor tiles"
+    },
+    {
+      "buyer": "C18",
+      "provider": "S03",
+      "need": "Lighting installation"
+    }
+  ]
+}

@@ -3,14 +3,14 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, write
 import os from 'node:os'
 import path from 'node:path'
 
-// Isolated offline acceptance runner for SAMATVA Phase 7 (migrations 0001–0021).
+// Isolated offline acceptance runner for SAMATVA Phase 7 (migrations 0001–0030).
 // Hardened per independent review:
 //   1. Builds & runs Next.js from a SEPARATE temp copy with NO .env.local copied!
 //   2. Async child execution + detached process group so the 10-min watchdog ACTUALLY kills blocked children!
-//   3. Populated upgrade test: 0001–0016 -> seed real order + draft -> apply 0017 through 0021 -> verify preservation & RLS.
-//   4. Fresh 0001–0021 -> verify-phase7-db.mjs (populates provider_reservations, provider_attempt_events, provider_doc_jobs)
+//   3. Populated upgrade test: 0001–0016 -> seed real order + draft -> apply 0017 through 0030 -> verify preservation & RLS.
+//   4. Fresh 0001–0030 -> verify-phase7-db.mjs (populates provider_reservations, provider_attempt_events, provider_doc_jobs)
 //      -> PG17 backup/restore verification run AGAINST THAT POPULATED PROVIDER LEDGER (NO reset before restore!).
-//   5. Fresh 0001–0021 -> isolated build (no .env.local) -> strengthened 4-role browser/audio/quote suite.
+//   5. Fresh 0001–0030 -> isolated build (no .env.local) -> strengthened 4-role browser/audio/quote suite.
 //   6. Strictly refuses to touch development stack SAMATVA / port 54322.
 
 const PROJECT_ID = 'SAMATVA_P7'
@@ -144,7 +144,9 @@ async function main() {
   const allMigs = readdirSync('supabase/migrations').filter((f) => f.endsWith('.sql')).sort()
   const pre0017 = allMigs.filter(f => f < '0017_')
   const post0016 = allMigs.filter(f => f >= '0017_')
-  if (!post0016.some(f => f.startsWith('0021_'))) throw new Error('Missing Phase 8 migration')
+  for (const migration of ['0022_activity_sent_quotes', '0023_market_reads', '0024_capacity', '0025_discovery', '0026_operations', '0027_market_snapshots', '0028_seek_packs', '0029_evaluator_boundaries', '0030_session_policy_reads']) {
+    if (!post0016.includes(migration + '.sql')) throw new Error('Missing migration ' + migration)
+  }
 
   for (const f of pre0017) cpSync(path.join('supabase/migrations', f), path.join(migDest, f))
   cpSync('supabase/seed.sql', path.join(tmpWorkdir, 'supabase/seed.sql'))
@@ -222,20 +224,23 @@ async function main() {
   const preStockSku0 = sql(container, "select on_hand from public.stock_balances where shop_org_id = '10000000-0000-4000-a000-000000000001' and sku = 0")
   safeEnv.EXPECTED_PRE_STOCK_SKU0 = preStockSku0
 
-  console.log('\n=== Step 1: Applying forward migrations 0017 through 0021 onto populated 0016 database ===')
+  console.log('\n=== Step 1: Applying forward migrations 0017 through 0030 onto populated 0016 database ===')
   for (const f of post0016) cpSync(path.join('supabase/migrations', f), path.join(migDest, f))
   await runAsync('npx', ['supabase', 'migration', 'up', '--local', '--workdir', tmpWorkdir])
   await runAsync('node', ['scripts/verify-phase7-db.mjs', '--upgrade-check'], { env: safeEnv })
 
-  console.log('\n=== Step 2: Fresh replay 0001–0021 + Phase 7 DB/metering/doc-job-locking suite ===')
+  console.log('\n=== Step 2: Fresh replay 0001–0030 + Phase 7 DB/metering/doc-job-locking suite ===')
   await runAsync('npx', ['supabase', 'db', 'reset', '--workdir', tmpWorkdir])
   await runAsync('node', ['scripts/verify-phase7-db.mjs'], { env: safeEnv })
 
   console.log('\n=== Step 3: PG17 backup & restore of NONEMPTY provider ledger (NO reset before restore!) ===')
+  sql(container, readFileSync('scripts/market-restore-fixture.sql', 'utf8'))
   await runAsync('node', ['scripts/verify-restore.mjs'], { env: safeEnv })
 
   console.log('\n=== Step 4: Isolated production build (NO .env.local!) + 4-role Phase 7 browser suite ===')
   await runAsync('npx', ['supabase', 'db', 'reset', '--workdir', tmpWorkdir])
+  console.log(sql(container, readFileSync('scripts/measure-activity-quotes.sql', 'utf8')))
+  console.log(sql(container, readFileSync('scripts/check-market.sql', 'utf8')))
   copyAppWithoutEnv(buildDir)
   await runAsync('./node_modules/.bin/next', ['build'], { env: safeEnv, cwd: buildDir })
 
@@ -246,13 +251,15 @@ async function main() {
     detached: true,
   })
   await waitForServer(BASE_URL)
+  await runAsync('node', ['scripts/verify-bookings.mjs'], { env: safeEnv })
+  await runAsync('node', ['scripts/verify-world.mjs'], { env: safeEnv })
   await runAsync('node', ['scripts/verify-ui-handoff.mjs'], { env: safeEnv })
   await runAsync('node', ['scripts/verify-phase8-browser.mjs'], { env: safeEnv })
   await runAsync('node', ['scripts/verify-phase8-business.mjs'], { env: safeEnv })
   await runAsync('node', ['scripts/verify-phase7-mic-lifecycle.mjs'], { env: safeEnv })
   await runAsync('node', ['scripts/verify-phase7-browser.mjs'], { env: safeEnv })
 
-  console.log('\nALL Phase 7 and 8 acceptance suites PASSED cleanly (build copy had NO .env.local)!')
+  console.log('\nALL Phase 7, 8, World and marketplace acceptance suites PASSED cleanly (build copy had NO .env.local)!')
 }
 
 main()

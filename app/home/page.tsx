@@ -1,7 +1,7 @@
 import { deskModes } from '../../lib/workspace-nav'
 import { redirect } from 'next/navigation'
 import { computeFirstMissingSetup } from '../../lib/activity-priority'
-import { getAuthContext, getUnifiedActivity } from '../../lib/dal'
+import { getMarketPage, getActivityPage } from '../../lib/dal'
 import { requestDraftSchema, type RequestDraft } from '../../lib/request-draft'
 import type { ActingMode } from '../../lib/types'
 import { PersonalizedHome } from '../components/personalized-home'
@@ -15,7 +15,7 @@ export default async function HomePage({
 }: {
   searchParams: Promise<{ draft?: string }>
 }) {
-  const auth = await getAuthContext()
+  const auth = await getMarketPage('home')
   if (auth.state === 'unavailable') return <ServiceUnavailable reason={auth.reason} />
   if (auth.state === 'unauthenticated') redirect('/login?next=/home')
 
@@ -32,13 +32,19 @@ export default async function HomePage({
   }
   const isBusinessMode = Boolean(activeWorkspaceId && actingMode !== 'personal')
 
-  const activity = isBusinessMode ? await getUnifiedActivity(auth.ctx) : []
+  const pages = isBusinessMode && activeWorkspaceId
+    ? await Promise.all(['needs_you', 'waiting'].map(bucket =>
+        getActivityPage(auth.ctx, activeWorkspaceId, bucket, null, actingMode)))
+    : []
+  const activity = pages.flatMap(page => page.items)
+  const incomplete = pages.some(page => page.incomplete)
   const orgIds = auth.ctx.workspaces.map((w) => w.organization_id)
   const hasPublishedVariantByOrg: Record<string, boolean> = {}
   const hasServiceByOrg: Record<string, boolean> = {}
   const hasLinkedSupplierByOrg: Record<string, boolean> = {}
 
-  if (isBusinessMode && orgIds.length > 0 && activity.length < 3) {
+  const checkSetup = isBusinessMode && !incomplete && orgIds.length > 0 && activity.length < 3
+  if (checkSetup) {
     const [offersRes, svcsRes, linksRes] = await Promise.all([
       auth.ctx.supabase
         .from('shop_offers')
@@ -61,7 +67,7 @@ export default async function HomePage({
     for (const r of linksRes.data ?? []) hasLinkedSupplierByOrg[String(r.shop_org_id)] = true
   }
 
-  const setupSuggestion = isBusinessMode
+  const setupSuggestion = checkSetup
     ? computeFirstMissingSetup(
         auth.ctx.workspaces,
         hasPublishedVariantByOrg,
@@ -128,6 +134,7 @@ export default async function HomePage({
       preferredLanguage={auth.ctx.profile.preferred_language}
       preferenceVersion={auth.ctx.profile.preference_version}
       activity={activity}
+      activityIncomplete={incomplete}
       setupSuggestion={setupSuggestion}
       initialDraft={initialDraft}
       initialServerRevision={initialServerRevision}

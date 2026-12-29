@@ -36,6 +36,8 @@ export async function POST(req: Request) {
   const auth = await getAuthContext()
   if (auth.state === 'unavailable') return jsonNoStore({ error: auth.reason }, 503)
   if (auth.state === 'unauthenticated') return jsonNoStore({ error: 'Sign in required.' }, 401)
+  if (auth.ctx.user.is_anonymous)
+    return jsonNoStore({ error: 'Sign in with a permanent account to send orders or enquiries.' }, 403)
 
   try {
     const body = await readJsonBody(req, 8_000)
@@ -72,6 +74,8 @@ export async function PATCH(req: Request) {
   const auth = await getAuthContext()
   if (auth.state === 'unavailable') return jsonNoStore({ error: auth.reason }, 503)
   if (auth.state === 'unauthenticated') return jsonNoStore({ error: 'Sign in required.' }, 401)
+  if (auth.ctx.user.is_anonymous)
+    return jsonNoStore({ error: 'Sign in with a permanent account to send orders or enquiries.' }, 403)
 
   try {
     const body = await readJsonBody(req, 8_000)

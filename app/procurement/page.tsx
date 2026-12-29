@@ -165,6 +165,7 @@ export default async function ProcurementPage({
 
   return (
     <ProcurementConsole
+      key={auth.ctx.user.id}
       userId={auth.ctx.user.id}
       displayName={auth.ctx.profile.display_name}
       initialWorkspaces={auth.ctx.workspaces}

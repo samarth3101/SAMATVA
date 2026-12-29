@@ -65,6 +65,12 @@ export function getSiteUrl(): string {
       // Fall through to safe local default.
     }
   }
+  // The preview hostname is assigned at deploy time. Never build auth
+  // callbacks from an inbound Host header or point a preview at localhost.
+  const preview = process.env.VERCEL_URL?.trim()
+  if (process.env.VERCEL_ENV === 'preview' && preview && /^[a-z0-9-]+\.vercel\.app$/i.test(preview)) {
+    return 'https://' + preview
+  }
   return 'http://127.0.0.1:3000'
 }
 

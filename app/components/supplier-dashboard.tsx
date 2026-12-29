@@ -1,9 +1,11 @@
 'use client'
 
+import { useWorkspaceRefresh } from './use-workspace-refresh'
+
 import { BusinessBrief } from './business-brief'
 import { DictateNote } from './voice-tools'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, RefreshCw, Truck } from 'lucide-react'
 import { ConnectedShell } from './connected-shell'
 import { DuskHero } from './design-primitives'
@@ -46,24 +48,10 @@ export function SupplierDashboard({
 
   const supplierOrgId = data.workspace.organization_id
 
-  const activeOrgIdRef = useRef(supplierOrgId)
-  activeOrgIdRef.current = supplierOrgId
-
-  const refresh = useCallback(async () => {
-    const requestedOrgId = supplierOrgId
-    try {
-      const res = await fetch(
-        `/api/supplier/workspace?supplierOrgId=${encodeURIComponent(requestedOrgId)}`,
-        { cache: 'no-store' },
-      )
-      if (!res.ok || activeOrgIdRef.current !== requestedOrgId) return
-      const payload = (await res.json()) as SupplierWorkspacePayload
-      if (activeOrgIdRef.current !== requestedOrgId) return
-      setData(payload)
-    } catch {
-      // Offline state shown in pill
-    }
-  }, [supplierOrgId])
+  const refresh = useWorkspaceRefresh<SupplierWorkspacePayload>(
+    `/api/supplier/workspace?supplierOrgId=${encodeURIComponent(supplierOrgId)}`,
+    setData,
+  )
 
   const specs = useMemo(
     () => [{ topic: `supplier:${supplierOrgId}`, event: 'supplier_changed' }],

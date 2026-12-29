@@ -1,0 +1,98 @@
+main.desk {
+  max-width: 960px;
+  display: grid;
+  gap: 20px;
+  padding-bottom: 100px;
+  overflow-wrap: anywhere;
+}
+.desk :is(nav, footer) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.desk nav a {
+  padding: 8px 14px;
+  border: 1px solid var(--sam-line);
+  border-radius: 24px;
+  text-decoration: none;
+  font-weight: 600;
+  color: var(--sam-indigo);
+}
+.desk nav [aria-current] {
+  background: var(--sam-indigo);
+  color: white;
+}
+.desk :is(section, details) {
+  padding: clamp(14px, 3vw, 24px);
+  border: 1px solid var(--sam-line);
+  background: var(--sam-surface);
+  border-radius: 20px;
+  min-width: 0;
+}
+.desk :is(h1, h2, p) {
+  margin: 0;
+}
+.desk h2,
+.desk summary {
+  font-size: 18px;
+  font-weight: 600;
+}
+.desk summary {
+  cursor: pointer;
+}
+.desk article {
+  display: grid;
+  gap: 6px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--sam-line);
+}
+.desk article:last-child {
+  border: 0;
+  padding-bottom: 0;
+}
+.desk small,
+.desk p {
+  color: var(--sam-ink-secondary);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.desk fieldset {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  border: 0;
+  display: grid;
+  gap: 16px;
+}
+.desk form {
+  margin-top: 16px;
+}
+.desk button {
+  min-height: 42px;
+}
+.desk footer input {
+  max-width: 76px;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid var(--sam-line);
+}
+.desk label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.desk input,
+.desk select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.desk input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  vertical-align: middle;
+}
+.desk [role='status'] {
+  color: var(--sam-indigo);
+  font-weight: 600;
+}

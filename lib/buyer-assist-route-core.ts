@@ -67,6 +67,7 @@ export type BuyerAssistDeps = {
   workspaceOrgId?: string | null
   actingMode?: string
   catalog: CatalogVariantDTO[]
+  candidates?: (text:string) => Promise<CatalogVariantDTO[]>
   reservationStore: ReservationStore | null
   manifest?: TrialManifest | null
   slot?: (code: 'A' | 'B1' | 'B2') => TrialManifest
@@ -429,7 +430,9 @@ export async function handleBuyerAssistRequest(req: Request, deps: BuyerAssistDe
     const validatedPrev: Draft | null = safeValidatePrev(previous)
     const prevDynamic = validatedPrev ? validatedPrev.items.filter((i) => i.sku >= 10) : []
     const prevLegacy = validatedPrev ? validatedPrev.items.filter((i) => i.sku < 10) : []
-    const accessibleCatalog = deps.catalog
+    const accessibleCatalog = deps.candidates ? await deps.candidates(text) : deps.catalog
+    const labels = accessibleCatalog.map(({ sku, name_en, name_hi, name_mr, unit_label }) =>
+      ({ sku, name_en, name_hi, name_mr, unit_label }))
     const targetLang: Lang = lang ?? validatedPrev?.language ?? 'en-IN'
 
     // Opt-in governed live path (never runs automatically unless caller explicitly passes optInAssist=true AND server activates slot B1)
@@ -499,6 +502,7 @@ export async function handleBuyerAssistRequest(req: Request, deps: BuyerAssistDe
           items: reviewed.items.map(({ sku, qty }) => ({ sku, qty })),
           question: reviewed.question,
         },
+        labels,
         evidence: reviewed.items,
         excludedSkus: reviewed.exclusions,
         unsupportedItems: [],
@@ -605,6 +609,7 @@ export async function handleBuyerAssistRequest(req: Request, deps: BuyerAssistDe
         items: mergedItems,
         question: finalQuestion,
       },
+      labels,
       excludedSkus: mergedExcluded,
       unsupportedItems: filteredUnsupported,
       ambiguousSkus: mergedAmbiguous,

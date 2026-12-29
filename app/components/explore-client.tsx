@@ -1,5 +1,6 @@
 'use client'
 
+import { usePackPage } from './use-pack-page'
 import { Promotion } from './promotion'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
@@ -17,10 +18,7 @@ import Produce from '../produce'
 import { AroundYouMapCard, DuskHero, PastelActionCard } from './design-primitives'
 import type {
   CatalogCategoryDTO,
-  CatalogVariantDTO,
-  PublicOfferDTO,
   ServiceListingDTO,
-  UnitConversionDTO,
   WorkspaceDTO,
 } from '../../lib/types'
 
@@ -59,9 +57,6 @@ export function ExploreClient({
   initialLocation = '',
   initialBackDraftId,
   categories,
-  variants,
-  conversions,
-  offers,
   services,
   shops,
   workspaces,
@@ -80,9 +75,6 @@ export function ExploreClient({
   initialLocation?: string
   initialBackDraftId?: string
   categories: CatalogCategoryDTO[]
-  variants: CatalogVariantDTO[]
-  conversions: UnitConversionDTO[]
-  offers: PublicOfferDTO[]
   services: ServiceListingDTO[]
   shops: { shop_org_id: string; shop_name: string; locality: string; delivery_window_label: string }[]
   workspaces: WorkspaceDTO[]
@@ -256,36 +248,12 @@ export function ExploreClient({
   const [newSvcIndicativeRs, setNewSvcIndicativeRs] = useState('')
   const [showCreateService, setShowCreateService] = useState(initialCreate === 'service')
 
-  const productVariants = useMemo(() => {
-    const rawTerm = parsedQuery.term.toLowerCase()
-    const singularTerm =
-      rawTerm.length > 3 && rawTerm.endsWith('s') && !rawTerm.endsWith('ss')
-        ? rawTerm.slice(0, -1)
-        : rawTerm
-    const expanded = aliasHint.trim().toLowerCase()
-    return variants
-      .filter((v) => (v.item_kind ?? 'product') === 'product')
-      .filter((v) => !catSlug || v.category_slug === catSlug)
-      .filter((v) => {
-        if (pinnedSku !== null) return v.sku === pinnedSku
-        if (!rawTerm) return true
-        const haystack = [
-          v.name_en,
-          v.name_mr,
-          v.name_hi,
-          v.unit_label,
-          v.code,
-          ...(v.aliases ?? []),
-        ]
-          .join(' ')
-          .toLowerCase()
-        return (
-          haystack.includes(rawTerm) ||
-          (singularTerm !== rawTerm && haystack.includes(singularTerm)) ||
-          (expanded && haystack.includes(expanded))
-        )
-      })
-  }, [variants, catSlug, parsedQuery.term, aliasHint, pinnedSku])
+  const [area, setArea] = useState('')
+  const localities = [...new Set(shops.map(s => s.locality).filter(Boolean))].sort()
+  const search = usePackPage(showProducts, parsedQuery.term, aliasHint, catSlug ?? '', pinnedSku, userId ?? '', pinnedSku === null ? area : '')
+  const productVariants = search.page?.items ?? []
+  const offers = search.page?.offers ?? []
+  const conversions = search.page?.conversions ?? []
 
   const filteredServices = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -843,6 +811,15 @@ export function ExploreClient({
             <Link href="/explore#explore-results" className="conn-link">All categories</Link>
           </div>
         )}
+        {showProducts && pinnedSku === null && localities.length > 1 && (
+          <label className="sam-field">
+            Shop area
+            <select value={area} onChange={e => setArea(e.target.value)}>
+              <option value="">All areas</option>
+              {localities.map(place => <option key={place}>{place}</option>)}
+            </select>
+          </label>
+        )}
         {tab === 'products' && !showProducts && (
           <nav className="sam-explore-categories" aria-label="Product categories">
             {productShortcuts.map(({ slug, art, tone }) => {
@@ -863,7 +840,9 @@ export function ExploreClient({
 
       {showProducts && (
         <div className="sam-grid-3" id="explore-panel" role="region" aria-label="Products">
-          {productVariants.length === 0 && pinnedSku === null && <div className="sam-empty">No matching products.</div>}
+          {search.loading && <p role="status">Searching…</p>}
+          {search.failed && <button className="sam-btn-secondary" onClick={search.retry}>Search unavailable · Retry</button>}
+          {search.page && productVariants.length === 0 && pinnedSku === null && <div className="sam-empty">No matching products.</div>}
           {productVariants.map((v) => {
             const vOffers = offers.filter((o) => o.sku === v.sku && o.active)
             const vConvs = conversions.filter(
@@ -932,6 +911,13 @@ export function ExploreClient({
             )
           })}
         </div>
+      )}
+
+      {showProducts && (search.first || search.next) && (
+        <nav className="p6-route-links" aria-label="Product pages">
+          {search.first && <button className="sam-btn-secondary" onClick={search.first}>First page</button>}
+          {search.next && <button className="sam-btn-secondary" onClick={search.next}>Next page →</button>}
+        </nav>
       )}
 
       {tab === 'services' && (

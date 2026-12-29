@@ -1,5 +1,7 @@
 'use client'
 
+import { useWorkspaceRefresh } from './use-workspace-refresh'
+
 import { BusinessBrief } from './business-brief'
 import { DictateNote } from './voice-tools'
 
@@ -286,24 +288,10 @@ export function MerchantDashboard({
     allCountsValid &&
     consentBoundValid
 
-  const activeOrgIdRef = useRef(shopOrgId)
-  activeOrgIdRef.current = shopOrgId
-
-  const refresh = useCallback(async () => {
-    const requestedOrgId = shopOrgId
-    try {
-      const res = await fetch(
-        `/api/merchant/workspace?shopOrgId=${encodeURIComponent(requestedOrgId)}`,
-        { cache: 'no-store' },
-      )
-      if (!res.ok || activeOrgIdRef.current !== requestedOrgId) return
-      const payload = (await res.json()) as ShopWorkspacePayload
-      if (activeOrgIdRef.current !== requestedOrgId) return
-      setData(payload)
-    } catch {
-      // Sync badge reflects offline status
-    }
-  }, [shopOrgId])
+  const refresh = useWorkspaceRefresh<ShopWorkspacePayload>(
+    `/api/merchant/workspace?shopOrgId=${encodeURIComponent(shopOrgId)}`,
+    setData,
+  )
 
   const specs = useMemo(
     () => [{ topic: `shop:${shopOrgId}`, event: 'shop_changed' }],

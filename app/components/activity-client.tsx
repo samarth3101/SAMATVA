@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowRight, CheckCircle2, Clock } from 'lucide-react'
 import { sortActivityTasks } from '../../lib/activity-priority'
@@ -19,6 +20,7 @@ export function ActivityClient({
   preferredLanguage,
   preferenceVersion,
   items,
+  incomplete, bucket, wsFilter, totals, next, hasCursor,
 }: {
   userId: string
   displayName: string
@@ -28,10 +30,22 @@ export function ActivityClient({
   preferredLanguage: string
   preferenceVersion?: number
   items: ActivityItemDTO[]
+  incomplete: boolean
+  bucket: ActivityBucket
+  wsFilter: string
+  totals?: Record<ActivityBucket, number>
+  next: string | null
+  hasCursor: boolean
 }) {
   const [lang, setLang] = useState<UiLang>(normalizeLang(preferredLanguage))
-  const [bucket, setBucket] = useState<ActivityBucket>('needs_you')
-  const [wsFilter, setWsFilter] = useState<string>('all')
+  const router = useRouter()
+  function url(scope: string, tab: ActivityBucket, cursor?: string) {
+    const params = new URLSearchParams({scope,bucket:tab})
+    if (cursor) params.set('after',cursor)
+    return '/activity?' + params
+  }
+  const setBucket = (tab: ActivityBucket) => router.push(url(wsFilter, tab),{scroll:false})
+  const setWsFilter = (scope: string) => router.push(url(scope,bucket),{scroll:false})
 
   const sorted = useMemo(() => sortActivityTasks(items), [items])
 
@@ -45,7 +59,7 @@ export function ActivityClient({
     })
   }, [sorted, bucket, wsFilter])
 
-  const counts = useMemo(() => {
+  const fallbackCounts = useMemo(() => {
     const scope = sorted.filter((item) => {
       if (wsFilter === 'all') return true
       if (wsFilter === 'personal') return !item.workspaceId
@@ -58,6 +72,7 @@ export function ActivityClient({
     }
   }, [sorted, wsFilter])
 
+  const counts = totals ?? fallbackCounts
   return (
     <>
       <ConnectedShell
@@ -126,7 +141,7 @@ export function ActivityClient({
           </button>
         </div>
 
-        {filtered.length === 0 ? (
+        {filtered.length === 0 && !incomplete && !hasCursor ? (
           <section className="sam-empty" style={{ background: 'var(--sam-surface)' }}>
             {bucket === 'needs_you' ? <CheckCircle2 size={28} color="var(--sam-forest)" aria-hidden="true" /> : <Clock size={28} color="var(--sam-forest)" aria-hidden="true" />}
             <strong style={{ color: 'var(--sam-ink)', fontSize: 18 }}>
@@ -144,6 +159,11 @@ export function ActivityClient({
           </section>
         ) : (
           <section className="p6-task-list">
+            {incomplete && (
+              <p role="status">
+                <a className="sam-section-link" href="/activity">{t(lang, 'activity_partial')}</a>
+              </p>
+            )}
             {filtered.map((item) => (
               <article key={item.id} className="p6-task-row">
                 <div style={{ display: 'grid', gap: 4, minWidth: 0, flex: '1 1 240px' }}>
@@ -177,6 +197,12 @@ export function ActivityClient({
                 </Link>
               </article>
             ))}
+            {(hasCursor || next) && (
+              <nav className="p6-route-links" aria-label="Activity pages">
+                {hasCursor && <Link href={url(wsFilter,bucket)}>First page</Link>}
+                {next && <Link prefetch={false} href={url(wsFilter,bucket,next)}>Next page →</Link>}
+              </nav>
+            )}
           </section>
         )}
       </main>

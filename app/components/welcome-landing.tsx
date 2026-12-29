@@ -24,6 +24,7 @@ export function WelcomeLanding({ isSignedIn }: { isSignedIn: boolean }) {
           <Link href={isSignedIn ? '/home' : '/login?next=/home'} className="sam-btn-light">
             Experience <ArrowRight size={17} aria-hidden="true" />
           </Link>
+          <Link href="/world" prefetch={false} className="sam-world-link">Explore SAMATVA World</Link>
         </div>
       </div>
 

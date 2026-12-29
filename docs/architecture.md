@@ -12,10 +12,10 @@ Next.js 16.5 App Router, React 19, TypeScript 5.9, and Supabase (PostgreSQL 17, 
 
 ### Hosted evaluator setup
 
-- Use a dedicated Supabase project. Apply migrations 0001–0019 to an empty database. Run `node scripts/evaluator-seed.mjs` and apply the resulting SQL once. It rejects nonempty projects and leaves the synthetic accounts without login passwords. Keep the ordinary local seed out of hosted deployments.
+- Use a dedicated Supabase project. Apply migrations 0001–0030 to an empty database. Run `node scripts/evaluator-seed.mjs` and apply the resulting SQL once. It rejects nonempty projects and leaves the synthetic accounts without login passwords. Keep the ordinary local seed out of hosted deployments.
 - Enable anonymous sign-ins and configure the public origin and callback redirects for `/auth/callback?next=/home` and `/auth/callback?next=/reset-password`. Create the private `supplier-docs` bucket for JPEG and PNG files up to 5 MiB.
 - Configure the Vercel project with `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, a random server-only `RATE_LIMIT_SALT`, `SAMATVA_DISABLE_SARVAM=1` and `SAMATVA_EVALUATOR_PROJECT` matching the dedicated Supabase project reference. Leave local tour flags, seed credentials and provider keys unset.
-- Verify the public deployment with `node scripts/verify-evaluator.mjs https://samatva-market.vercel.app` using a Playwright Chromium installation. This creates two guest accounts and a synthetic request. Signing out ends access to the guest session but does not erase stored records.
+- Verify the public deployment with `node scripts/verify-evaluator.mjs https://samatva-market.vercel.app` using a Playwright Chromium installation. This creates three guest accounts and a synthetic request. Signing out ends access to the guest session but does not erase stored records.
 - Migrations `0017–0019` add usage reservations, an append-only attempt history and document job coordination. Run `node scripts/run-phase7-acceptance.mjs` against disposable fixtures to check the upgrade, restoration and browser flow.
 
 ### Phase 6 experience updates (`0014_phase6_workspace_context.sql`)

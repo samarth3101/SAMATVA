@@ -5,6 +5,7 @@ import { deskModes, businessDesk } from '../../lib/workspace-nav'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
+  Globe2,
   Bell,
   Building2,
   Package,
@@ -326,6 +327,9 @@ export function ConnectedShell({
                   )}
                   <Link href="/scan" aria-current={active === 'scan' ? 'page' : undefined} onClick={() => setMenuOpen(false)}>
                     <ScanLine size={16} aria-hidden="true" /> {t(lang, 'nav_scan')}
+                  </Link>
+                  <Link href="/world" prefetch={false} onClick={() => setMenuOpen(false)}>
+                    <Globe2 size={16} aria-hidden="true" /> SAMATVA World
                   </Link>
                   <Link href="/onboarding" aria-current={active === 'onboarding' ? 'page' : undefined} onClick={() => setMenuOpen(false)}>
                     <Building2 size={16} aria-hidden="true" /> Create workspace

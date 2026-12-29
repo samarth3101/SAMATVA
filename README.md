@@ -28,11 +28,23 @@ SAMATVA brings customers, shops, suppliers and service providers into one local 
   </picture>
 </p>
 
+## SAMATVA World · Phase 9
+
+Open [SAMATVA World](https://samatva-market.vercel.app/world) or [run it locally](http://localhost:3000/world) to follow one delivery from the customer to the shop and supplier. Explore 35 market settings, compare offers, step through a trading day and try the proposed plan display. The people, prices and trade history are synthetic. World runs in the browser without changing live accounts or calling AI providers.
+
+[World tour, architecture, free and paid product direction and offline data export](docs/phase-9-world.md)
+
+## Marketplace operations · Phase 10
+
+Apply the forward migrations through `0030` in a local Supabase project. Open **Account → Bookings**. A shop owner can offer a time and a buyer can hold, confirm or cancel it. For asynchronous history, run `select private.market_tick(100)` as the database operator or enable the [optional job](supabase/operations/market-worker.sql) with pg_cron. The test runner handles this on its own disposable stack.
+
+[System design, state ownership, caching and load tests](docs/phase-10-architecture.md)
+
 ## Try the hosted demo
 
 Open [SAMATVA](https://samatva-market.vercel.app/) and choose **Experience → Continue as evaluator**. Each guest gets a separate buyer session. Try asking for “30 A5 notebooks” or browse **Buy products → Stationery & office**. Use sample data only. Signing out ends access to that guest’s history.
 
-The demo uses a synthetic catalogue and simulated AI. The local walkthrough accounts work only in the local setup.
+The demo uses a synthetic catalogue and simulated AI. Guests can try the basket and save personal drafts. Orders, enquiries and reservations require a permanent account. The walkthrough accounts work only in the local setup. See the [evaluator security review](docs/phase-10-security.md) for access rules and remaining warnings.
 
 ## Ask Sam
 
@@ -191,10 +203,13 @@ git diff --check
 
 The [v0.6.0 verification record](docs/engineering-and-verification.md) covers migrations `0001–0016`, 72 passing unit tests, 16 independent catalogue checks, `verify-draft-recovery.mjs`, type checking, the secret scan, PG17 restore, the ₹2,400 Phase 4 demo, all Phase 6 Chromium suites and all seven Phase 5 and legacy regression suites.
 
-The Phase 7 and 8 runner checks the upgrade through migration `0021`, on-device OCR, photo review, wording checks, provider accounting, backup and restore, chat history, microphone behavior and the four-role browser journey. It requires Docker, `psql` and Chromium or Chrome. Set `CHROME_EXECUTABLE` if needed.
+The acceptance runner checks the populated upgrade through migration `0030`, World, bookings, on-device OCR, photo review, wording checks, provider accounting, backup and restore, chat history, microphone behavior and the four-role browser journey. It requires Docker, `psql` and Chromium or Chrome. Set `CHROME_EXECUTABLE` if needed.
 
 ```sh
-SAMATVA_DISABLE_SARVAM=1 env -u SARVAM_API_KEY node scripts/run-phase7-acceptance.mjs
+env -u SARVAM_API_KEY SAMATVA_DISABLE_SARVAM=1 npm run test:acceptance
+# Run separately on a small Docker host
+env -u SARVAM_API_KEY SAMATVA_DISABLE_SARVAM=1 npm run test:load
+env -u SARVAM_API_KEY SAMATVA_DISABLE_SARVAM=1 npm run test:load:web
 ```
 
 To replay the ₹2,400 delivery scenario separately:

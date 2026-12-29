@@ -68,7 +68,7 @@ export default async function MerchantPage({
   const data = await getShopWorkspaceData(auth.ctx.supabase, workspace)
   return (
     <MerchantDashboard
-      key={workspace.organization_id}
+      key={auth.ctx.user.id + ':' + workspace.organization_id}
       userId={auth.ctx.user.id}
       displayName={auth.ctx.profile.display_name}
       preferredLanguage={auth.ctx.profile.preferred_language}

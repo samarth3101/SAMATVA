@@ -1,9 +1,10 @@
 import { z } from 'zod'
+import type { PublicOfferDTO } from '../../../../lib/types'
 import {
   getAuthContext,
   getExploreCatalog,
   getProcurementBundle,
-  getUnifiedActivity,
+  getActivityPage,
 } from '../../../../lib/dal'
 import { isSarvamDisabled } from '../../../../lib/config'
 import { trialFor } from '../../../../lib/provider-scope'
@@ -11,6 +12,7 @@ import { sha256Hex } from '../../../../lib/provider-executor'
 import { formatMicroInr, getSlotPlan } from '../../../../lib/provider-manifest'
 import { guardMutationRequest, HttpError, jsonNoStore, readJsonBody } from '../../../../lib/http'
 import { buildStageAccounting } from '../../../../lib/provider-usage'
+import { t } from '../../../../lib/i18n'
 import { sortActivityTasks } from '../../../../lib/activity-priority'
 import { extractInvoiceReference, summarizeInvoiceBalance } from '../../../../lib/invoice-lookup'
 import {
@@ -101,13 +103,16 @@ export async function POST(req: Request) {
       }
     }
 
-    const catalog = await getExploreCatalog(auth.ctx.supabase)
     const buildOffersMap = async (skus: number[], qtyBySku: Record<number, number> = {}) => {
       const uniqueSkus = Array.from(new Set(skus))
+      if (!uniqueSkus.length) return {}
+      const { data, error } = await auth.ctx.supabase.rpc('pack_offers', { p_skus: uniqueSkus })
+      if (error) throw new Error('Offer lookup unavailable')
+      const offers = (data ?? []) as PublicOfferDTO[]
       const out: Record<number, ShopOptOut[]> = {}
       const probeItems: Array<{ shop_org_id: string; sku: number; qty: number }> = []
       for (const sku of uniqueSkus) {
-        const activeOffers = catalog.offers.filter((o) => o.sku === sku && o.active)
+        const activeOffers = offers.filter((o) => o.sku === sku && o.active)
         const reqQty = qtyBySku[sku] ?? 0
         out[sku] = activeOffers.map((o) => {
           if (reqQty > 0) {
@@ -167,6 +172,11 @@ export async function POST(req: Request) {
       return jsonNoStore({ error: 'Enter a request first.' }, 400)
     }
 
+    const known = new Set(d.lookupSkus ?? [])
+    for (const line of d.previousDraft?.lines ?? []) {
+      if (line.kind === 'goods' && line.sku !== null) known.add(line.sku)
+    }
+    const catalog = await getExploreCatalog(auth.ctx.supabase, { text: d.text, known: [...known] })
     const draft = resolveRequestDraft({
       text: d.text,
       language: d.language,
@@ -183,7 +193,8 @@ export async function POST(req: Request) {
     let matchingQuoteRequests: Array<{ id: string; requestNumber: number; title: string; retailerName: string; href: string }> = []
 
     if (draft.intent === 'show_tasks') {
-      const allTasks = sortActivityTasks(await getUnifiedActivity(auth.ctx))
+      const activity = await getActivityPage(auth.ctx, d.includeAllWorkspaces ? 'all' : verifiedOrgId ?? 'personal', 'needs_you', null, d.includeAllWorkspaces ? undefined : verifiedMode)
+      const allTasks = sortActivityTasks(activity.items)
       const scoped = allTasks.filter((item) => {
         if (item.bucket !== 'needs_you') return false
         if (d.includeAllWorkspaces) return true
@@ -204,6 +215,10 @@ export async function POST(req: Request) {
           : d.language === 'hi-IN'
             ? 'इस कार्यस्थल में कोई मंज़ूरी लंबित नहीं है।'
             : 'No approvals are waiting in this workspace.'
+      if (activity.incomplete) {
+        const warning = t(d.language, 'activity_partial')
+        readbackText = taskSummary.length ? `${warning} ${readbackText}` : warning
+      }
     } else if (draft.intent === 'invoice_balance') {
       const scopedOrgIds = verifiedOrgId
         ? [verifiedOrgId]

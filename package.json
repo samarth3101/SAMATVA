@@ -12,7 +12,12 @@
     "security:scan": "node scripts/scan-secrets.mjs",
     "typecheck": "tsc --noEmit",
     "test:live": "node --env-file=.env.local scripts/live.ts",
-    "test:paper": "node --env-file=.env.local scripts/paper.ts"
+    "test:paper": "node --env-file=.env.local scripts/paper.ts",
+    "world:export": "node scripts/world-export.mjs",
+    "test:load:web": "node scripts/load-market-web.mjs",
+    "test:load": "node scripts/load-market.mjs",
+    "test:acceptance": "node scripts/run-phase7-acceptance.mjs",
+    "test:world": "node scripts/verify-world.mjs"
   },
   "dependencies": {
     "@fontsource/dm-sans": "^5.3.1",
@@ -33,6 +38,7 @@
     "react-dom": "^19.3.1",
     "server-only": "^0.0.1",
     "sharp": "^0.35.6",
+    "speaker": "file:vendor/no-native-speaker",
     "tesseract.js": "^7.0.0",
     "typescript": "^5.9.3",
     "zod": "^4.6.7"
@@ -41,5 +47,10 @@
   "devDependencies": {
     "playwright-core": "^1.66.1",
     "supabase": "^3.8.0"
+  },
+  "overrides": {
+    "@sarvam/voice-agents-sdk": {
+      "speaker": "$speaker"
+    }
   }
 }

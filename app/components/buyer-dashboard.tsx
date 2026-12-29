@@ -1,5 +1,7 @@
 'use client'
 
+import { useWorkspaceRefresh } from './use-workspace-refresh'
+
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowRight,
@@ -45,6 +47,7 @@ type Props = {
   providerMode: 'simulated' | 'live'
   workspaces: WorkspaceDTO[]
   initialVariants: CatalogVariantDTO[]
+  initialNext: number[] | null
   initialOffers: PublicOfferDTO[]
   initialOrders: BuyerOrderDTO[]
   initialAsk?: string
@@ -74,11 +77,18 @@ export function BuyerDashboard({
   providerMode,
   workspaces,
   initialVariants,
+  initialNext,
   initialOffers,
   initialOrders,
   initialAsk = '',
 }: Props) {
-  const [variants, setVariants] = useState(initialVariants)
+  const [pageVariants, setPageVariants] = useState(initialVariants)
+  const [savedLabels, setSavedLabels] = useState<CatalogVariantDTO[]>([])
+  const variants = useMemo(() => [...pageVariants, ...savedLabels], [pageVariants, savedLabels])
+  const [nextPage, setNextPage] = useState(initialNext)
+  const [cursor, setCursor] = useState('')
+  const [loadedCursor, setLoadedCursor] = useState('')
+  const paging = cursor !== loadedCursor
   const [offers, setOffers] = useState(initialOffers)
   const [orders, setOrders] = useState(initialOrders)
   const [basket, setBasket] = useState<Record<number, number>>({})
@@ -176,20 +186,45 @@ export function BuyerDashboard({
     [variants],
   )
 
-  const refreshState = useCallback(async () => {
-    try {
-      const res = await fetch('/api/buyer/state', { cache: 'no-store' })
-      if (!res.ok) return
-      const data = await res.json()
-      setVariants(data.variants)
-      setOffers(data.offers)
-      setOrders(data.orders)
-      setQuoteStale(true)
-      setQuoteEpoch((e) => e + 1)
-    } catch {
-      // Offline state is surfaced by sync status pill
-    }
-  }, [])
+  const applied = useRef(false)
+  const applySnapshot = useCallback((data: {
+    user: { id: string }
+    next: number[] | null
+    variants: typeof initialVariants
+    offers: typeof initialOffers
+    orders: typeof initialOrders
+  }) => {
+    if (data.user.id !== userId) return
+    applied.current = true
+    setLoadedCursor(cursor)
+    setNextPage(data.next)
+    setPageVariants(data.variants)
+    setOffers(data.offers)
+    setOrders(data.orders)
+    setQuoteStale(true)
+    setQuoteEpoch((e) => e + 1)
+  }, [cursor, userId])
+  const refreshState = useWorkspaceRefresh('/api/buyer/state' + (cursor ? '?after=' + cursor : ''), applySnapshot)
+  useEffect(() => {
+    if (!paging) return
+    let active = true
+    void refreshState().then(() => {
+      // The refresh queue keeps the previous data on failure.
+      if (active && !applied.current) {
+        setCursor(loadedCursor)
+        setError('Could not load this page. Please try again.')
+      }
+    })
+    return () => { active = false }
+  }, [cursor, loadedCursor, paging, refreshState])
+
+  function showPage(after: number[] | null) {
+    const keep = new Set([...Object.keys(basket).map(Number), ...excludedSkus,
+      ...(proposal?.draft.items.map(item => item.sku) ?? []), ...(proposal?.ambiguousSkus ?? [])])
+    setSavedLabels(Array.from(new Map(variants.filter(v => keep.has(v.sku)).map(v => [v.sku, v])).values()))
+    applied.current = false
+    setCursor(after?.join(',') ?? '')
+  }
 
   const realtimeSpecs = useMemo(
     () => [
@@ -369,6 +404,9 @@ export function BuyerDashboard({
       const json = await res.json()
       if (!res.ok) throw new Error(json.error || 'Could not process request.')
       const nextExcluded: number[] = Array.isArray(json.excludedSkus) ? json.excludedSkus : excludedSkus
+      const labels: CatalogVariantDTO[] = json.labels ?? []
+      const keep = new Set([...Object.keys(basket).map(Number), ...nextExcluded, ...json.draft.items.map((i: {sku: number}) => i.sku), ...(json.ambiguousSkus ?? [])])
+      setSavedLabels(prev => Array.from(new Map([...prev, ...labels].filter(v => keep.has(v.sku)).map(v => [v.sku, v])).values()))
       setExcludedSkus(nextExcluded)
       setAssistLang(json.draft.language)
       setProposal({
@@ -924,7 +962,7 @@ export function BuyerDashboard({
               <small>Availability updates live (no raw stock exposed)</small>
             </div>
             <div className="tiles">
-              {variants
+              {pageVariants
                 .filter((v) => (v.item_kind ?? 'product') === 'product')
                 .map((v) => {
                 const skuOffers = offersBySku.get(v.sku) ?? []
@@ -994,6 +1032,13 @@ export function BuyerDashboard({
                 )
               })}
             </div>
+
+            {(loadedCursor || nextPage) && (
+              <nav className="title" aria-label="Daily essentials pages" aria-busy={paging}>
+                {loadedCursor && <button type="button" className="conn-link" disabled={paging} onClick={() => showPage(null)}>First page</button>}
+                {nextPage && <button type="button" className="conn-link" disabled={paging} onClick={() => showPage(nextPage)}>Next products</button>}
+              </nav>
+            )}
 
             <section className="panel" style={{ marginTop: 26 }}>
               <div className="title" style={{ marginTop: 0 }}>

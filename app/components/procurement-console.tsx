@@ -1,8 +1,10 @@
 'use client'
 
+import { useWorkspaceRefresh } from './use-workspace-refresh'
+
 import { DictateNote } from './voice-tools'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import {
   AlertCircle,
@@ -110,7 +112,6 @@ export function ProcurementConsole({
   const [notice, setNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(
     quoteDraftNotice ? { kind: 'err', text: quoteDraftNotice } : null,
   )
-  const reqSeqRef = useRef(0)
 
   // Membership- & capability-based role sets (supports hybrid businesses holding BOTH roles!)
   const shopWorkspaces = useMemo(() => workspaces.filter(hasShopCap), [workspaces])
@@ -172,27 +173,29 @@ export function ProcurementConsole({
 
   const [txPreview, setTxPreview] = useState<{ original: string; translated: string; note: string } | null>(null)
 
-  const refreshState = useCallback(async () => {
-    const seq = ++reqSeqRef.current
-    try {
-      const res = await fetch('/api/procurement/state', { cache: 'no-store' })
-      if (!res.ok || reqSeqRef.current !== seq) return
-      const payload = await res.json()
-      if (reqSeqRef.current !== seq) return
-      setWorkspaces(payload.workspaces)
-      setEnquiries(payload.enquiries)
-      setRequests(payload.requests)
-      setQuotes(payload.quotes)
-      setServiceEnquiries(payload.serviceEnquiries)
-      setShopStockByOrg(payload.shopStockByOrg)
-      setLinkedSuppliersByOrg(payload.linkedSuppliersByOrg)
-      setConversions(payload.conversions)
-      setPoLinesByPoId(payload.poLinesByPoId)
-      setLastVerifiedAt(new Date().toISOString())
-    } catch {
-      // Realtime pill surfaces offline/reconnecting status without clearing unsent edits.
-    }
+  const applySnapshot = useCallback((payload: {
+    workspaces: typeof initialWorkspaces
+    enquiries: typeof initialEnquiries
+    requests: typeof initialRequests
+    quotes: typeof initialQuotes
+    serviceEnquiries: typeof initialServiceEnquiries
+    shopStockByOrg: typeof initialShopStockByOrg
+    linkedSuppliersByOrg: typeof initialLinkedSuppliersByOrg
+    conversions: typeof initialConversions
+    poLinesByPoId: typeof initialPoLinesByPoId
+  }) => {
+    setWorkspaces(payload.workspaces)
+    setEnquiries(payload.enquiries)
+    setRequests(payload.requests)
+    setQuotes(payload.quotes)
+    setServiceEnquiries(payload.serviceEnquiries)
+    setShopStockByOrg(payload.shopStockByOrg)
+    setLinkedSuppliersByOrg(payload.linkedSuppliersByOrg)
+    setConversions(payload.conversions)
+    setPoLinesByPoId(payload.poLinesByPoId)
+    setLastVerifiedAt(new Date().toISOString())
   }, [])
+  const refreshState = useWorkspaceRefresh('/api/procurement/state', applySnapshot)
 
   const realtimeSpecs = useMemo(() => {
     const list = [{ topic: `buyer:${userId}`, event: 'buyer_changed' }]

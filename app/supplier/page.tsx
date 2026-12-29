@@ -63,7 +63,7 @@ export default async function SupplierPage({
   const data = await getSupplierWorkspaceData(auth.ctx.supabase, workspace)
   return (
     <SupplierDashboard
-      key={workspace.organization_id}
+      key={auth.ctx.user.id + ':' + workspace.organization_id}
       userId={auth.ctx.user.id}
       displayName={auth.ctx.profile.display_name}
       preferredLanguage={auth.ctx.profile.preferred_language}

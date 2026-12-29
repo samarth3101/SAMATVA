@@ -21,6 +21,7 @@ export function PersonalizedHome({
   preferredLanguage,
   preferenceVersion,
   activity,
+  activityIncomplete,
   setupSuggestion,
   initialDraft = null,
   initialServerRevision = null,
@@ -34,6 +35,7 @@ export function PersonalizedHome({
   preferredLanguage: string
   preferenceVersion?: number
   activity: ActivityItemDTO[]
+  activityIncomplete: boolean
   setupSuggestion: SetupSuggestion | null
   initialDraft?: RequestDraft | null
   initialServerRevision?: number | null
@@ -207,6 +209,9 @@ export function PersonalizedHome({
                 </Link>
               </div>
 
+              {activityIncomplete && (
+                <p role="status">{t(lang, 'activity_partial')}</p>
+              )}
               {contextCard}
               {setupCard}
 
@@ -238,7 +243,7 @@ export function PersonalizedHome({
                 </div>
               )}
 
-              {!topTask && !setupCard && (
+              {!activityIncomplete && !topTask && !setupCard && (
                 <section className="sam-card">
                   <h3 style={{ margin: 0, fontSize: 19, color: 'var(--sam-ink)' }}>{t(lang, 'caught_up')}</h3>
                   <p style={{ margin: 0, fontSize: 14, color: 'var(--sam-ink-secondary)' }}>

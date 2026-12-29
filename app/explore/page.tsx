@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation'
-import { getAuthContext, getExploreCatalog } from '../../lib/dal'
+import { getMarketPage } from '../../lib/dal'
 import { requestDraftSchema } from '../../lib/request-draft'
 import { ConnectedShell } from '../components/connected-shell'
 import { ExploreClient } from '../components/explore-client'
@@ -12,16 +12,12 @@ export default async function ExplorePage({
 }: {
   searchParams: Promise<{ q?: string; tab?: string; category?: string; qty?: string; sku?: string; create?: string; org?: string; draft?: string; line?: string }>
 }) {
-  const auth = await getAuthContext()
+  const auth = await getMarketPage<Pick<React.ComponentProps<typeof ExploreClient>, 'categories' | 'shops' | 'services' | 'drafts'>>('explore')
   if (auth.state === 'unavailable') return <ServiceUnavailable reason={auth.reason} />
   if (auth.state === 'unauthenticated') redirect('/login?next=/explore')
 
   const params = await searchParams
-  const [catalog, drafts] = await Promise.all([
-    getExploreCatalog(auth.ctx.supabase),
-    auth.ctx.supabase.from('catalog_listing_drafts')
-      .select('id,org_id,revision,details').order('updated_at', { ascending: false }),
-  ])
+  const catalog = auth.page
   const sku = typeof params.sku === 'string' && /^\d{1,6}$/.test(params.sku) ? Number(params.sku) : null
 
   let initialDate = ''
@@ -66,7 +62,7 @@ export default async function ExplorePage({
         displayName={auth.ctx.profile.display_name}
       />
       <ExploreClient
-        key={JSON.stringify([params.tab, params.category, resolvedSku, params.q, resolvedQty, params.create, params.org, initialBackDraftId])}
+        key={JSON.stringify([auth.ctx.user.id, params.tab, params.category, resolvedSku, params.q, resolvedQty, params.create, params.org, initialBackDraftId])}
         userId={auth.ctx.user.id}
         initialSku={resolvedSku}
         initialCreate={params.create === 'variant' || params.create === 'service' ? params.create : undefined}
@@ -74,12 +70,9 @@ export default async function ExplorePage({
         initialDate={initialDate}
         initialLocation={initialLocation}
         initialBackDraftId={initialBackDraftId}
-        drafts={drafts.data ?? []}
-        draftError={Boolean(drafts.error)}
+        drafts={catalog.drafts}
+        draftError={false}
         categories={catalog.categories}
-        variants={catalog.variants}
-        conversions={catalog.conversions}
-        offers={catalog.offers}
         services={catalog.services}
         shops={catalog.shops}
         workspaces={auth.ctx.workspaces}

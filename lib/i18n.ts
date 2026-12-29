@@ -54,6 +54,7 @@ export type I18nKey =
   | 'btn_run_business'
   | 'continue_heading'
   | 'see_activity'
+  | 'activity_partial'
   | 'caught_up'
   | 'caught_up_sub'
   | 'example_project'
@@ -138,6 +139,7 @@ const STRINGS: Record<UiLang, Record<I18nKey, string>> = {
     btn_run_business: 'My business',
     continue_heading: 'Continue',
     see_activity: 'All activity',
+    activity_partial: 'Some tasks couldn’t load. Refresh to try again.',
     caught_up: 'You’re caught up',
     caught_up_sub: 'No decisions waiting right now. Start a request or browse local shops.',
     example_project: '30 A5 notebooks and binding for 2 reports on Saturday',
@@ -221,6 +223,7 @@ const STRINGS: Record<UiLang, Record<I18nKey, string>> = {
     btn_run_business: 'व्यवसाय चलाएँ',
     continue_heading: 'आगे बढ़ाएँ',
     see_activity: 'सारी गतिविधि',
+    activity_partial: 'कुछ कार्य लोड नहीं हुए। फिर से कोशिश करने के लिए पेज रीफ़्रेश करें।',
     caught_up: 'सब पूरा है',
     caught_up_sub: 'अभी कोई निर्णय लंबित नहीं है। नया अनुरोध शुरू करें या सामान देखें।',
     example_project: 'शनिवार को 30 A5 कॉपियाँ और 2 रिपोर्ट की बाइंडिंग',
@@ -304,6 +307,7 @@ const STRINGS: Record<UiLang, Record<I18nKey, string>> = {
     btn_run_business: 'व्यवसाय चालवा',
     continue_heading: 'पुढे चालू ठेवा',
     see_activity: 'सर्व हालचाली',
+    activity_partial: 'काही कामे लोड झाली नाहीत. पुन्हा प्रयत्न करण्यासाठी पेज रिफ्रेश करा.',
     caught_up: 'सर्व काम पूर्ण आहे',
     caught_up_sub: 'सध्या कोणताही निर्णय बाकी नाही. नवीन विनंती करा किंवा वस्तू पहा.',
     example_project: 'मला शनिवारी ३० ए५ वह्या हव्या आहेत आणि दोन प्रोजेक्ट्सचं स्पायरल बाइंडिंग करून घ्यायचं आहे.',

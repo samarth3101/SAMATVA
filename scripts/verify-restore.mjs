@@ -25,6 +25,9 @@ try {
     'pg_dump',
     '-U', 'supabase_admin',
     '-d', 'postgres',
+    // pg_cron is tied to the cluster's scheduler database. A recovery test
+    // in another database must never activate a second copy of its jobs.
+    '--exclude-extension=pg_cron', '--exclude-schema=cron',
     '--format=custom',
     '--file', dumpPath,
   ])
@@ -55,6 +58,17 @@ try {
       'provider_attempt_events', (SELECT count(*) FROM private.provider_attempt_events),
       'provider_doc_jobs', (SELECT count(*) FROM private.provider_doc_jobs)`
       : ''
+  const marketFragment = query('postgres', "select to_regclass('private.capacity_bookings') is not null") === 't'
+    ? `,
+      'confirmed_paise', (select coalesce(sum(total),0) from private.capacity_bookings where status='confirmed'),
+      'capacity_lines', (select count(*) from private.capacity_lines),
+      'bookings', (select count(*) from private.capacity_bookings),
+      'events', (select count(*) from private.market_events),
+      'public_labels', (select count(*) from public.market_labels),
+      'command_results', (select count(*) from private.market_commands),
+      'delivered_updates', (select count(*) from private.booking_updates),
+      'queued_events', (select count(*) from private.market_events where delivered is null)`
+    : ''
   const countSql = `
     SELECT json_build_object(
       'orders', (SELECT count(*) FROM public.orders),
@@ -66,7 +80,7 @@ try {
       'held', (SELECT count(*) FROM public.held_stock_items),
       'memberships', (SELECT count(*) FROM public.memberships),
       'stock_rows', (SELECT count(*) FROM public.stock_balances),
-      'auth_users', (SELECT count(*) FROM auth.users)${providerFragment}
+      'auth_users', (SELECT count(*) FROM auth.users)${providerFragment}${marketFragment}
     )::text;
   `
   const srcCounts = JSON.parse(query('postgres', countSql))

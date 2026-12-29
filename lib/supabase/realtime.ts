@@ -37,14 +37,16 @@ export function usePrivateRealtimeSync(
       return
     }
 
+    seenVersions.current.clear()
     let disposed = false
     let hadSubscribed = false
     const channels: RealtimeChannel[] = []
 
     const scheduleRefresh = () => {
       if (disposed) return
-      if (timerRef.current) clearTimeout(timerRef.current)
+      if (timerRef.current) return
       timerRef.current = setTimeout(() => {
+        timerRef.current = null
         if (!disposed) latestRef.current()
       }, 120)
     }
@@ -81,6 +83,7 @@ export function usePrivateRealtimeSync(
         const ch = supabase.channel(topic, { config: { private: true } })
         for (const eventName of events) {
           ch.on('broadcast', { event: eventName }, (message: { payload?: Record<string, unknown> }) => {
+            if (disposed) return
             const payload = message?.payload ?? {}
             const entity = String(payload.entity ?? eventName)
             const id = String(payload.id ?? payload.shop_org_id ?? '') + ':' + String(payload.sku ?? '')
@@ -89,6 +92,7 @@ export function usePrivateRealtimeSync(
             if (version > 0) {
               const prev = seenVersions.current.get(dedupeKey) ?? 0
               if (version <= prev) return
+              if (seenVersions.current.size >= 2048) seenVersions.current.clear()
               seenVersions.current.set(dedupeKey, version)
             }
             scheduleRefresh()
@@ -144,6 +148,7 @@ export function usePrivateRealtimeSync(
     return () => {
       disposed = true
       if (timerRef.current) clearTimeout(timerRef.current)
+      timerRef.current = null
       window.removeEventListener('online', handleOnline)
       window.removeEventListener('offline', handleOffline)
       window.removeEventListener('focus', handleFocus)

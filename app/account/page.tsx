@@ -42,6 +42,7 @@ export default async function AccountPage() {
             </p>
           </div>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            <Link href="/bookings" prefetch={false} className="sam-pill-outline">Bookings</Link>
             <form action={signOutAction} style={{ width: 'auto', margin: 0, padding: 0, background: 'none', boxShadow: 'none' }}>
               <button type="submit" className="sam-pill-outline">
                 <LogOut size={15} aria-hidden="true" /> Sign out
